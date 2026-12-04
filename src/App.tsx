@@ -4,6 +4,7 @@ import ElasticSlider from './components/ElasticSlider';
 import GooeyNav from './components/GooeyNav';
 import LikeButton from './components/LikeButton';
 import FullscreenPlayer from './components/FullscreenPlayer';
+import Subliminals from './components/Subliminals';
 import { PlayIcon, PauseIcon, VolumeIcon, NextIcon, PreviousIcon } from './components/PlayerIcons';
 import Home from './Home';
 import { api, type ViewProps } from './shared';
@@ -13,18 +14,28 @@ import { fmt, type Artist, type Settings, type Song } from './types';
 
 const ACCENTS = ['#a3a3a3', '#8b5cf6', '#ec4899', '#22d3ee', '#34d399', '#f59e0b', '#f43f5e'];
 const GENRES = ['Pop', 'Hip hop', 'Lofi', 'Rock', 'Bollywood', 'Tamil hits', 'Electronic', 'Jazz', 'Classical', 'K-pop', 'Indie', 'Romance'];
-const TABS = ['Home', 'Library', 'Discover', 'Settings', 'App'];
+const TABS = ['Home', 'Library', 'Discover', 'Settings', 'Subliminals', 'App'];
 type SearchData = { songs: Song[]; artists: Artist[] };
 const key = (song: Song) => song.videoId;
 
 export default function App() {
-  const [tab, setTab] = useState(0);
+  const [tab, setTabState] = useState(() => window.location.pathname === '/subliminals' ? 4 : 0);
+  const setTab = (index: number) => {
+    setTabState(index);
+    const nextPath = index === 4 ? '/subliminals' : '/';
+    if (window.location.pathname !== nextPath) window.history.pushState({}, '', nextPath);
+  };
+  useEffect(() => {
+    const onPopState = () => setTabState(window.location.pathname === '/subliminals' ? 4 : 0);
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
   const [onboardingDone, setOnboardingDone] = useState(() => localStorage.getItem('vt:onboarding-complete') === 'true');
   const standalone = () => window.matchMedia('(display-mode: standalone)').matches || Boolean((navigator as Navigator & { standalone?: boolean }).standalone);
   const [installedPwa, setInstalledPwa] = useState(standalone);
   const nativeApp = Capacitor.isNativePlatform();
   const showAppMenu = !nativeApp && !installedPwa;
-  const navItems = (showAppMenu ? TABS : TABS.slice(0, 4)).map(label => ({ label }));
+  const navItems = (showAppMenu ? TABS : TABS.slice(0, 5)).map(label => ({ label }));
   const [pendingSearch, setPendingSearch] = useState('');
   const [systemDark, setSystemDark] = useState(() => window.matchMedia('(prefers-color-scheme: dark)').matches);
   useEffect(() => {
@@ -87,13 +98,14 @@ export default function App() {
       <GooeyNav items={navItems} activeIndex={tab} onChange={setTab} color="var(--accent)" size="md" frame particleCount={16} spread={56} animationTime={700} timeVariance={220} gooeyness={0.8} wobble={0.75} hoverEffect className="top-nav" />
       <div className="top-status"><i /> MUSIC FOR EVERY MOMENT</div>
     </header>
-    <main className="content" key={tab}>
+    <main className="content" key={tab} hidden={tab === 4}>
       {tab === 0 && <Home {...view} likedList={liked} recent={recent} reduceMotion={settings.reduceMotion} showHomeShelves={settings.showHomeShelves} showGenres={settings.showGenres} onExplore={term => { setPendingSearch(term); setTab(2); }} />}
       {tab === 1 && <Library {...view} likedList={liked} recent={recent} />}
       {tab === 2 && <Discover {...view} notify={notify} initialQuery={pendingSearch} onConsumed={() => setPendingSearch('')} />}
       {tab === 3 && <SettingsView settings={settings} setPreference={setPreference} clear={() => { setLiked([]); setRecent([]); notify('Library cleared.'); }} />}
-      {tab === 4 && showAppMenu && <AppDownloads />}
+      {tab === 5 && showAppMenu && <AppDownloads />}
     </main>
+    <Subliminals active={tab === 4} onBackToMusic={() => setTab(0)} />
     <div className="yt-host" aria-hidden="true"><div ref={player.host} /></div>
     {song && <footer ref={footerRef} className="player" aria-label="Music player" onClick={event => { if (!(event.target as HTMLElement).closest('button,input,label')) openFs(); }}>
       <div className="np">
@@ -102,6 +114,7 @@ export default function App() {
           <span className="np-text"><b title={song.name}>{song.name}</b><span>{song.artist}</span></span>
         </button>
         <LikeButton liked={likedIds.has(song.videoId)} onToggle={() => toggleLike(song)} />
+        <button className="sub-player-shortcut" onClick={() => setTab(4)} aria-label="Open Subliminals" title="Subliminals">♫</button>
       </div>
       <div className="controls">
         <div className="buttons">

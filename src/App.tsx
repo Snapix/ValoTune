@@ -214,7 +214,6 @@ function SettingsView({ settings, setPreference, clear }: { settings: Settings; 
       {toggle('Music shelves', 'Show recommendation rows on the home screen.', 'showHomeShelves')}
       {toggle('Explore by mood', 'Show genre and mood shortcuts.', 'showGenres')}
       {toggle('Reduce animations', 'Minimise transitions and moving effects.', 'reduceMotion')}
-      {toggle('Navigation labels', 'Show text labels alongside navigation items.', 'showNavLabels')}
     </div>
     <div className="settings-group"><div className="settings-title"><h2>Data & reset</h2><p>Manage preferences and locally saved listening data.</p></div>
       <div className="panel"><div><b>Clear library</b><span>Remove liked songs and listening history from this browser.</span></div><button className="btn" onClick={() => { if (window.confirm('Clear liked songs and listening history from this browser?')) clear(); }}>Clear data</button></div>

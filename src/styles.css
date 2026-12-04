@@ -313,9 +313,3 @@ img{display:block;max-width:100%}
 .dc-card{will-change:transform,opacity}
 .dc-card img{backface-visibility:hidden;-webkit-backface-visibility:hidden}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
-
-/* Subliminals entry point and persistent route visibility. */
-.content[hidden]{display:none!important}
-.sub-player-shortcut{display:grid;place-items:center;width:32px;height:32px;flex:0 0 32px;margin-left:3px;border:1px solid var(--line);border-radius:50%;background:var(--panel2);color:var(--accent);font-size:17px;transition:background .18s,transform .18s}
-.sub-player-shortcut:hover{background:color-mix(in srgb,var(--accent) 14%,var(--panel2));transform:scale(1.06)}
-@media(max-width:720px){.sub-player-shortcut{width:29px;height:29px;flex-basis:29px}}

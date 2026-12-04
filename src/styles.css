@@ -46,9 +46,9 @@ img{display:block;max-width:100%}
 .hero-row{display:flex;justify-content:space-between;align-items:center;gap:28px;margin:10px 0 36px}
 .hero-note{display:flex;flex-direction:column;gap:5px;min-width:190px;padding:20px 22px;border:1px solid var(--line);border-radius:18px;background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 13%,var(--panel)),var(--panel))}
 .hero-note>span{font-size:28px;color:var(--accent)}.hero-note b{font-size:12px}.hero-note small{font-size:11px;color:var(--muted)}
-.block,.shelf,.genre-section{margin:0 0 44px}
+.block,.shelf,.genre-section{margin:0 0 28px}
 .sk-wide{height:clamp(270px,40vw,370px);border-radius:28px;background:linear-gradient(110deg,var(--panel),var(--panel2),var(--panel));background-size:200% 100%;animation:shimmer 1.4s linear infinite}
-.picker-stage{position:relative;height:clamp(340px,52vw,500px);margin:0 calc(var(--pad-x) * -1)}
+.picker-stage{position:relative;height:clamp(320px,44vw,430px);margin:0 calc(var(--pad-x) * -1)}
 .chip-row{display:flex;gap:7px;margin:0 0 6px;padding:2px 0 6px;overflow-x:auto;scrollbar-width:none}
 .chip-row::-webkit-scrollbar{display:none}
 .chip-row button{flex:0 0 auto;border:1px solid var(--line);border-radius:999px;background:var(--panel);color:var(--muted);padding:7px 13px;font-size:12px;white-space:nowrap}
@@ -249,7 +249,9 @@ img{display:block;max-width:100%}
   .content{padding:22px 14px 28px}
   .hero-note{display:none}.hero-row{margin:6px 0 28px}.hero-row h1{font-size:34px}.sub{font-size:12px}
   .section-title{align-items:flex-start}.section-title h2{font-size:19px}.section-title>span{display:none}
-  .picker-stage{margin:0 -14px}
+  .picker-stage{height:300px;margin:0 -14px}
+  .block,.shelf,.genre-section{margin-bottom:18px}
+  .section-title{margin-bottom:10px}
   .card,.sk{flex-basis:142px}.cover-button{border-radius:12px}
   .genre-grid,.artist-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
   .genre{min-height:60px;padding:10px;gap:8px;font-size:12px}.genre>span{width:30px;height:30px;flex-basis:30px}

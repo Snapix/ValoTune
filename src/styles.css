@@ -301,3 +301,6 @@ img{display:block;max-width:100%}
 .onboard-foot{margin:18px 0 0;color:var(--muted);font-size:10px;letter-spacing:.04em}
 @keyframes onboard-spin{to{transform:rotate(360deg)}}@keyframes onboard-enter{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 @media(max-width:520px){.onboarding{min-height:100svh;justify-content:center;padding:calc(18px + env(safe-area-inset-top)) 15px calc(18px + env(safe-area-inset-bottom))}.onboard-top{margin-bottom:18px}.onboard-card{flex:0 1 auto;width:100%;min-height:260px;padding:25px 21px;border-radius:23px}.onboard-card h1{font-size:34px}.onboard-points{flex-direction:column;align-items:flex-start}.onboard-colours{gap:14px}.onboard-colours button{width:35px;height:35px}}
+
+/* Keep onboarding above the app without unmounting the audio player host. */
+.onboarding-overlay{position:fixed;inset:0;z-index:10000;overflow-y:auto;background:var(--bg);overscroll-behavior:contain}

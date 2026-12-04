@@ -62,7 +62,7 @@ export default function Home(v: HomeProps) {
       <div className="picker-stage">
         {pickSongs.length >= 3
           ? <DepthCarousel key={pickIdx} items={pickSongs.map(s => ({ image: hiRes(s.thumb, 600), alt: s.name, label: s.name, sublabel: s.artist }))}
-              depth={220} spread={220} tilt={26} tiltDirection="right" perspective={2400} visibleCards={6} falloff={0.17} blur={8}
+              depth={220} spread={220} tilt={26} tiltDirection="right" perspective={2400} visibleCards={6} falloff={0.17} blur={0}
               autoplay={!v.reduceMotion} loop cardHeight={300} radius={25} ease="back.out(1.4)" onSelect={i => act(pickSongs[i], pickSongs)} />
           : !error && <div className="sk-wide" />}
       </div>
@@ -80,7 +80,7 @@ function Shelf({ section, currentId, act, reduceMotion }: { section: Section; cu
     <div className="picker-stage">
       {songs.length >= 3
         ? <DepthCarousel items={songs.map(song => ({ image: hiRes(song.thumb, 600), alt: song.name, label: song.name, sublabel: song.artist }))}
-            depth={190} spread={190} tilt={24} tiltDirection="right" perspective={2200} visibleCards={6} falloff={0.18} blur={7}
+            depth={190} spread={190} tilt={24} tiltDirection="right" perspective={2200} visibleCards={6} falloff={0.18} blur={0}
             autoplay={!reduceMotion} loop cardHeight={260} radius={23} ease="back.out(1.4)" onSelect={i => act(songs[i], songs)} />
         : <div className="skeleton-row">{songs.map(song => <img key={song.videoId} className="sk" src={song.thumb} alt={song.name} />)}</div>}
     </div>

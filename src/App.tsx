@@ -19,6 +19,7 @@ const key = (song: Song) => song.videoId;
 
 export default function App() {
   const [tab, setTab] = useState(0);
+  const [onboardingDone, setOnboardingDone] = useState(() => localStorage.getItem('vt:onboarding-complete') === 'true');
   const standalone = () => window.matchMedia('(display-mode: standalone)').matches || Boolean((navigator as Navigator & { standalone?: boolean }).standalone);
   const [installedPwa, setInstalledPwa] = useState(standalone);
   const nativeApp = Capacitor.isNativePlatform();
@@ -79,6 +80,8 @@ export default function App() {
   const song = player.current;
   const openFs = () => setFullscreenPlayer(true);
 
+  if (!onboardingDone) return <Onboarding accent={settings.accent} setAccent={value => setPreference('accent', value)} onComplete={() => { localStorage.setItem('vt:onboarding-complete', 'true'); setOnboardingDone(true); }} />;
+
   return <div className="app" data-player-layout={settings.compactPlayer ? 'compact' : 'default'} data-reduce-motion={settings.reduceMotion ? 'true' : 'false'} data-ambient={settings.ambientBackground ? 'true' : 'false'}>
     <header className="top">
       <button className="brand" onClick={() => setTab(0)} aria-label="ValoTune home"><span className="logo"><img className="logo-bloub" src="/bloub-my-cycle-3.gif" alt="" aria-hidden="true" /></span><span>valo<span className="brand-light">tune</span></span></button>
@@ -114,6 +117,59 @@ export default function App() {
     {fullscreenPlayer && song && <FullscreenPlayer player={player} song={song} liked={likedIds.has(song.videoId)} onLike={() => toggleLike(song)} volume={settings.volume} onVolume={changeVolume} provider={settings.lyricsProvider} onClose={() => setFullscreenPlayer(false)} />}
     {toast && <div className="toast" role="status">{toast}</div>}
   </div>;
+}
+
+
+function Onboarding({ accent, setAccent, onComplete }: { accent: string; setAccent: (value: string) => void; onComplete: () => void }) {
+  const [step, setStep] = useState(0);
+  const [name, setName] = useState(() => localStorage.getItem('vt:username') || '');
+  const [choiceConfirmed, setChoiceConfirmed] = useState(false);
+  const [settingUp, setSettingUp] = useState(false);
+  const [secondsLeft, setSecondsLeft] = useState(6);
+  const [startedReadingAt, setStartedReadingAt] = useState<number | null>(null);
+  const colours = ['#a3a3a3', '#8b5cf6', '#ec4899', '#22d3ee', '#34d399', '#f59e0b', '#f43f5e', '#fb7185', '#60a5fa', '#c084fc'];
+  useEffect(() => {
+    if (step !== 4) return;
+    const start = Date.now();
+    setStartedReadingAt(start);
+    const timer = window.setInterval(() => setSecondsLeft(Math.max(0, 6 - Math.floor((Date.now() - start) / 1000))), 200);
+    return () => window.clearInterval(timer);
+  }, [step]);
+  const next = () => {
+    if (step === 2 && !choiceConfirmed) { setChoiceConfirmed(true); return; }
+    if (step === 3) {
+      const cleanName = name.trim().slice(0, 24);
+      if (!cleanName) return;
+      setName(cleanName);
+      localStorage.setItem('vt:username', cleanName);
+      setSettingUp(true);
+      window.setTimeout(() => { setSettingUp(false); setStep(4); }, 1100);
+      return;
+    }
+    setStep(current => Math.min(5, current + 1));
+  };
+  const titles = ['Welcome', 'A better listening experience', 'Your colour', 'Your name', 'A note from the creator', 'You’re all set'];
+  return <main className="onboarding" style={{ '--onboard-accent': accent } as React.CSSProperties}>
+    <div className="onboard-top"><span className="onboard-brand"><img src="/bloub-my-cycle-3.gif" alt="" /> valo<span>tune</span></span><span className="onboard-count">{step + 1} / 6</span></div>
+    <div className="onboard-progress" aria-label={`Step ${step + 1} of 6`}>{titles.map((title, i) => <i key={title} className={i <= step ? 'complete' : ''} />)}</div>
+    <section className="onboard-card" key={step}>
+      <small className="eyebrow">VALOTUNE · QUICK SETUP</small>
+      {step === 0 && <div className="onboard-welcome"><img className="onboard-mark" src="/bloub-my-cycle-3.gif" alt="ValoTune icon" /><h1>Welcome to <em>ValoTune.</em></h1><p>Your music, your space. Let’s make it yours.</p></div>}
+      {step === 1 && <div><h1>Music without the noise.</h1><p>ValoTune is an ad-free, privacy-conscious music player you can use every day. No account, no login, no profile tracking required.</p><div className="onboard-points"><span>✦ No ads</span><span>◈ No login required</span><span>♫ Made for daily listening</span></div></div>}
+      {step === 2 && <div><h1>Choose your <em>accent colour.</em></h1><p>Pick the colour you want to see across your player and controls.</p><div className="onboard-colours">{colours.map(colour => <button key={colour} type="button" style={{ background: colour }} className={accent.toLowerCase() === colour.toLowerCase() ? 'selected' : ''} aria-label={`Choose ${colour}`} aria-pressed={accent.toLowerCase() === colour.toLowerCase()} onClick={() => { setAccent(colour); setChoiceConfirmed(true); }} />)}</div>{choiceConfirmed && <p className="onboard-confirm">Great choice! That colour is yours.</p>}</div>}
+      {step === 3 && <div><h1>What should we <em>call you?</em></h1><p>Choose a name for your ValoTune welcome. It stays on this device.</p><input className="onboard-name" value={name} maxLength={24} autoFocus placeholder="Your name" onChange={event => setName(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && name.trim()) next(); }} /></div>}
+      {step === 4 && <div className="onboard-creator"><h1>A little about <em>the creator.</em></h1><p className="creator-copy">ValoTune is made by <b>Snappy / Girish</b>.</p><p className="creator-copy">I use AI to build useful websites and apps that help people escape privacy tracking and adware. I also make manual changes as I learn, experiment, and improve along the way.</p><p className="creator-signoff">Built independently, improved continuously.</p><div className="reading-timer">{secondsLeft > 0 ? `Please take a moment to read · ${secondsLeft}s` : 'Thanks for reading.'}</div></div>}
+      {step === 5 && <div className="onboard-welcome"><div className="onboard-ready">♫</div><h1>Welcome, <em>{name.trim() || 'listener'}</em>, to ValoTune!</h1><p>Your setup is complete. Find something worth listening to.</p></div>}
+      {settingUp && <div className="onboard-loading"><span className="onboard-spinner" /><b>Setting up your profile…</b><small>This may take a few seconds.</small></div>}
+    </section>
+    {!settingUp && <div className="onboard-actions">
+      {step > 0 && step < 5 && <button className="onboard-back" onClick={() => setStep(current => current - 1)}>Back</button>}
+      {step === 5
+        ? <button className="onboard-next" onClick={onComplete}>Start listening <span>→</span></button>
+        : <button className="onboard-next" disabled={(step === 2 && !choiceConfirmed) || (step === 3 && !name.trim()) || (step === 4 && secondsLeft > 0)} onClick={next}>{step === 4 ? (secondsLeft > 0 ? `Please read · ${secondsLeft}s` : 'Continue') : step === 2 && choiceConfirmed ? 'Great choice · Next' : 'Next'} <span>→</span></button>}
+    </div>}
+    <p className="onboard-foot">A quick setup. Under 60 seconds.</p>
+  </main>;
 }
 
 function Discover(v: ViewProps & { notify: (message: string) => void; initialQuery: string; onConsumed: () => void }) {

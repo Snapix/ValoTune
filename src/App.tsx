@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Capacitor } from '@capacitor/core';
 import ElasticSlider from './components/ElasticSlider';
 import GooeyNav from './components/GooeyNav';
@@ -148,13 +148,13 @@ function Onboarding({ accent, setAccent, onComplete }: { accent: string; setAcce
     setStep(current => Math.min(5, current + 1));
   };
   const titles = ['Welcome', 'A better listening experience', 'Your colour', 'Your name', 'A note from the creator', 'You’re all set'];
-  return <main className="onboarding" style={{ '--onboard-accent': accent } as React.CSSProperties}>
+  return <main className="onboarding" style={{ '--onboard-accent': accent } as CSSProperties}>
     <div className="onboard-top"><span className="onboard-brand"><img src="/bloub-my-cycle-3.gif" alt="" /> valo<span>tune</span></span><span className="onboard-count">{step + 1} / 6</span></div>
     <div className="onboard-progress" aria-label={`Step ${step + 1} of 6`}>{titles.map((title, i) => <i key={title} className={i <= step ? 'complete' : ''} />)}</div>
     <section className="onboard-card" key={step}>
       <small className="eyebrow">VALOTUNE · QUICK SETUP</small>
       {step === 0 && <div className="onboard-welcome"><img className="onboard-mark" src="/bloub-my-cycle-3.gif" alt="ValoTune icon" /><h1>Welcome to <em>ValoTune.</em></h1><p>Your music, your space. Let’s make it yours.</p></div>}
-      {step === 1 && <div><h1>Music without the noise.</h1><p>ValoTune is an ad-free, privacy-conscious music player you can use every day. No account, no login, no profile tracking required.</p><div className="onboard-points"><span>✦ No ads</span><span>◈ No login required</span><span>♫ Made for daily listening</span></div></div>}
+      {step === 1 && <div><h1>Music without the noise.</h1><p>ValoTune is an ad-free, privacy-conscious music player you can use every day. No account or login required.</p><div className="onboard-points"><span>✦ No ads</span><span>◈ No login required</span><span>♫ Made for daily listening</span></div></div>}
       {step === 2 && <div><h1>Choose your <em>accent colour.</em></h1><p>Pick the colour you want to see across your player and controls.</p><div className="onboard-colours">{colours.map(colour => <button key={colour} type="button" style={{ background: colour }} className={accent.toLowerCase() === colour.toLowerCase() ? 'selected' : ''} aria-label={`Choose ${colour}`} aria-pressed={accent.toLowerCase() === colour.toLowerCase()} onClick={() => { setAccent(colour); setChoiceConfirmed(true); }} />)}</div>{choiceConfirmed && <p className="onboard-confirm">Great choice! That colour is yours.</p>}</div>}
       {step === 3 && <div><h1>What should we <em>call you?</em></h1><p>Choose a name for your ValoTune welcome. It stays on this device.</p><input className="onboard-name" value={name} maxLength={24} autoFocus placeholder="Your name" onChange={event => setName(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && name.trim()) next(); }} /></div>}
       {step === 4 && <div className="onboard-creator"><h1>A little about <em>the creator.</em></h1><p className="creator-copy">ValoTune is made by <b>Snappy / Girish</b>.</p><p className="creator-copy">I use AI to build useful websites and apps that help people escape privacy tracking and adware. I also make manual changes as I learn, experiment, and improve along the way.</p><p className="creator-signoff">Built independently, improved continuously.</p><div className="reading-timer">{secondsLeft > 0 ? `Please take a moment to read · ${secondsLeft}s` : 'Thanks for reading.'}</div></div>}

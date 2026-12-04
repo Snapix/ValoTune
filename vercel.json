@@ -7,5 +7,15 @@
     "api/[...route].mjs": {
       "maxDuration": 30
     }
-  }
+  },
+  "rewrites": [
+    {
+      "source": "/subliminals",
+      "destination": "/"
+    },
+    {
+      "source": "/subliminals/",
+      "destination": "/"
+    }
+  ]
 }

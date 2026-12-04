@@ -1,0 +1,23 @@
+.pulse-heart{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:8px;flex:0 0 auto;min-width:var(--ph-size);height:var(--ph-size);padding:0;border:0;border-radius:var(--ph-corner);background:var(--ph-pill);color:var(--ph-text);cursor:pointer;-webkit-tap-highlight-color:transparent;transition:transform .15s,background .2s}
+.pulse-heart.has-count{padding:0 calc(var(--ph-size)*.32) 0 calc(var(--ph-size)*.28)}
+.pulse-heart:active{transform:scale(.92)}
+.pulse-heart:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.ph-icon-wrap{position:relative;display:grid;place-items:center;width:var(--ph-icon);height:var(--ph-icon)}
+.ph-icon{width:100%;height:100%;overflow:visible;transform-origin:50% 55%}
+.ph-icon path{transition:fill .25s,stroke .25s}
+.ph-icon.pop{animation:ph-beat var(--ph-dur) cubic-bezier(.3,.8,.3,1) both}
+.ph-burst{position:absolute;inset:0;pointer-events:none}
+.ph-dot,.ph-ring{position:absolute;left:50%;top:50%;display:block}
+.ph-dot{width:var(--ph-dot);height:var(--ph-dot);margin:calc(var(--ph-dot)/-2) 0 0 calc(var(--ph-dot)/-2);border-radius:50%;background:var(--ph-liked);opacity:0;animation:ph-dot var(--ph-dur) cubic-bezier(.2,.7,.3,1) both}
+.ph-dot.alt{background:color-mix(in srgb,var(--ph-liked) 55%,#fff);scale:.7}
+.ph-ring{width:calc(var(--ph-icon)*1.5);height:calc(var(--ph-icon)*1.5);margin:calc(var(--ph-icon)*-.75) 0 0 calc(var(--ph-icon)*-.75);border:2px solid var(--ph-liked);border-radius:50%;opacity:0;animation:ph-ring var(--ph-dur) ease-out both}
+.ph-count{display:block;height:1.25em;overflow:hidden;font-size:calc(var(--ph-size)*.32);font-weight:700;line-height:1.25;font-variant-numeric:tabular-nums}
+.ph-roll{display:flex;flex-direction:column}
+.ph-roll>span{display:block;height:1.25em}
+.ph-roll.up{animation:ph-up var(--ph-roll) cubic-bezier(.3,.8,.3,1) both}
+.ph-roll.down{animation:ph-down var(--ph-roll) cubic-bezier(.3,.8,.3,1) both}
+@keyframes ph-beat{0%{transform:scale(1)}16%{transform:scale(.7)}42%{transform:scale(var(--ph-peak))}62%{transform:scale(.93)}80%{transform:scale(1.05)}100%{transform:scale(1)}}
+@keyframes ph-dot{0%{opacity:0;transform:rotate(var(--a)) translateY(calc(var(--ph-reach)*-.3)) scale(.4)}18%{opacity:1}100%{opacity:0;transform:rotate(var(--a)) translateY(calc(var(--ph-reach)*-1)) scale(.15)}}
+@keyframes ph-ring{0%{opacity:.6;transform:scale(.3)}100%{opacity:0;transform:scale(1.7)}}
+@keyframes ph-up{from{transform:translateY(0)}to{transform:translateY(-50%)}}
+@keyframes ph-down{from{transform:translateY(-50%)}to{transform:translateY(0)}}

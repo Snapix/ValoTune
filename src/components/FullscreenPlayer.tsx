@@ -1,0 +1,56 @@
+import { useEffect, useRef, useState } from 'react';
+import ElasticSlider from './ElasticSlider';
+import LikeButton from './LikeButton';
+import LyricsPanel from './Lyrics';
+import { CloseIcon, NextIcon, PauseIcon, PlayIcon, PreviousIcon, VolumeIcon } from './PlayerIcons';
+import { hiRes } from '../shared';
+import { fmt, type Settings, type Song } from '../types';
+
+type P = { current: Song | null; playing: boolean; time: number; duration: number; toggle: () => void; prev: () => void; next: () => void; seek: (s: number) => void };
+export default function FullscreenPlayer({ player, song, liked, onLike, volume, onVolume, provider, onClose }: {
+  player: P; song: Song; liked: boolean; onLike: () => void; volume: number; onVolume: (v: number) => void; provider: Settings['lyricsProvider']; onClose: () => void;
+}) {
+  const [view, setView] = useState<'player' | 'lyrics'>('player');
+  const closeBtn = useRef<HTMLButtonElement>(null);
+  const closed = useRef(false);
+  const close = () => { if (closed.current) return; closed.current = true; if (history.state?.vtFs) history.back(); onClose(); };
+
+  useEffect(() => {
+    const opener = document.activeElement as HTMLElement | null;
+    closeBtn.current?.focus();
+    document.documentElement.classList.add('fs-open');
+    history.pushState({ vtFs: true }, '');
+    const onPop = () => { if (!closed.current) { closed.current = true; onClose(); } };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
+    window.addEventListener('popstate', onPop);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('popstate', onPop);
+      window.removeEventListener('keydown', onKey);
+      document.documentElement.classList.remove('fs-open');
+      opener?.focus?.();
+    };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  return <section className="fs" data-view={view} role="dialog" aria-modal="true" aria-label="Fullscreen music player">
+    <header className="fs-top">
+      <button ref={closeBtn} className="fs-close" onClick={close} aria-label="Minimize player"><CloseIcon size={22} /><span>Minimize</span></button>
+      <div className="fs-tabs" role="tablist" aria-label="Player view">
+        <button role="tab" aria-selected={view === 'player'} className={view === 'player' ? 'active' : ''} onClick={() => setView('player')}>Player</button>
+        <button role="tab" aria-selected={view === 'lyrics'} className={view === 'lyrics' ? 'active' : ''} onClick={() => setView('lyrics')}>Lyrics</button>
+      </div>
+    </header>
+    <div className="fs-body">
+      <div className="fs-art"><img src={hiRes(song.thumb, 800)} alt={song.name ? `Artwork for ${song.name}` : 'Track artwork'} onError={e => { e.currentTarget.style.visibility = 'hidden'; }} /></div>
+      <div className="fs-track"><div><small>NOW PLAYING</small><h1>{song.name || 'Unknown track'}</h1><p>{song.artist || 'Unknown artist'}</p></div><LikeButton liked={liked} onToggle={onLike} size={44} /></div>
+      <div className="fs-seek"><ElasticSlider value={player.time} maxValue={Math.max(1, player.duration)} onChange={player.seek} commitOnEnd ariaLabel="Seek through track" /><div className="fs-time"><span>{fmt(player.time)}</span><span>{fmt(player.duration)}</span></div></div>
+      <div className="fs-controls">
+        <button className="fs-icon" onClick={player.prev} aria-label="Previous track"><PreviousIcon size={30} /></button>
+        <button className="fs-play" onClick={player.toggle} aria-label={player.playing ? 'Pause' : 'Play'}>{player.playing ? <PauseIcon size={32} /> : <PlayIcon size={32} />}</button>
+        <button className="fs-icon" onClick={player.next} aria-label="Next track"><NextIcon size={30} /></button>
+      </div>
+      <div className="fs-volume"><VolumeIcon size={20} aria-hidden="true" /><ElasticSlider value={volume} onChange={onVolume} ariaLabel="Playback volume" /></div>
+      <LyricsPanel className="fs-lyrics" song={song} time={player.time} provider={provider} onSeek={player.seek} />
+    </div>
+  </section>;
+}

@@ -58,7 +58,10 @@ app.get('/api/lyrics', async (req, res) => {
       return await yt.getLyrics(videoId);
     });
     if (!result) return res.status(404).json({ error: 'No lyrics found for this track.' });
-    return res.json(result);
+    const lyrics = Array.isArray(result) ? result.join('\n') : typeof result === 'string' ? result : (result?.lyrics ?? '');
+    if (!String(lyrics).trim()) return res.status(404).json({ error: 'No lyrics found for this track.' });
+    res.set('Cache-Control', 'public, max-age=600');
+    return res.json({ lyrics, source: 'ytmusic' });
   } catch (error) {
     console.error('Lyrics lookup failed:', error?.message || error);
     return res.status(502).json({ error: 'YouTube Music lyrics are temporarily unavailable.' });

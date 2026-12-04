@@ -41,7 +41,7 @@ function loadYouTubeApi(): Promise<void> {
   return apiPromise;
 }
 
-export function usePlayer(initialVolume: number, autoplay: boolean, onPlayed: (song: Song) => void) {
+export function usePlayer(initialVolume: number, autoplay: boolean, onPlayed: (song: Song) => void, onError?: (message: string) => void) {
   const host = useRef<HTMLDivElement>(null);
   const player = useRef<any>(null);
   const ready = useRef(false);
@@ -51,6 +51,9 @@ export function usePlayer(initialVolume: number, autoplay: boolean, onPlayed: (s
   const autoplayRef = useRef(autoplay);
   const playedRef = useRef(onPlayed);
   const volumeRef = useRef(initialVolume);
+  const errorRef = useRef(onError);
+  const failures = useRef(0);
+  errorRef.current = onError;
   const [current, setCurrent] = useState<Song | null>(null);
   const [queue, setQueue] = useState<Song[]>([]);
   const [playing, setPlaying] = useState(false);
@@ -73,6 +76,7 @@ export function usePlayer(initialVolume: number, autoplay: boolean, onPlayed: (s
   const play = useCallback((song: Song, list?: Song[]) => {
     const valid = (list?.length ? list : [song]).filter(item => item?.videoId);
     if (!valid.length) return;
+    failures.current = 0;
     queueRef.current = valid;
     setQueue(valid);
     indexRef.current = Math.max(0, valid.findIndex(item => item.videoId === song.videoId));
@@ -102,11 +106,13 @@ export function usePlayer(initialVolume: number, autoplay: boolean, onPlayed: (s
         if (Number.isFinite(t)) setTime(t);
         if (Number.isFinite(d) && d > 0) setDuration(d);
       } catch { /* player may still be initializing */ }
-    }, 500);
+    }, 250);
 
+    const mount = document.createElement('div');
     loadYouTubeApi().then(() => {
       if (cancelled || !host.current || !window.YT?.Player) return;
-      player.current = new window.YT.Player(host.current, {
+      host.current.appendChild(mount);
+      player.current = new window.YT.Player(mount, {
         width: '200', height: '200',
         playerVars: { playsinline: 1, controls: 0, disablekb: 1, rel: 0, origin: window.location.origin },
         events: {
@@ -125,6 +131,7 @@ export function usePlayer(initialVolume: number, autoplay: boolean, onPlayed: (s
             const states = window.YT?.PlayerState;
             setPlaying(event.data === states?.PLAYING || event.data === states?.BUFFERING);
             if (event.data === states?.PLAYING) {
+              failures.current = 0;
               const d = event.target.getDuration();
               if (Number.isFinite(d)) setDuration(d);
             }
@@ -133,7 +140,13 @@ export function usePlayer(initialVolume: number, autoplay: boolean, onPlayed: (s
               else setPlaying(false);
             }
           },
-          onError: () => { setPlaying(false); if (queueRef.current.length > 1) stepRef.current(1); }
+          onError: () => {
+            setPlaying(false);
+            failures.current += 1;
+            const list = queueRef.current;
+            if (list.length > 1 && failures.current < list.length) { errorRef.current?.('That track is unavailable — skipping.'); stepRef.current(1); }
+            else errorRef.current?.('This track can’t be played here (region or embed restriction).');
+          }
         }
       });
     }).catch(error => console.warn(error.message));
@@ -142,6 +155,7 @@ export function usePlayer(initialVolume: number, autoplay: boolean, onPlayed: (s
       window.clearInterval(interval);
       ready.current = false;
       try { player.current?.destroy(); } catch { /* ignore teardown errors */ }
+      mount.remove();
       player.current = null;
     };
   }, []);
@@ -169,6 +183,23 @@ export function usePlayer(initialVolume: number, autoplay: boolean, onPlayed: (s
     volumeRef.current = safe;
     setVolumeState(safe);
     if (ready.current) player.current?.setVolume(safe);
+  }, []);
+
+  useEffect(() => {
+    if (!('mediaSession' in navigator) || !current) return;
+    navigator.mediaSession.metadata = new MediaMetadata({ title: current.name, artist: current.artist, artwork: current.thumb ? [{ src: current.thumb, sizes: '512x512' }] : [] });
+  }, [current]);
+  useEffect(() => { if ('mediaSession' in navigator) navigator.mediaSession.playbackState = playing ? 'playing' : 'paused'; }, [playing]);
+  useEffect(() => {
+    if (!('mediaSession' in navigator)) return;
+    const ms = navigator.mediaSession;
+    const set = (a: MediaSessionAction, h: MediaSessionActionHandler | null) => { try { ms.setActionHandler(a, h); } catch { /* unsupported */ } };
+    set('play', () => player.current?.playVideo());
+    set('pause', () => player.current?.pauseVideo());
+    set('previoustrack', () => stepRef.current(-1));
+    set('nexttrack', () => stepRef.current(1));
+    set('seekto', d => { if (d.seekTime != null) player.current?.seekTo(d.seekTime, true); });
+    return () => { (['play', 'pause', 'previoustrack', 'nexttrack', 'seekto'] as MediaSessionAction[]).forEach(a => set(a, null)); };
   }, []);
 
   return { host, current, queue, playing, time, duration, volume, play, toggle, seek, setVolume, next: () => step(1), prev: () => step(-1) };

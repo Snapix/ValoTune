@@ -86,7 +86,7 @@ export default function App() {
       <div className="top-status"><i /> MUSIC FOR EVERY MOMENT</div>
     </header>
     <main className="content" key={tab}>
-      {tab === 0 && <Home {...view} reduceMotion={settings.reduceMotion} showHomeShelves={settings.showHomeShelves} showGenres={settings.showGenres} onExplore={term => { setPendingSearch(term); setTab(2); }} />}
+      {tab === 0 && <Home {...view} likedList={liked} recent={recent} reduceMotion={settings.reduceMotion} showHomeShelves={settings.showHomeShelves} showGenres={settings.showGenres} onExplore={term => { setPendingSearch(term); setTab(2); }} />}
       {tab === 1 && <Library {...view} likedList={liked} recent={recent} />}
       {tab === 2 && <Discover {...view} notify={notify} initialQuery={pendingSearch} onConsumed={() => setPendingSearch('')} />}
       {tab === 3 && <SettingsView settings={settings} setPreference={setPreference} clear={() => { setLiked([]); setRecent([]); notify('Library cleared.'); }} />}
@@ -210,12 +210,11 @@ function SettingsView({ settings, setPreference, clear }: { settings: Settings; 
     <div className="settings-group"><div className="settings-title"><h2>Lyrics</h2><p>Choose where the fullscreen player pulls lyrics from.</p></div>
       <div className="panel"><div><b>Lyrics source</b><span>LRCLIB supports synchronized lyrics. If the chosen source has nothing, the other one is tried automatically.</span></div><select className="settings-select" value={settings.lyricsProvider} onChange={event => setPreference('lyricsProvider', event.target.value as Settings['lyricsProvider'])} aria-label="Lyrics source"><option value="lrclib">LRCLIB (recommended)</option><option value="ytmusic">YouTube Music</option></select></div>
     </div>
-    <div className="settings-group"><div className="settings-title"><h2>Home screen</h2><p>Keep only the sections you use.</p></div>
-      {toggle('Music shelves', 'Show curated song rows on the home screen.', 'showHomeShelves')}
-      {toggle('Explore by mood', 'Show the genre and mood shortcuts.', 'showGenres')}
-    </div>
-    <div className="settings-group"><div className="settings-title"><h2>Motion & navigation</h2><p>Keep interactions comfortable and readable.</p></div>
+    <div className="settings-group"><div className="settings-title"><h2>UI</h2><p>Control the layout and behaviour of the interface.</p></div>
+      {toggle('Music shelves', 'Show recommendation rows on the home screen.', 'showHomeShelves')}
+      {toggle('Explore by mood', 'Show genre and mood shortcuts.', 'showGenres')}
       {toggle('Reduce animations', 'Minimise transitions and moving effects.', 'reduceMotion')}
+      {toggle('Navigation labels', 'Show text labels alongside navigation items.', 'showNavLabels')}
     </div>
     <div className="settings-group"><div className="settings-title"><h2>Data & reset</h2><p>Manage preferences and locally saved listening data.</p></div>
       <div className="panel"><div><b>Clear library</b><span>Remove liked songs and listening history from this browser.</span></div><button className="btn" onClick={() => { if (window.confirm('Clear liked songs and listening history from this browser?')) clear(); }}>Clear data</button></div>

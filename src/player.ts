@@ -57,6 +57,7 @@ export function usePlayer(initialVolume: number, autoplay: boolean, onPlayed: (s
   const [current, setCurrent] = useState<Song | null>(null);
   const [queue, setQueue] = useState<Song[]>([]);
   const [playing, setPlaying] = useState(false);
+  const playingRef = useRef(false);
   const [time, setTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [volume, setVolumeState] = useState(initialVolume);
@@ -99,14 +100,14 @@ export function usePlayer(initialVolume: number, autoplay: boolean, onPlayed: (s
   useEffect(() => {
     let cancelled = false;
     const interval = window.setInterval(() => {
-      if (!ready.current || !player.current) return;
+      if (!ready.current || !player.current || !playingRef.current) return;
       try {
         const t = player.current.getCurrentTime();
         const d = player.current.getDuration();
         if (Number.isFinite(t)) setTime(t);
         if (Number.isFinite(d) && d > 0) setDuration(d);
       } catch { /* player may still be initializing */ }
-    }, 250);
+    }, 500);
 
     const mount = document.createElement('div');
     loadYouTubeApi().then(() => {
@@ -129,7 +130,9 @@ export function usePlayer(initialVolume: number, autoplay: boolean, onPlayed: (s
           },
           onStateChange: (event: any) => {
             const states = window.YT?.PlayerState;
-            setPlaying(event.data === states?.PLAYING || event.data === states?.BUFFERING);
+            const isActive = event.data === states?.PLAYING || event.data === states?.BUFFERING;
+            playingRef.current = isActive;
+            setPlaying(isActive);
             if (event.data === states?.PLAYING) {
               failures.current = 0;
               const d = event.target.getDuration();
@@ -137,10 +140,11 @@ export function usePlayer(initialVolume: number, autoplay: boolean, onPlayed: (s
             }
             if (event.data === states?.ENDED) {
               if (autoplayRef.current) stepRef.current(1);
-              else setPlaying(false);
+              else { playingRef.current = false; setPlaying(false); }
             }
           },
           onError: () => {
+            playingRef.current = false;
             setPlaying(false);
             failures.current += 1;
             const list = queueRef.current;

@@ -32,8 +32,6 @@ export default function Home(v: HomeProps) {
   }, [v.recent, v.likedList]);
   useEffect(() => { load(); }, [load]);
 
-  const hour = new Date().getHours();
-  const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
   const act = (song: Song, list: Song[]) => (v.currentId === song.videoId ? v.toggle() : v.play(song, list));
 
   const featured = useMemo(() => {
@@ -48,11 +46,9 @@ export default function Home(v: HomeProps) {
   const pickSongs = useMemo(() => (sections?.[pickIdx]?.songs ?? []).filter(s => s.thumb).slice(0, 10), [sections, pickIdx]);
 
   return <section className="home">
-    <div className="hero-row"><div><small className="eyebrow">YOUR SOUND, YOUR WAY</small><h1>{greeting}<br /><em>find your next favourite.</em></h1><p className="sub">Real songs, real artists. Pick a sound and press play.</p></div><div className="hero-note"><span>♫</span><b>Made for the moment</b><small>Discover something new today.</small></div></div>
     {error && <div className="notice" role="alert"><b>Music is taking a moment.</b><span>{error}</span><button onClick={() => { setSections(null); load(); }}>Retry</button></div>}
 
     <section className="block" aria-label="Trending and popular">
-      <div className="section-title"><div><small className="eyebrow">TRENDING / POPULAR</small><h2>Hot right now</h2></div><span>Tap a panel to open it · tap again to play</span></div>
       {featured.length >= 3
         ? <AccordionGallery items={featured.map(s => ({ image: hiRes(s.thumb, 700), label: s.name, sublabel: s.artist }))}
             defaultIndex={2} expandRatio={0.52} trigger="hover" grayscale={false} duration={0.75} ease="back.out" height={370} gap={9} radius={39}

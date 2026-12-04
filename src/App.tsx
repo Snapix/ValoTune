@@ -26,7 +26,7 @@ export default function App() {
     if (window.location.pathname !== nextPath) window.history.pushState({}, '', nextPath);
   };
   useEffect(() => {
-    const onPopState = () => setTabState(window.location.pathname === '/subliminals' ? 4 : 0);
+    const onPopState = () => setTabState(window.location.pathname.replace(/\/+$/, '') === '/subliminals' ? 4 : 0);
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
   }, []);

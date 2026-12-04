@@ -126,12 +126,11 @@ function Onboarding({ accent, setAccent, onComplete }: { accent: string; setAcce
   const [choiceConfirmed, setChoiceConfirmed] = useState(false);
   const [settingUp, setSettingUp] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(6);
-  const [startedReadingAt, setStartedReadingAt] = useState<number | null>(null);
   const colours = ['#a3a3a3', '#8b5cf6', '#ec4899', '#22d3ee', '#34d399', '#f59e0b', '#f43f5e', '#fb7185', '#60a5fa', '#c084fc'];
   useEffect(() => {
     if (step !== 4) return;
     const start = Date.now();
-    setStartedReadingAt(start);
+    setSecondsLeft(6);
     const timer = window.setInterval(() => setSecondsLeft(Math.max(0, 6 - Math.floor((Date.now() - start) / 1000))), 200);
     return () => window.clearInterval(timer);
   }, [step]);

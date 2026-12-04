@@ -108,7 +108,7 @@ export default function Subliminals({ active, onBackToMusic }: { active: boolean
     try {
       const added: SavedTrack[] = [];
       for (const file of accepted) {
-        const track: SavedTrack = { id: crypto.randomUUID(), name: file.name.replace(/\\.[^.]+$/, '') || 'Untitled audio', category, blob: file, addedAt: Date.now() };
+        const track: SavedTrack = { id: crypto.randomUUID(), name: file.name.replace(/\.[^.]+$/, '') || 'Untitled audio', category, blob: file, addedAt: Date.now() };
         await writeTrack(dbRef.current, track);
         added.push(track);
       }

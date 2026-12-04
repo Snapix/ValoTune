@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import AccordionGallery from './components/AccordionGallery';
 import DepthCarousel from './components/DepthCarousel';
 import LikeButton from './components/LikeButton';
 import { api, hiRes, type ViewProps } from './shared';
@@ -53,9 +54,9 @@ export default function Home(v: HomeProps) {
     <section className="block" aria-label="Trending and popular">
       <div className="section-title"><div><small className="eyebrow">TRENDING / POPULAR</small><h2>Hot right now</h2></div><span>Tap a panel to open it · tap again to play</span></div>
       {featured.length >= 3
-        ? <div className="picker-stage"><DepthCarousel items={featured.map(s => ({ image: hiRes(s.thumb, 700), alt: s.name, label: s.name, sublabel: s.artist }))}
-            depth={220} spread={220} tilt={26} tiltDirection="right" perspective={2400} visibleCards={6} falloff={0.17} blur={8}
-            autoplay={!v.reduceMotion} loop cardHeight={300} radius={25} ease="back.out(1.4)" onSelect={i => act(featured[i], featured)} /></div>
+        ? <AccordionGallery items={featured.map(s => ({ image: hiRes(s.thumb, 700), label: s.name, sublabel: s.artist }))}
+            defaultIndex={2} expandRatio={0.52} trigger="hover" grayscale={false} duration={0.75} ease="back.out" height={370} gap={9} radius={39}
+            onSelect={i => act(featured[i], featured)} />
         : !error && <div className="sk-wide" />}
     </section>
 

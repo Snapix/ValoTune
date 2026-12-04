@@ -7,19 +7,31 @@ import { api, hiRes, type ViewProps } from './shared';
 import type { Section, Song } from './types';
 
 const GENRES = ['Pop', 'Hip hop', 'Lofi', 'Rock', 'Bollywood', 'Tamil hits', 'Electronic', 'Jazz', 'Classical', 'K-pop', 'Indie', 'Romance'];
-let homeCache: { data: Section[]; at: number } | null = null;
-
-type HomeProps = ViewProps & { onExplore: (term: string) => void; showHomeShelves: boolean; showGenres: boolean; reduceMotion: boolean };
+type HomeProps = ViewProps & { onExplore: (term: string) => void; showHomeShelves: boolean; showGenres: boolean; reduceMotion: boolean; likedList: Song[]; recent: Song[] };
 
 export default function Home(v: HomeProps) {
-  const [sections, setSections] = useState<Section[] | null>(homeCache?.data ?? null);
+  const [sections, setSections] = useState<Section[] | null>(null);
   const [error, setError] = useState('');
   const [pick, setPick] = useState(2);
   const load = useCallback(() => {
     setError('');
-    api<Section[]>('/api/home').then(data => { homeCache = { data, at: Date.now() }; setSections(data); }).catch(e => setError(e.message));
-  }, []);
-  useEffect(() => { if (!homeCache || Date.now() - homeCache.at > 10 * 60_000) load(); }, [load]);
+    const locale = navigator.language || 'en';
+    const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+    const countryCode = locale.split('-')[1]?.toUpperCase() || '';
+    const countryNames: Record<string, string> = { IN: 'India', US: 'United States', GB: 'United Kingdom', CA: 'Canada', AU: 'Australia', SG: 'Singapore', MY: 'Malaysia', ID: 'Indonesia', JP: 'Japan', KR: 'South Korea', BR: 'Brazil', MX: 'Mexico', PH: 'Philippines', DE: 'Germany', FR: 'France' };
+    const timezoneCountry = timezone === 'Asia/Kolkata' ? 'India' : timezone.startsWith('America/') ? 'United States' : timezone.startsWith('Europe/') ? 'Europe' : timezone.startsWith('Asia/') ? 'Asia' : '';
+    const region = countryNames[countryCode] || timezoneCountry || 'Global';
+    const seeds = [...v.recent.slice(0, 3), ...v.likedList.slice(0, 2)]
+      .filter((song, index, all) => all.findIndex(item => item.videoId === song.videoId) === index)
+      .map(song => song.artist)
+      .filter(Boolean)
+      .slice(0, 3);
+    const params = new URLSearchParams({ region, locale, timezone, seeds: seeds.join('|') });
+    api<Section[]>('/api/home?' + params.toString(), { cache: 'no-store' })
+      .then(data => setSections(data))
+      .catch(e => setError(e.message));
+  }, [v.recent, v.likedList]);
+  useEffect(() => { load(); }, [load]);
 
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
@@ -38,7 +50,7 @@ export default function Home(v: HomeProps) {
 
   return <section className="home">
     <div className="hero-row"><div><small className="eyebrow">YOUR SOUND, YOUR WAY</small><h1>{greeting}<br /><em>find your next favourite.</em></h1><p className="sub">Real songs, real artists. Pick a sound and press play.</p></div><div className="hero-note"><span>♫</span><b>Made for the moment</b><small>Discover something new today.</small></div></div>
-    {error && <div className="notice" role="alert"><b>Music is taking a moment.</b><span>{error}</span><button onClick={() => { setSections(null); homeCache = null; load(); }}>Retry</button></div>}
+    {error && <div className="notice" role="alert"><b>Music is taking a moment.</b><span>{error}</span><button onClick={() => { setSections(null); load(); }}>Retry</button></div>}
 
     <section className="block" aria-label="Trending and popular">
       <div className="section-title"><div><small className="eyebrow">TRENDING / POPULAR</small><h2>Hot right now</h2></div><span>Tap a panel to open it · tap again to play</span></div>

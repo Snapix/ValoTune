@@ -106,24 +106,36 @@ app.get('/api/suggest', async (req, res) => {
   }
 });
 
-const HOME = [
-  { title: 'Trending now', query: 'top hits 2026' },
-  { title: 'Popular songs', query: 'most popular songs worldwide' },
+const BASE_HOME = [
   { title: 'Chill vibes', query: 'chill lofi songs' },
   { title: 'Bollywood favourites', query: 'popular Bollywood songs' },
   { title: 'Tamil hits', query: 'popular Tamil songs' },
   { title: 'Late night drive', query: 'late night drive songs' }
 ];
 
-app.get('/api/home', async (_req, res) => {
+app.get('/api/home', async (req, res) => {
   try {
-    const sections = await cached('home-v2', 15 * 60_000, async () => {
+    const headerCity = decodeURIComponent(String(req.headers['x-vercel-ip-city'] || '')).replace(/[,+]/g, ' ').trim();
+    const headerCountry = String(req.headers['x-vercel-ip-country'] || '').trim().toUpperCase();
+    const regionParam = String(req.query.region || '').trim().slice(0, 60);
+    const region = headerCity || (headerCountry ? new Intl.DisplayNames(['en'], { type: 'region' }).of(headerCountry) : '') || regionParam || 'Global';
+    const seeds = String(req.query.seeds || '').split('|').map(s => s.trim().slice(0, 60)).filter(Boolean).slice(0, 3);
+    const seedQuery = seeds.length ? 'songs similar to ' + seeds.join(' ') : '';
+    const popularQuery = region === 'Global' ? 'popular songs worldwide 2026' : 'popular trending songs in ' + region + ' 2026';
+    const homeKey = 'home-v3:' + region.toLowerCase() + ':' + seeds.join(',').toLowerCase();
+    const sections = await cached(homeKey, 5 * 60_000, async () => {
       await ensureReady();
-      return Promise.all(HOME.map(async section => {
+      const dynamic = [
+        { title: 'Popular near you', query: popularQuery },
+        ...(seedQuery ? [{ title: 'Picked from your listening', query: seedQuery }] : [{ title: 'Popular worldwide', query: 'most popular songs worldwide 2026' }])
+      ];
+      const all = [...dynamic, ...BASE_HOME];
+      return Promise.all(all.map(async section => {
         const songs = await yt.searchSongs(section.query);
         return { title: section.title, songs: (Array.isArray(songs) ? songs : []).filter(s => s?.videoId).slice(0, 12).map(normalizeSong) };
       }));
     });
+    res.set('Cache-Control', 'private, no-store, max-age=0');
     return res.json(sections);
   } catch (error) {
     console.error('Home collections failed:', error?.message || error);

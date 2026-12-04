@@ -19,7 +19,7 @@ type SearchData = { songs: Song[]; artists: Artist[] };
 const key = (song: Song) => song.videoId;
 
 export default function App() {
-  const [tab, setTabState] = useState(() => window.location.pathname === '/subliminals' ? 4 : 0);
+  const [tab, setTabState] = useState(() => window.location.pathname.replace(/\/+$/, '') === '/subliminals' ? 4 : 0);
   const setTab = (index: number) => {
     setTabState(index);
     const nextPath = index === 4 ? '/subliminals' : '/';

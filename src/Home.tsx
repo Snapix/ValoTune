@@ -11,7 +11,7 @@ type HomeProps = ViewProps & { onExplore: (term: string) => void; showHomeShelve
 export default function Home(v: HomeProps) {
   const [sections, setSections] = useState<Section[] | null>(null);
   const [error, setError] = useState('');
-  const [pick, setPick] = useState(2);
+  const [pick, setPick] = useState(0);
   const load = useCallback(() => {
     setError('');
     const locale = navigator.language || 'en';

@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import AccordionGallery from './components/AccordionGallery';
 import DepthCarousel from './components/DepthCarousel';
 import LikeButton from './components/LikeButton';
-import { useDragScroll } from './hooks/useDragScroll';
 import { api, hiRes, type ViewProps } from './shared';
 import type { Section, Song } from './types';
 
@@ -55,9 +53,9 @@ export default function Home(v: HomeProps) {
     <section className="block" aria-label="Trending and popular">
       <div className="section-title"><div><small className="eyebrow">TRENDING / POPULAR</small><h2>Hot right now</h2></div><span>Tap a panel to open it · tap again to play</span></div>
       {featured.length >= 3
-        ? <AccordionGallery items={featured.map(s => ({ image: hiRes(s.thumb, 700), label: s.name, sublabel: s.artist }))}
-            defaultIndex={2} expandRatio={0.52} trigger="hover" grayscale={false} duration={0.75} ease="back.out" height={370} gap={9} radius={39}
-            onSelect={i => act(featured[i], featured)} />
+        ? <div className="picker-stage"><DepthCarousel items={featured.map(s => ({ image: hiRes(s.thumb, 700), alt: s.name, label: s.name, sublabel: s.artist }))}
+            depth={220} spread={220} tilt={26} tiltDirection="right" perspective={2400} visibleCards={6} falloff={0.17} blur={8}
+            autoplay={!v.reduceMotion} loop cardHeight={300} radius={25} ease="back.out(1.4)" onSelect={i => act(featured[i], featured)} /></div>
         : !error && <div className="sk-wide" />}
     </section>
 
@@ -73,23 +71,21 @@ export default function Home(v: HomeProps) {
       </div>
     </section>
 
-    {v.showHomeShelves && sections?.map(section => <Shelf key={section.title} section={section} {...v} act={act} />)}
+    {v.showHomeShelves && sections?.map(section => <Shelf key={section.title} section={section} {...v} reduceMotion={v.reduceMotion} act={act} />)}
     {v.showHomeShelves && !sections && !error && <div className="skeleton-row">{Array.from({ length: 6 }, (_, i) => <div className="sk" key={i} />)}</div>}
     {v.showGenres && <section className="genre-section"><div className="section-title"><div><small className="eyebrow">FOLLOW THE FEELING</small><h2>Explore by mood</h2></div></div><div className="genre-grid">{GENRES.map((genre, i) => <button key={genre} className={`genre genre-${i % 6}`} onClick={() => v.onExplore(genre + ' songs')}><span>{['✦', '◉', '☾', '↗', '♫', '♡'][i % 6]}</span>{genre}<b>↗</b></button>)}</div></section>}
   </section>;
 }
 
-function Shelf({ section, liked, toggleLike, currentId, playing, act }: { section: Section; act: (s: Song, l: Song[]) => void } & ViewProps) {
-  const ref = useDragScroll<HTMLDivElement>();
-  return <section className="shelf"><div className="section-title"><div><small className="eyebrow">CURATED FOR YOU</small><h2>{section.title}</h2></div><span>{section.songs.length} tracks · drag →</span></div>
-    <div className="scroller" ref={ref}>{section.songs.map(song => {
-      const isCurrent = currentId === song.videoId;
-      return <article key={song.videoId} className={`card${isCurrent ? ' is-current' : ''}`}>
-        <div className="cover-wrap">
-          <button className="cover-button" onClick={() => act(song, section.songs)} aria-label={`${isCurrent && playing ? 'Pause' : 'Play'} ${song.name}`}><img src={song.thumb} alt="" loading="lazy" draggable={false} onError={e => { e.currentTarget.style.opacity = '0'; }} /><span>{isCurrent && playing ? 'Ⅱ' : '▶'}</span></button>
-          <div className="cover-like"><LikeButton liked={liked.has(song.videoId)} onToggle={() => toggleLike(song)} size={32} /></div>
-        </div>
-        <button className="card-title" onClick={() => act(song, section.songs)} title={song.name}>{song.name}</button><span className="card-artist">{song.artist}</span>
-      </article>;
-    })}</div></section>;
+function Shelf({ section, currentId, act, reduceMotion }: { section: Section; currentId?: string; reduceMotion: boolean; act: (s: Song, l: Song[]) => void }) {
+  const songs = section.songs.filter(song => song.thumb).slice(0, 12);
+  return <section className="shelf"><div className="section-title"><div><small className="eyebrow">CURATED FOR YOU</small><h2>{section.title}</h2></div><span>{songs.length} tracks · swipe to browse</span></div>
+    <div className="picker-stage">
+      {songs.length >= 3
+        ? <DepthCarousel items={songs.map(song => ({ image: hiRes(song.thumb, 600), alt: song.name, label: song.name, sublabel: song.artist }))}
+            depth={190} spread={190} tilt={24} tiltDirection="right" perspective={2200} visibleCards={6} falloff={0.18} blur={7}
+            autoplay={!reduceMotion} loop cardHeight={260} radius={23} ease="back.out(1.4)" onSelect={i => act(songs[i], songs)} />
+        : <div className="skeleton-row">{songs.map(song => <img key={song.videoId} className="sk" src={song.thumb} alt={song.name} />)}</div>}
+    </div>
+  </section>;
 }

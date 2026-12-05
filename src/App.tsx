@@ -299,7 +299,7 @@ function SettingsView({ settings, setPreference, clear }: { settings: Settings; 
     return () => window.removeEventListener('popstate', sync);
   }, []);
   const navigate = (id: CategoryId | null) => {
-    window.history.pushState({ settingsCategory: id }, '', id ? '/settings/' + id : '/');
+    window.history.pushState({ settingsCategory: id }, '', id ? '/settings/' + id : '/settings');
     setActive(id);
   };
   const resetPreferences = () => {

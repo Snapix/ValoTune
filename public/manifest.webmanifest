@@ -1,0 +1,22 @@
+{
+  "id": "/",
+  "name": "ValoTune – Ad-Free Music Player",
+  "short_name": "ValoTune",
+  "description": "Ad free online music player",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "any",
+  "background_color": "#0a0a0c",
+  "theme_color": "#0a0a0c",
+  "categories": ["music", "entertainment"],
+  "icons": [
+    {
+      "src": "/valotune-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

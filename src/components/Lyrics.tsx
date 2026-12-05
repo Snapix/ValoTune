@@ -59,7 +59,7 @@ async function fromYtm(song: Song, signal: AbortSignal): Promise<Rec | null> {
   return text.trim() ? { lines: plain(text), synced: false, source: 'YouTube Music' } : null;
 }
 
-export default function LyricsPanel({ song, time, provider, onSeek, className = '', autoScroll = true, syncOffset = 0 }: { song: Song; time: number; provider: Settings['lyricsProvider']; onSeek: (s: number) => void; className?: string; autoScroll?: boolean; syncOffset?: number }) {
+export default function LyricsPanel({ song, time, provider, onSeek, className = '', autoScroll = true, syncOffset = 0, fontSize = 'medium', alignment = 'left' }: { song: Song; time: number; provider: Settings['lyricsProvider']; onSeek: (s: number) => void; className?: string; autoScroll?: boolean; syncOffset?: number; fontSize?: 'small' | 'medium' | 'large'; alignment?: 'left' | 'center' }) {
   const [state, setState] = useState<{ status: 'loading' | 'ready' | 'empty' | 'error'; rec: Rec | null }>({ status: 'loading', rec: null });
   const [retry, setRetry] = useState(0);
   const scroller = useRef<HTMLDivElement>(null);
@@ -116,7 +116,7 @@ export default function LyricsPanel({ song, time, provider, onSeek, className = 
     {state.status === 'error' && <div className="lyrics-state"><p>Lyrics couldn’t be loaded right now.</p><button className="lyrics-retry" onClick={() => setRetry(v => v + 1)}>Try again</button></div>}
     {state.status === 'empty' && <div className="lyrics-state">No lyrics found for this track.</div>}
     {state.status === 'ready' && state.rec?.instrumental && <div className="lyrics-state">This track is instrumental ♪</div>}
-    {state.status === 'ready' && !state.rec?.instrumental && <div ref={scroller} className={`lyrics-scroll${synced ? '' : ' is-plain'}`} onWheel={hold} onTouchMove={hold} onPointerDown={hold} style={{ paddingTop: synced ? pad : 8, paddingBottom: synced ? pad : 24 }}>
+    {state.status === 'ready' && !state.rec?.instrumental && <div ref={scroller} className={`lyrics-scroll${synced ? '' : ' is-plain'}`} data-font-size={fontSize} data-alignment={alignment} onWheel={hold} onTouchMove={hold} onPointerDown={hold} style={{ paddingTop: synced ? pad : 8, paddingBottom: synced ? pad : 24 }}>
       {lines.map((line, i) => <button key={i} ref={el => { lineEls.current[i] = el; }} disabled={line.time === null} onClick={() => { if (line.time !== null) { holdUntil.current = 0; onSeek(line.time); } }}
         className={'lyrics-line' + (i === current ? ' is-current' : i < current ? ' is-past' : '')}>{line.text}</button>)}
     </div>}

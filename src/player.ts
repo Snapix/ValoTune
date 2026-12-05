@@ -52,6 +52,8 @@ export function usePlayer(initialVolume: number, autoplay: boolean, onPlayed: (s
   const playedRef = useRef(onPlayed);
   const volumeRef = useRef(initialVolume);
   const errorRef = useRef(onError);
+  const skipUnavailableRef = useRef(skipUnavailable);
+  skipUnavailableRef.current = skipUnavailable;
   const failures = useRef(0);
   errorRef.current = onError;
   const [current, setCurrent] = useState<Song | null>(null);
@@ -153,7 +155,7 @@ export function usePlayer(initialVolume: number, autoplay: boolean, onPlayed: (s
             setPlaying(false);
             failures.current += 1;
             const list = queueRef.current;
-            if (list.length > 1 && failures.current < list.length) { errorRef.current?.('That track is unavailable — skipping.'); stepRef.current(1); }
+            if (skipUnavailableRef.current && list.length > 1 && failures.current < list.length) { errorRef.current?.('That track is unavailable — skipping.'); stepRef.current(1); }
             else errorRef.current?.('This track can’t be played here (region or embed restriction).');
           }
         }
@@ -175,6 +177,7 @@ export function usePlayer(initialVolume: number, autoplay: boolean, onPlayed: (s
     if (ready.current) player.current?.setVolume(volumeRef.current);
   }, [initialVolume]);
 
+  const pause = useCallback(() => { if (ready.current && player.current) player.current.pauseVideo(); }, []);
   const toggle = useCallback(() => {
     if (!ready.current || !player.current) return;
     const state = player.current.getPlayerState();
@@ -225,5 +228,5 @@ export function usePlayer(initialVolume: number, autoplay: boolean, onPlayed: (s
     return () => { (['play', 'pause', 'stop', 'previoustrack', 'nexttrack', 'seekbackward', 'seekforward', 'seekto'] as MediaSessionAction[]).forEach(a => set(a, null)); };
   }, []);
 
-  return { host, current, queue, playing, time, duration, volume, play, toggle, seek, setVolume, next: () => step(1), prev: () => step(-1) };
+  return { host, current, queue, playing, time, duration, volume, play, toggle, pause, seek, setVolume, next: () => step(1), prev: () => step(-1) };
 }

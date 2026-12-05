@@ -6,6 +6,7 @@ import LikeButton from './components/LikeButton';
 import FullscreenPlayer from './components/FullscreenPlayer';
 import { PlayIcon, PauseIcon, VolumeIcon, NextIcon, PreviousIcon } from './components/PlayerIcons';
 import Home from './Home';
+import DeviceSync from './components/DeviceSync';
 import { api, type ViewProps } from './shared';
 import { usePlayer } from './player';
 import { useLocal } from './store';
@@ -44,6 +45,12 @@ export default function App() {
     window.clearTimeout(toastTimer.current);
     toastTimer.current = window.setTimeout(() => setToast(''), 2600);
   }, []);
+  useEffect(() => {
+    const syncedName = localStorage.getItem('vt:sync-welcome');
+    if (!syncedName) return;
+    localStorage.removeItem('vt:sync-welcome');
+    notify(`Welcome, ${syncedName}! Your ValoTune is ready.`);
+  }, [notify]);
   const onPlayed = useCallback((song: Song) => { if (settings.saveListeningHistory) setRecent(items => [song, ...items.filter(item => item.videoId !== song.videoId)].slice(0, 50)); }, [setRecent, settings.saveListeningHistory]);
   const player = usePlayer(settings.volume, settings.autoplay, onPlayed, notify, settings.skipUnavailable, settings.resumeQueue);
   const setPreference = useCallback(<K extends keyof Settings,>(field: K, value: Settings[K]) => setSettings(current => ({ ...current, [field]: value })), [setSettings]);
@@ -138,7 +145,7 @@ export default function App() {
       {tab === 0 && <Home {...view} likedList={liked} recent={recent} reduceMotion={settings.reduceMotion} showHomeShelves={settings.showHomeShelves} showGenres={settings.showGenres} showRecentlyPlayed={settings.showRecentlyPlayed} onExplore={term => { setPendingSearch(term); setTab(2); }} />}
       {tab === 1 && <Library {...view} likedList={liked} recent={recent} />}
       {tab === 2 && <Discover {...view} notify={notify} initialQuery={pendingSearch} onConsumed={() => setPendingSearch('')} saveSearchHistory={settings.saveSearchHistory} />}
-      {tab === 3 && <SettingsView settings={settings} setPreference={setPreference} clear={() => { setLiked([]); setRecent([]); notify('Library cleared.'); }} notifySettingsCleared={() => notify('Search history cleared.')} />}
+      {tab === 3 && <SettingsView settings={settings} setPreference={setPreference} clear={() => { setLiked([]); setRecent([]); notify('Library cleared.'); }} notifySettingsCleared={() => notify('Search history cleared.')} notify={notify} />}
       {tab === 4 && showAppMenu && <AppDownloads />}
     </main>
     <div className="yt-host" aria-hidden="true"><div ref={player.host} /></div>
@@ -278,7 +285,7 @@ function Library({ play, toggle, liked, toggleLike, currentId, playing, likedLis
   </section>;
 }
 
-function SettingsView({ settings, setPreference, clear, notifySettingsCleared }: { settings: Settings; setPreference: <K extends keyof Settings>(field: K, value: Settings[K]) => void; clear: () => void; notifySettingsCleared: () => void }) {
+function SettingsView({ settings, setPreference, clear, notifySettingsCleared, notify }: { settings: Settings; setPreference: <K extends keyof Settings>(field: K, value: Settings[K]) => void; clear: () => void; notifySettingsCleared: () => void; notify: (message: string) => void }) {
   const categories = [
     { id: 'appearance', label: 'Appearance', hint: 'Theme, colour and ambience', icon: '◐' },
     { id: 'player', label: 'Player', hint: 'Player layout and controls', icon: '♫' },
@@ -345,7 +352,7 @@ function SettingsView({ settings, setPreference, clear, notifySettingsCleared }:
       {row('Clear library', 'Remove liked songs and listening history from this browser.', <button className="btn danger-btn" onClick={() => { if (window.confirm('Clear liked songs and listening history from this browser?')) clear(); }}>Clear data</button>)}
       {row('Reset preferences', 'Restore the default appearance and playback options.', <button className="btn danger-btn" onClick={resetPreferences}>Reset settings</button>)}
     </div></>,
-    backup: <div className="settings-coming"><b>Backup and Sync</b><p>Export, import, and device-to-device sync are not implemented yet. Your current preferences and library remain stored locally on this device.</p></div>,
+    backup: <DeviceSync notify={notify} />,
     about: <div className="settings-about"><b>ValoTune</b><p>Ad-free online music player.</p><p>ValoTune uses YouTube Music search and the YouTube player. Playback availability depends on YouTube, regional restrictions, and the track.</p><p>Settings are saved locally in this browser.</p><p>Built by Snappy / Girish.</p></div>,
   };
   const keywords: Record<CategoryId, string> = {

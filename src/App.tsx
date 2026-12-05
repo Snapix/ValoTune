@@ -232,50 +232,91 @@ function Library({ play, toggle, liked, toggleLike, currentId, playing, likedLis
 }
 
 function SettingsView({ settings, setPreference, clear }: { settings: Settings; setPreference: <K extends keyof Settings>(field: K, value: Settings[K]) => void; clear: () => void }) {
+  const categories = [
+    { id: 'appearance', label: 'Appearance', hint: 'Theme, colour and ambience', icon: '◐' },
+    { id: 'player', label: 'Player', hint: 'Player layout and controls', icon: '♫' },
+    { id: 'playback', label: 'Playback', hint: 'Volume and autoplay', icon: '▶' },
+    { id: 'lyrics', label: 'Lyrics', hint: 'Lyrics provider and display', icon: '≋' },
+    { id: 'home', label: 'Home and Discover', hint: 'Shelves and music discovery', icon: '⌂' },
+    { id: 'accessibility', label: 'Accessibility', hint: 'Motion and comfort', icon: '◉' },
+    { id: 'privacy', label: 'Privacy and Data', hint: 'Local data and reset controls', icon: '⌑' },
+    { id: 'backup', label: 'Backup and Sync', hint: 'Export and move your data', icon: '⇧' },
+    { id: 'about', label: 'About', hint: 'Version, credits and information', icon: 'ⓘ' },
+  ] as const;
+  type CategoryId = typeof categories[number]['id'];
+  const routeCategory = (): CategoryId | null => {
+    const id = window.location.pathname.match(/^\/settings\/([^/]+)/)?.[1];
+    return categories.some(item => item.id === id) ? id as CategoryId : null;
+  };
+  const [active, setActive] = useState<CategoryId | null>(routeCategory);
+  const [query, setQuery] = useState('');
+  useEffect(() => {
+    const sync = () => setActive(routeCategory());
+    window.addEventListener('popstate', sync);
+    return () => window.removeEventListener('popstate', sync);
+  }, []);
+  const navigate = (id: CategoryId | null) => {
+    window.history.pushState({ settingsCategory: id }, '', id ? '/settings/' + id : '/');
+    setActive(id);
+  };
   const resetPreferences = () => {
     if (!window.confirm('Reset appearance and playback preferences to their defaults?')) return;
-    setPreference('accent', ACCENTS[0]);
-    setPreference('volume', 70);
-    setPreference('autoplay', true);
-    setPreference('theme', 'dark');
-    setPreference('compactPlayer', false);
-    setPreference('reduceMotion', false);
-    setPreference('ambientBackground', true);
-    setPreference('showHomeShelves', true);
-    setPreference('showGenres', true);
-    setPreference('showNavLabels', true);
-    setPreference('lyricsProvider', 'lrclib');
+    setPreference('accent', ACCENTS[0]); setPreference('volume', 70); setPreference('autoplay', true);
+    setPreference('theme', 'dark'); setPreference('compactPlayer', false); setPreference('reduceMotion', false);
+    setPreference('ambientBackground', true); setPreference('showHomeShelves', true); setPreference('showGenres', true);
+    setPreference('showNavLabels', true); setPreference('lyricsProvider', 'lrclib');
   };
   const toggle = (label: string, description: string, field: 'compactPlayer' | 'reduceMotion' | 'ambientBackground' | 'showHomeShelves' | 'showGenres' | 'showNavLabels' | 'autoplay') => (
-    <div className="panel" key={field}><div><b>{label}</b><span>{description}</span></div><button type="button" className={`toggle ${settings[field] ? 'on' : ''}`} role="switch" aria-label={label} aria-checked={settings[field]} onClick={() => setPreference(field, !settings[field])}><i /></button></div>
+    <div className="panel" key={field}><div><b>{label}</b><span>{description}</span></div><button type="button" className={'toggle ' + (settings[field] ? 'on' : '')} role="switch" aria-label={label} aria-checked={settings[field]} onClick={() => setPreference(field, !settings[field])}><i /></button></div>
   );
-  return <section className="settings-page">
-    <div className="settings-group"><div className="settings-title"><h2>Appearance</h2><p>Make ValoTune feel like yours.</p></div>
-      <div className="panel"><div><b>Theme</b><span>Choose dark, light, or follow your device.</span></div><select className="settings-select" value={settings.theme} onChange={event => setPreference('theme', event.target.value as Settings['theme'])} aria-label="Theme"><option value="dark">Dark</option><option value="light">Light</option><option value="system">System</option></select></div>
-      <div className="panel"><div><b>Accent colour</b><span>Used across navigation, highlights, buttons, and playback controls.</span></div><div className="swatches">{ACCENTS.map(color => <button key={color} className={settings.accent === color ? 'on' : ''} style={{ background: color }} onClick={() => setPreference('accent', color)} aria-label={`Accent ${color}`} aria-pressed={settings.accent === color} />)}</div></div>
+  const row = (title: string, description: string, control: React.ReactNode) => <div className="panel" key={title}><div><b>{title}</b><span>{description}</span></div>{control}</div>;
+  const groups: Record<CategoryId, React.ReactNode> = {
+    appearance: <>
+      {row('Theme', 'Choose dark, light, or follow your device.', <select className="settings-select" value={settings.theme} onChange={event => setPreference('theme', event.target.value as Settings['theme'])} aria-label="Theme"><option value="dark">Dark</option><option value="light">Light</option><option value="system">System</option></select>)}
+      {row('Accent colour', 'Used across navigation, highlights, buttons, and playback controls.', <div className="swatches">{ACCENTS.map(color => <button key={color} className={settings.accent === color ? 'on' : ''} style={{ background: color }} onClick={() => setPreference('accent', color)} aria-label={'Accent ' + color} aria-pressed={settings.accent === color} />)}</div>)}
       {toggle('Ambient background', 'Keep the subtle colour wash behind the page.', 'ambientBackground')}
-    </div>
-    <div className="settings-group"><div className="settings-title"><h2>Player</h2><p>Choose a comfortable player layout.</p></div>
-      {toggle('Compact player', 'Use a shorter bottom player on larger screens.', 'compactPlayer')}
-      <div className="panel"><div><b>Default volume</b><span>{settings.volume}%</span></div><div className="panel-slider"><ElasticSlider value={settings.volume} onChange={value => setPreference('volume', value)} ariaLabel="Default volume" /></div></div>
+    </>,
+    player: <>{toggle('Compact player', 'Use a shorter bottom player on larger screens.', 'compactPlayer')}</>,
+    playback: <>
+      {row('Default volume', settings.volume + '%', <div className="panel-slider"><ElasticSlider value={settings.volume} onChange={value => setPreference('volume', value)} ariaLabel="Default volume" /></div>)}
       {toggle('Autoplay next', 'Continue to the next song when a track ends.', 'autoplay')}
+    </>,
+    lyrics: <>{row('Lyrics source', 'LRCLIB supports synchronized lyrics. If the chosen source has nothing, the other one is tried automatically.', <select className="settings-select" value={settings.lyricsProvider} onChange={event => setPreference('lyricsProvider', event.target.value as Settings['lyricsProvider'])} aria-label="Lyrics source"><option value="lrclib">LRCLIB (recommended)</option><option value="ytmusic">YouTube Music</option></select>)}</>,
+    home: <>{toggle('Music shelves', 'Show recommendation rows on the home screen.', 'showHomeShelves')}{toggle('Explore by mood', 'Show genre and mood shortcuts.', 'showGenres')}</>,
+    accessibility: <>{toggle('Reduce animations', 'Minimise transitions and moving effects.', 'reduceMotion')}</>,
+    privacy: <div className="settings-danger"><div className="settings-title"><h3>Danger zone</h3><p>These actions cannot be undone.</p></div>
+      {row('Clear library', 'Remove liked songs and listening history from this browser.', <button className="btn danger-btn" onClick={() => { if (window.confirm('Clear liked songs and listening history from this browser?')) clear(); }}>Clear data</button>)}
+      {row('Reset preferences', 'Restore the default appearance and playback options.', <button className="btn danger-btn" onClick={resetPreferences}>Reset settings</button>)}
+    </div>,
+    backup: <div className="settings-coming"><b>Backup and Sync</b><p>Export, import, and device-to-device sync are not implemented yet. Your current preferences and library remain stored locally on this device.</p></div>,
+    about: <div className="settings-about"><b>ValoTune</b><p>Ad-free online music player.</p><p>ValoTune uses YouTube Music search and the YouTube player. Playback availability depends on YouTube, regional restrictions, and the track.</p><p>Settings are saved locally in this browser.</p><p>Built by Snappy / Girish.</p></div>,
+  };
+  const keywords: Record<CategoryId, string> = {
+    appearance: 'theme accent colour ambient background', player: 'compact player controls layout',
+    playback: 'volume autoplay next song', lyrics: 'lyrics source lrclib youtube music',
+    home: 'music shelves explore mood genres discover', accessibility: 'reduce animations motion',
+    privacy: 'clear library data reset preferences', backup: 'backup sync export import',
+    about: 'version credits information youtube',
+  };
+  const visible = categories.filter(item => !query.trim() || (item.label + ' ' + item.hint + ' ' + keywords[item.id]).toLowerCase().includes(query.toLowerCase()));
+  const selected = categories.find(item => item.id === active);
+  return <section className={'settings-page ' + (active ? 'has-active-category' : '')}>
+    <div className="settings-heading"><div><small className="eyebrow">PREFERENCES</small><h1>Settings</h1></div><label className="settings-search"><span>⌕</span><input value={query} onChange={event => { setQuery(event.target.value); setActive(null); }} placeholder="Search settings…" aria-label="Search settings" /></label></div>
+    <div className="settings-layout">
+      <nav className={'settings-rail ' + (active ? 'mobile-hidden' : '')} aria-label="Settings categories">
+        {visible.map(item => <button type="button" key={item.id} className={active === item.id ? 'active' : ''} onClick={() => navigate(item.id)}><span className="settings-rail-icon">{item.icon}</span><span className="settings-rail-copy"><b>{item.label}</b><small>{item.hint}</small></span><span className="settings-rail-arrow">›</span></button>)}
+        {visible.length === 0 && <p className="settings-no-results">No matching categories.</p>}
+      </nav>
+      <div className={'settings-detail ' + (active ? 'mobile-visible' : '')}>
+        {selected ? <>
+          <button className="settings-mobile-back" onClick={() => navigate(null)}>← All settings</button>
+          <div className="settings-detail-heading"><span>{selected.icon}</span><div><h2>{selected.label}</h2><p>{selected.hint}</p></div></div>
+          <div className="settings-controls">{groups[selected.id]}</div>
+        </> : <div className="settings-select-prompt"><span>⚙</span><b>Choose a category</b><p>Select a settings category to view its controls.</p></div>}
+      </div>
     </div>
-    <div className="settings-group"><div className="settings-title"><h2>Lyrics</h2><p>Choose where the fullscreen player pulls lyrics from.</p></div>
-      <div className="panel"><div><b>Lyrics source</b><span>LRCLIB supports synchronized lyrics. If the chosen source has nothing, the other one is tried automatically.</span></div><select className="settings-select" value={settings.lyricsProvider} onChange={event => setPreference('lyricsProvider', event.target.value as Settings['lyricsProvider'])} aria-label="Lyrics source"><option value="lrclib">LRCLIB (recommended)</option><option value="ytmusic">YouTube Music</option></select></div>
-    </div>
-    <div className="settings-group"><div className="settings-title"><h2>UI</h2><p>Control the layout and behaviour of the interface.</p></div>
-      {toggle('Music shelves', 'Show recommendation rows on the home screen.', 'showHomeShelves')}
-      {toggle('Explore by mood', 'Show genre and mood shortcuts.', 'showGenres')}
-      {toggle('Reduce animations', 'Minimise transitions and moving effects.', 'reduceMotion')}
-    </div>
-    <div className="settings-group"><div className="settings-title"><h2>Data & reset</h2><p>Manage preferences and locally saved listening data.</p></div>
-      <div className="panel"><div><b>Clear library</b><span>Remove liked songs and listening history from this browser.</span></div><button className="btn" onClick={() => { if (window.confirm('Clear liked songs and listening history from this browser?')) clear(); }}>Clear data</button></div>
-      <div className="panel"><div><b>Reset preferences</b><span>Restore the default appearance and playback options.</span></div><button className="btn" onClick={resetPreferences}>Reset settings</button></div>
-    </div>
-    <p className="about">ValoTune uses YouTube Music search and the YouTube player. Playback availability depends on YouTube, regional restrictions, and the track. Settings are saved locally in this browser.</p>
   </section>;
 }
-
 
 
 function AppDownloads() {

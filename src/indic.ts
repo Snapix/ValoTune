@@ -1,13 +1,13 @@
 type Script = 'ta' | 'ml' | 'te' | 'hi';
 
 const vowels: Record<Script, Record<string, string>> = {
-  ta: { 'அ':'a','ஆ':'aa','இ':'i','ஈ':'ii','உ':'u','ஊ':'uu','எ':'e','ஏ':'ee','ஐ':'ai','ஒ':'o','ஓ':'oa','ஔ':'au' },
+  ta: { 'அ':'a','ஆ':'aa','இ':'i','ஈ':'ii','உ':'u','ஊ':'uu','எ':'e','ஏ':'ae','ஐ':'ai','ஒ':'o','ஓ':'oa','ஔ':'au' },
   ml: { 'അ':'a','ആ':'aa','ഇ':'i','ഈ':'ii','ഉ':'u','ഊ':'uu','ഋ':'ri','എ':'e','ഏ':'ee','ഐ':'ai','ഒ':'o','ഓ':'oa','ഔ':'au' },
   te: { 'అ':'a','ఆ':'aa','ఇ':'i','ఈ':'ii','ఉ':'u','ఊ':'uu','ఋ':'ri','ఎ':'e','ఏ':'ee','ఐ':'ai','ఒ':'o','ఓ':'oa','ఔ':'au' },
   hi: { 'अ':'a','आ':'aa','इ':'i','ई':'ii','उ':'u','ऊ':'uu','ऋ':'ri','ए':'e','ऐ':'ai','ओ':'o','औ':'au' }
 };
 const signs: Record<Script, Record<string, string>> = {
-  ta: { 'ா':'aa','ி':'i','ீ':'ii','ு':'u','ூ':'uu','ெ':'e','ே':'ee','ை':'ai','ொ':'o','ோ':'oa','ௌ':'au' },
+  ta: { 'ா':'aa','ி':'i','ீ':'ii','ு':'u','ூ':'uu','ெ':'e','ே':'ae','ை':'ai','ொ':'o','ோ':'oa','ௌ':'au' },
   ml: { 'ാ':'aa','ി':'i','ീ':'ii','ു':'u','ൂ':'uu','ൃ':'ri','െ':'e','േ':'ee','ൈ':'ai','ൊ':'o','ോ':'oa','ൌ':'au' },
   te: { 'ా':'aa','ి':'i','ీ':'ii','ు':'u','ూ':'uu','ృ':'ri','ె':'e','ే':'ee','ై':'ai','ొ':'o','ో':'oa','ౌ':'au' },
   hi: { 'ा':'aa','ि':'i','ी':'ii','ु':'u','ू':'uu','ृ':'ri','ॄ':'rii','े':'e','ै':'ai','ो':'o','ौ':'au' }
@@ -52,5 +52,6 @@ export function transliterateIndic(text: string): string {
     else if (/^[\u200c\u200d\u093c\u0bcd\u0d4d\u0c4d]$/.test(ch)) { /* combining mark already handled */ }
     else out += ch;
   }
+  if (script === 'ta') out = out.replace(/([aeiou])k([aeiou])/g, '$1g$2').replace(/nti(?=[aeiou\s.,!?;:'"’”)}\]]|$)/g, 'ndi');
   return out.replace(/\ba\b/g, 'a').replace(/([a-z])a(?=[\s.,!?;:'"’”)}\]])/gi, '$1').replace(/\s{2,}/g, ' ').trim();
 }

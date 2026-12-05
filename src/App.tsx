@@ -20,21 +20,16 @@ const key = (song: Song) => song.videoId;
 export default function App() {
   const [tab, setTab] = useState(() => window.location.pathname.startsWith('/settings/') ? 3 : 0);
   const [onboardingDone, setOnboardingDone] = useState(() => localStorage.getItem('vt:onboarding-complete') === 'true');
-  const standalone = () => window.matchMedia('(display-mode: standalone)').matches || Boolean((navigator as Navigator & { standalone?: boolean }).standalone);
-  const [installedPwa, setInstalledPwa] = useState(standalone);
   const nativeApp = Capacitor.isNativePlatform();
-  const showAppMenu = !nativeApp && !installedPwa;
+  const showAppMenu = !nativeApp;
   const navItems = (showAppMenu ? TABS : TABS.slice(0, 4)).map(label => ({ label }));
   const [pendingSearch, setPendingSearch] = useState('');
   const [systemDark, setSystemDark] = useState(() => window.matchMedia('(prefers-color-scheme: dark)').matches);
   useEffect(() => {
-    const display = window.matchMedia('(display-mode: standalone)');
     const scheme = window.matchMedia('(prefers-color-scheme: dark)');
-    const update = () => setInstalledPwa(standalone());
     const onScheme = () => setSystemDark(scheme.matches);
-    display.addEventListener?.('change', update); scheme.addEventListener?.('change', onScheme);
-    window.addEventListener('appinstalled', update);
-    return () => { display.removeEventListener?.('change', update); scheme.removeEventListener?.('change', onScheme); window.removeEventListener('appinstalled', update); };
+    scheme.addEventListener?.('change', onScheme);
+    return () => scheme.removeEventListener?.('change', onScheme);
   }, []);
   const [settings, setSettings] = useLocal<Settings>('vt:settings', { accent: ACCENTS[0], volume: 70, autoplay: true, theme: 'dark', compactPlayer: false, reduceMotion: false, ambientBackground: true, showHomeShelves: true, showGenres: true, showNavLabels: true, lyricsProvider: 'lrclib' });
   const [liked, setLiked] = useLocal<Song[]>('vt:liked', []);

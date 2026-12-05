@@ -40,7 +40,7 @@ function checksum(value: string) {
   return (hash >>> 0).toString(16);
 }
 
-function validateBackup.value: unknown): value is BackupFile {
+function validateBackup(value: unknown): value is BackupFile {
   if (!value || typeof value !== 'object') return false;
   const backup = value as Partial<BackupFile>;
   return backup.app === 'ValoTune' && backup.version === 1 && !!backup.data && typeof backup.data === 'object' && !Array.isArray(backup.data) &&
@@ -191,7 +191,7 @@ export default function DeviceSync({ notify }: { notify: (message: string) => vo
     let stopped = false;
     let busy = false;
     const Detector = (window as unknown as { BarcodeDetector: new (options: { formats: string[] }) => { detect: (source: HTMLVideoElement) => Promise<Array<{ rawValue?: string }>> } }).BarcodeDetector;
-    const detector = new Detector { formats: ['qr_codee'] });
+    const detector = new Detector({ formats: ['qr_code'] });
     const scan = async () => {
       if (stopped || busy) return;
       const video = videoRef.current;

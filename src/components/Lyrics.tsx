@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { apiBase } from '../shared';
 import type { Settings, Song } from '../types';
+import { detectIndicScript, transliterateIndic } from '../indic';
 
 type Line = { time: number | null; text: string };
 type Rec = { lines: Line[]; synced: boolean; instrumental?: boolean; source: string };
@@ -111,7 +112,7 @@ export default function LyricsPanel({ song, time, provider, onSeek, className = 
   const hold = () => { holdUntil.current = Date.now() + 3500; };
 
   return <section className={`lyrics-panel ${className}`} aria-label="Song lyrics">
-    <div className="lyrics-heading"><div><small>FOLLOW ALONG</small><h2>Lyrics</h2></div>{state.rec && <span>{state.rec.source}{synced ? ' · synced' : ''}</span>}</div>
+    <div className="lyrics-heading"><h2>Lyrics</h2></div>
     {state.status === 'loading' && <div className="lyrics-state" role="status">Finding lyrics…</div>}
     {state.status === 'error' && <div className="lyrics-state"><p>Lyrics couldn’t be loaded right now.</p><button className="lyrics-retry" onClick={() => setRetry(v => v + 1)}>Try again</button></div>}
     {state.status === 'empty' && <div className="lyrics-state">No lyrics found for this track.</div>}
@@ -120,6 +121,6 @@ export default function LyricsPanel({ song, time, provider, onSeek, className = 
       {lines.map((line, i) => <button key={i} ref={el => { lineEls.current[i] = el; }} disabled={line.time === null} onClick={() => { if (line.time !== null) { holdUntil.current = 0; onSeek(line.time); } }}
         className={'lyrics-line' + (i === current ? ' is-current' : i < current ? ' is-past' : '')}>{line.text}</button>)}
     </div>}
-    <p className="lyrics-credit">{state.rec ? `Lyrics from ${state.rec.source}` : 'Lyrics'} · availability varies by track.</p>
+
   </section>;
 }

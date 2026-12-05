@@ -41,7 +41,7 @@ function loadYouTubeApi(): Promise<void> {
   return apiPromise;
 }
 
-export function usePlayer(initialVolume: number, autoplay: boolean, onPlayed: (song: Song) => void, onError?: (message: string) => void) {
+export function usePlayer(initialVolume: number, autoplay: boolean, onPlayed: (song: Song) => void, onError?: (message: string) => void, skipUnavailable = true) {
   const host = useRef<HTMLDivElement>(null);
   const player = useRef<any>(null);
   const ready = useRef(false);

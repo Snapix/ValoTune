@@ -105,7 +105,7 @@ export default function App() {
     return () => ro.disconnect();
   }, [hasTrack]);
   const view: ViewProps = { play: player.play, toggle: player.toggle, liked: likedIds, toggleLike, currentId: player.current?.videoId, playing: player.playing };
-  const setPreference = <K extends keyof Settings>(field: K, value: Settings[K]) => setSettings(current => ({ ...current, [field]: value }));
+  const setPreference = useCallback(<K extends keyof Settings,>(field: K, value: Settings[K]) => setSettings(current => ({ ...current, [field]: value })), [setSettings]);
   const changeVolume = (v: number) => { setPreference('volume', v); player.setVolume(v); };
   const song = player.current;
   const openFs = () => setFullscreenPlayer(true);

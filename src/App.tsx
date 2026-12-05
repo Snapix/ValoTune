@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Capacitor } from '@capacitor/core';
 import ElasticSlider from './components/ElasticSlider';
 import GooeyNav from './components/GooeyNav';
@@ -269,8 +269,8 @@ function SettingsView({ settings, setPreference, clear }: { settings: Settings; 
   const toggle = (label: string, description: string, field: 'compactPlayer' | 'reduceMotion' | 'ambientBackground' | 'showHomeShelves' | 'showGenres' | 'showNavLabels' | 'autoplay') => (
     <div className="panel" key={field}><div><b>{label}</b><span>{description}</span></div><button type="button" className={'toggle ' + (settings[field] ? 'on' : '')} role="switch" aria-label={label} aria-checked={settings[field]} onClick={() => setPreference(field, !settings[field])}><i /></button></div>
   );
-  const row = (title: string, description: string, control: React.ReactNode) => <div className="panel" key={title}><div><b>{title}</b><span>{description}</span></div>{control}</div>;
-  const groups: Record<CategoryId, React.ReactNode> = {
+  const row = (title: string, description: string, control: ReactNode) => <div className="panel" key={title}><div><b>{title}</b><span>{description}</span></div>{control}</div>;
+  const groups: Record<CategoryId, ReactNode> = {
     appearance: <>
       {row('Theme', 'Choose dark, light, or follow your device.', <select className="settings-select" value={settings.theme} onChange={event => setPreference('theme', event.target.value as Settings['theme'])} aria-label="Theme"><option value="dark">Dark</option><option value="light">Light</option><option value="system">System</option></select>)}
       {row('Accent colour', 'Used across navigation, highlights, buttons, and playback controls.', <div className="swatches">{ACCENTS.map(color => <button key={color} className={settings.accent === color ? 'on' : ''} style={{ background: color }} onClick={() => setPreference('accent', color)} aria-label={'Accent ' + color} aria-pressed={settings.accent === color} />)}</div>)}

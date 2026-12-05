@@ -6,7 +6,7 @@ import { api, hiRes, type ViewProps } from './shared';
 import type { Section, Song } from './types';
 
 const GENRES = ['Pop', 'Hip hop', 'Lofi', 'Rock', 'Bollywood', 'Tamil hits', 'Electronic', 'Jazz', 'Classical', 'K-pop', 'Indie', 'Romance'];
-type HomeProps = ViewProps & { onExplore: (term: string) => void; showHomeShelves: boolean; showGenres: boolean; reduceMotion: boolean; likedList: Song[]; recent: Song[] };
+type HomeProps = ViewProps & { onExplore: (term: string) => void; showHomeShelves: boolean; showGenres: boolean; showRecentlyPlayed: boolean; reduceMotion: boolean; likedList: Song[]; recent: Song[] };
 
 export default function Home(v: HomeProps) {
   const [sections, setSections] = useState<Section[] | null>(null);
@@ -68,6 +68,7 @@ export default function Home(v: HomeProps) {
       </div>
     </section>
 
+    {v.showRecentlyPlayed && v.recent.length > 0 && <Shelf key="recently-played" section={{ title: 'Recently played', songs: v.recent }} currentId={v.currentId} act={act} reduceMotion={v.reduceMotion} />}
     {v.showHomeShelves && sections?.map(section => <Shelf key={section.title} section={section} {...v} reduceMotion={v.reduceMotion} act={act} />)}
     {v.showHomeShelves && !sections && !error && <div className="skeleton-row">{Array.from({ length: 6 }, (_, i) => <div className="sk" key={i} />)}</div>}
     {v.showGenres && <section className="genre-section"><div className="section-title"><div><small className="eyebrow">FOLLOW THE FEELING</small><h2>Explore by mood</h2></div></div><div className="genre-grid">{GENRES.map((genre, i) => <button key={genre} className={`genre genre-${i % 6}`} onClick={() => v.onExplore(genre + ' songs')}><span>{['✦', '◉', '☾', '↗', '♫', '♡'][i % 6]}</span>{genre}<b>↗</b></button>)}</div></section>}

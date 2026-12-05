@@ -383,3 +383,8 @@ img{display:block;max-width:100%}
 .lyrics-scroll[data-font-size="small"] .lyrics-line{font-size:clamp(15px,1.8vw,20px)}
 .lyrics-scroll[data-font-size="large"] .lyrics-line{font-size:clamp(22px,3vw,32px)}
 .lyrics-scroll[data-alignment="center"] .lyrics-line{text-align:center}
+
+/* AMOLED and high-contrast accessibility preferences. */
+:root[data-amoled="true"][data-theme="dark"]{--bg:#000;--panel:#050505;--panel2:#101010;--surface:#030303}
+:root[data-high-contrast="true"]{--line:rgba(255,255,255,.2);--line-strong:rgba(255,255,255,.38);--muted:color-mix(in srgb,var(--ink) 76%,transparent)}
+:root[data-theme="light"][data-high-contrast="true"]{--line:rgba(24,20,34,.22);--line-strong:rgba(24,20,34,.42)}

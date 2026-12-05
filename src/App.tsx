@@ -31,7 +31,7 @@ export default function App() {
     scheme.addEventListener?.('change', onScheme);
     return () => scheme.removeEventListener?.('change', onScheme);
   }, []);
-  const [settings, setSettings] = useLocal<Settings>('vt:settings', { accent: ACCENTS[0], volume: 70, autoplay: true, theme: 'dark', compactPlayer: false, reduceMotion: false, ambientBackground: true, showHomeShelves: true, showGenres: true, showNavLabels: true, lyricsProvider: 'lrclib' });
+  const [settings, setSettings] = useLocal<Settings>('vt:settings', { accent: ACCENTS[0], volume: 70, autoplay: true, theme: 'dark', compactPlayer: false, reduceMotion: false, ambientBackground: true, showHomeShelves: true, showGenres: true, showNavLabels: true, lyricsProvider: 'lrclib', sleepTimer: 'off', skipUnavailable: true, keyboardShortcuts: true, lyricsAutoScroll: true, lyricsSyncOffset: 0 });
   const [liked, setLiked] = useLocal<Song[]>('vt:liked', []);
   const [recent, setRecent] = useLocal<Song[]>('vt:recent', []);
   const [toast, setToast] = useState('');
@@ -44,7 +44,42 @@ export default function App() {
     toastTimer.current = window.setTimeout(() => setToast(''), 2600);
   }, []);
   const onPlayed = useCallback((song: Song) => setRecent(items => [song, ...items.filter(item => item.videoId !== song.videoId)].slice(0, 50)), [setRecent]);
-  const player = usePlayer(settings.volume, settings.autoplay, onPlayed, notify);
+  const player = usePlayer(settings.volume, settings.autoplay, onPlayed, notify, settings.skipUnavailable);
+  useEffect(() => {
+    if (settings.sleepTimer === 'off' || settings.sleepTimer === 'end') return;
+    const timer = window.setTimeout(() => {
+      player.pause();
+      setPreference('sleepTimer', 'off');
+      notify('Sleep timer finished.');
+    }, Number(settings.sleepTimer) * 60_000);
+    return () => window.clearTimeout(timer);
+  }, [settings.sleepTimer, player.pause, notify, setPreference]);
+  useEffect(() => {
+    if (settings.sleepTimer === 'end' && player.current && player.duration > 0 && player.time >= player.duration - 1) {
+      player.pause();
+      setPreference('sleepTimer', 'off');
+      notify('Sleep timer finished at the end of the song.');
+    }
+  }, [settings.sleepTimer, player.current, player.duration, player.time, player.pause, notify, setPreference]);
+  useEffect(() => {
+    if (!settings.keyboardShortcuts) return;
+    let previousVolume = settings.volume || 70;
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(target.tagName))) return;
+      if (event.altKey || event.ctrlKey || event.metaKey) return;
+      if (event.code === 'Space') { event.preventDefault(); player.toggle(); }
+      else if (event.key === 'ArrowRight' && player.current) { event.preventDefault(); player.seek(Math.min(player.duration || Infinity, player.time + 5)); }
+      else if (event.key === 'ArrowLeft' && player.current) { event.preventDefault(); player.seek(Math.max(0, player.time - 5)); }
+      else if (event.key.toLowerCase() === 'm') {
+        event.preventDefault();
+        if (settings.volume > 0) { previousVolume = settings.volume; changeVolume(0); }
+        else changeVolume(previousVolume || 70);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [settings.keyboardShortcuts, settings.volume, player.toggle, player.seek, player.current, player.duration, player.time]);
   const likedIds = useMemo(() => new Set(liked.map(key)), [liked]);
   const toggleLike = useCallback((song: Song) => {
     setLiked(items => items.some(item => key(item) === key(song)) ? items.filter(item => key(item) !== key(song)) : [song, ...items]);
@@ -108,7 +143,7 @@ export default function App() {
       </div>
       <div className="volume"><VolumeIcon size={20} aria-hidden="true" /><ElasticSlider value={settings.volume} onChange={changeVolume} ariaLabel="Playback volume" /></div>
     </footer>}
-    {fullscreenPlayer && song && <FullscreenPlayer player={player} song={song} liked={likedIds.has(song.videoId)} onLike={() => toggleLike(song)} volume={settings.volume} onVolume={changeVolume} provider={settings.lyricsProvider} onClose={() => setFullscreenPlayer(false)} />}
+    {fullscreenPlayer && song && <FullscreenPlayer player={player} song={song} liked={likedIds.has(song.videoId)} onLike={() => toggleLike(song)} volume={settings.volume} onVolume={changeVolume} provider={settings.lyricsProvider} lyricsAutoScroll={settings.lyricsAutoScroll} lyricsSyncOffset={settings.lyricsSyncOffset} onClose={() => setFullscreenPlayer(false)} />}
     {toast && <div className="toast" role="status">{toast}</div>}
   </div>;
 }
@@ -260,8 +295,10 @@ function SettingsView({ settings, setPreference, clear }: { settings: Settings; 
     setPreference('theme', 'dark'); setPreference('compactPlayer', false); setPreference('reduceMotion', false);
     setPreference('ambientBackground', true); setPreference('showHomeShelves', true); setPreference('showGenres', true);
     setPreference('showNavLabels', true); setPreference('lyricsProvider', 'lrclib');
+    setPreference('sleepTimer', 'off'); setPreference('skipUnavailable', true); setPreference('keyboardShortcuts', true);
+    setPreference('lyricsAutoScroll', true); setPreference('lyricsSyncOffset', 0);
   };
-  const toggle = (label: string, description: string, field: 'compactPlayer' | 'reduceMotion' | 'ambientBackground' | 'showHomeShelves' | 'showGenres' | 'showNavLabels' | 'autoplay') => (
+  const toggle = (label: string, description: string, field: 'compactPlayer' | 'reduceMotion' | 'ambientBackground' | 'showHomeShelves' | 'showGenres' | 'showNavLabels' | 'autoplay' | 'skipUnavailable' | 'keyboardShortcuts' | 'lyricsAutoScroll') => (
     <div className="panel" key={field}><div><b>{label}</b><span>{description}</span></div><button type="button" className={'toggle ' + (settings[field] ? 'on' : '')} role="switch" aria-label={label} aria-checked={settings[field]} onClick={() => setPreference(field, !settings[field])}><i /></button></div>
   );
   const row = (title: string, description: string, control: ReactNode) => <div className="panel" key={title}><div><b>{title}</b><span>{description}</span></div>{control}</div>;
@@ -275,10 +312,16 @@ function SettingsView({ settings, setPreference, clear }: { settings: Settings; 
     playback: <>
       {row('Default volume', settings.volume + '%', <div className="panel-slider"><ElasticSlider value={settings.volume} onChange={value => setPreference('volume', value)} ariaLabel="Default volume" /></div>)}
       {toggle('Autoplay next', 'Continue to the next song when a track ends.', 'autoplay')}
+      {row('Sleep timer', 'Pause playback after a set time or when the current song ends.', <select className="settings-select" value={settings.sleepTimer} onChange={event => setPreference('sleepTimer', event.target.value as Settings['sleepTimer'])} aria-label="Sleep timer"><option value="off">Off</option><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="60">60 minutes</option><option value="end">End of current song</option></select>)}
+      {toggle('Skip unavailable tracks', 'Automatically move past tracks that YouTube cannot play.', 'skipUnavailable')}
     </>,
-    lyrics: <>{row('Lyrics source', 'LRCLIB supports synchronized lyrics. If the chosen source has nothing, the other one is tried automatically.', <select className="settings-select" value={settings.lyricsProvider} onChange={event => setPreference('lyricsProvider', event.target.value as Settings['lyricsProvider'])} aria-label="Lyrics source"><option value="lrclib">LRCLIB (recommended)</option><option value="ytmusic">YouTube Music</option></select>)}</>,
+    lyrics: <>
+      {row('Lyrics source', 'LRCLIB supports synchronized lyrics. If the chosen source has nothing, the other one is tried automatically.', <select className="settings-select" value={settings.lyricsProvider} onChange={event => setPreference('lyricsProvider', event.target.value as Settings['lyricsProvider'])} aria-label="Lyrics source"><option value="lrclib">LRCLIB (recommended)</option><option value="ytmusic">YouTube Music</option></select>)}
+      {toggle('Auto-scroll lyrics', 'Keep the currently sung line centred while playing.', 'lyricsAutoScroll')}
+      {row('Lyrics sync offset', (settings.lyricsSyncOffset > 0 ? '+' : '') + settings.lyricsSyncOffset + ' ms', <div className="settings-stepper"><button type="button" aria-label="Decrease lyrics offset" onClick={() => setPreference('lyricsSyncOffset', Math.max(-5000, settings.lyricsSyncOffset - 100))}>−</button><button type="button" aria-label="Increase lyrics offset" onClick={() => setPreference('lyricsSyncOffset', Math.min(5000, settings.lyricsSyncOffset + 100))}>+</button></div>)}
+    </>,
     home: <>{toggle('Music shelves', 'Show recommendation rows on the home screen.', 'showHomeShelves')}{toggle('Explore by mood', 'Show genre and mood shortcuts.', 'showGenres')}</>,
-    accessibility: <>{toggle('Reduce animations', 'Minimise transitions and moving effects.', 'reduceMotion')}</>,
+    accessibility: <>{toggle('Reduce animations', 'Minimise transitions and moving effects.', 'reduceMotion')}{toggle('Keyboard shortcuts', 'Space: play/pause · ←/→: seek 5 seconds · M: mute/unmute.', 'keyboardShortcuts')}</>,
     privacy: <div className="settings-danger"><div className="settings-title"><h3>Danger zone</h3><p>These actions cannot be undone.</p></div>
       {row('Clear library', 'Remove liked songs and listening history from this browser.', <button className="btn danger-btn" onClick={() => { if (window.confirm('Clear liked songs and listening history from this browser?')) clear(); }}>Clear data</button>)}
       {row('Reset preferences', 'Restore the default appearance and playback options.', <button className="btn danger-btn" onClick={resetPreferences}>Reset settings</button>)}
@@ -288,7 +331,7 @@ function SettingsView({ settings, setPreference, clear }: { settings: Settings; 
   };
   const keywords: Record<CategoryId, string> = {
     appearance: 'theme accent colour ambient background', player: 'compact player controls layout',
-    playback: 'volume autoplay next song', lyrics: 'lyrics source lrclib youtube music',
+    playback: 'volume autoplay next song sleep timer skip unavailable', lyrics: 'lyrics source lrclib youtube music sync offset auto scroll',
     home: 'music shelves explore mood genres discover', accessibility: 'reduce animations motion',
     privacy: 'clear library data reset preferences', backup: 'backup sync export import',
     about: 'version credits information youtube',

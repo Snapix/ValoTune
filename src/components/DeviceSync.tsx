@@ -167,7 +167,7 @@ export default function DeviceSync({ notify }: { notify: (message: string) => vo
       setError('QR scanning is not supported by this browser. Use Chrome on Android, or restore from a JSON backup file.');
       return;
     }
-    if (!navigator.mediDevices?.getUserMedia) {
+    if (!navigator.mediaDevices?.getUserMedia) {
       setError('Camera access requires HTTPS and a browser that supports camera capture.');
       return;
     }

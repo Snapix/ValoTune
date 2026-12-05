@@ -31,10 +31,11 @@ export default function App() {
     scheme.addEventListener?.('change', onScheme);
     return () => scheme.removeEventListener?.('change', onScheme);
   }, []);
-  const [settings, setSettings] = useLocal<Settings>('vt:settings', { accent: ACCENTS[0], volume: 70, autoplay: true, theme: 'dark', compactPlayer: false, reduceMotion: false, ambientBackground: true, showHomeShelves: true, showGenres: true, showNavLabels: true, lyricsProvider: 'lrclib', sleepTimer: 'off', skipUnavailable: true, keyboardShortcuts: true, lyricsAutoScroll: true, lyricsSyncOffset: 0 });
+  const [settings, setSettings] = useLocal<Settings>('vt:settings', { accent: ACCENTS[0], volume: 70, autoplay: true, theme: 'dark', compactPlayer: false, reduceMotion: false, ambientBackground: true, showHomeShelves: true, showGenres: true, showNavLabels: true, lyricsProvider: 'lrclib', sleepTimer: 'off', skipUnavailable: true, keyboardShortcuts: true, lyricsAutoScroll: true, lyricsSyncOffset: 0, saveListeningHistory: true });
   const [liked, setLiked] = useLocal<Song[]>('vt:liked', []);
   const [recent, setRecent] = useLocal<Song[]>('vt:recent', []);
   const [toast, setToast] = useState('');
+  const lastAudibleVolume = useRef(settings.volume || 70);
   const [fullscreenPlayer, setFullscreenPlayer] = useState(false);
   const toastTimer = useRef<number | undefined>(undefined);
   const footerRef = useRef<HTMLElement>(null);
@@ -43,7 +44,7 @@ export default function App() {
     window.clearTimeout(toastTimer.current);
     toastTimer.current = window.setTimeout(() => setToast(''), 2600);
   }, []);
-  const onPlayed = useCallback((song: Song) => setRecent(items => [song, ...items.filter(item => item.videoId !== song.videoId)].slice(0, 50)), [setRecent]);
+  const onPlayed = useCallback((song: Song) => { if (settings.saveListeningHistory) setRecent(items => [song, ...items.filter(item => item.videoId !== song.videoId)].slice(0, 50)); }, [setRecent, settings.saveListeningHistory]);
   const player = usePlayer(settings.volume, settings.autoplay, onPlayed, notify, settings.skipUnavailable);
   useEffect(() => {
     if (settings.sleepTimer === 'off' || settings.sleepTimer === 'end') return;
@@ -63,7 +64,7 @@ export default function App() {
   }, [settings.sleepTimer, player.current, player.duration, player.time, player.pause, notify, setPreference]);
   useEffect(() => {
     if (!settings.keyboardShortcuts) return;
-    let previousVolume = settings.volume || 70;
+    if (settings.volume > 0) lastAudibleVolume.current = settings.volume;
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
       if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(target.tagName))) return;
@@ -73,8 +74,8 @@ export default function App() {
       else if (event.key === 'ArrowLeft' && player.current) { event.preventDefault(); player.seek(Math.max(0, player.time - 5)); }
       else if (event.key.toLowerCase() === 'm') {
         event.preventDefault();
-        if (settings.volume > 0) { previousVolume = settings.volume; changeVolume(0); }
-        else changeVolume(previousVolume || 70);
+        if (settings.volume > 0) { lastAudibleVolume.current = settings.volume; changeVolume(0); }
+        else changeVolume(lastAudibleVolume.current || 70);
       }
     };
     window.addEventListener('keydown', onKey);
@@ -296,9 +297,9 @@ function SettingsView({ settings, setPreference, clear }: { settings: Settings; 
     setPreference('ambientBackground', true); setPreference('showHomeShelves', true); setPreference('showGenres', true);
     setPreference('showNavLabels', true); setPreference('lyricsProvider', 'lrclib');
     setPreference('sleepTimer', 'off'); setPreference('skipUnavailable', true); setPreference('keyboardShortcuts', true);
-    setPreference('lyricsAutoScroll', true); setPreference('lyricsSyncOffset', 0);
+    setPreference('lyricsAutoScroll', true); setPreference('lyricsSyncOffset', 0); setPreference('saveListeningHistory', true);
   };
-  const toggle = (label: string, description: string, field: 'compactPlayer' | 'reduceMotion' | 'ambientBackground' | 'showHomeShelves' | 'showGenres' | 'showNavLabels' | 'autoplay' | 'skipUnavailable' | 'keyboardShortcuts' | 'lyricsAutoScroll') => (
+  const toggle = (label: string, description: string, field: 'compactPlayer' | 'reduceMotion' | 'ambientBackground' | 'showHomeShelves' | 'showGenres' | 'showNavLabels' | 'autoplay' | 'skipUnavailable' | 'keyboardShortcuts' | 'lyricsAutoScroll' | 'saveListeningHistory') => (
     <div className="panel" key={field}><div><b>{label}</b><span>{description}</span></div><button type="button" className={'toggle ' + (settings[field] ? 'on' : '')} role="switch" aria-label={label} aria-checked={settings[field]} onClick={() => setPreference(field, !settings[field])}><i /></button></div>
   );
   const row = (title: string, description: string, control: ReactNode) => <div className="panel" key={title}><div><b>{title}</b><span>{description}</span></div>{control}</div>;
@@ -322,10 +323,10 @@ function SettingsView({ settings, setPreference, clear }: { settings: Settings; 
     </>,
     home: <>{toggle('Music shelves', 'Show recommendation rows on the home screen.', 'showHomeShelves')}{toggle('Explore by mood', 'Show genre and mood shortcuts.', 'showGenres')}</>,
     accessibility: <>{toggle('Reduce animations', 'Minimise transitions and moving effects.', 'reduceMotion')}{toggle('Keyboard shortcuts', 'Space: play/pause · ←/→: seek 5 seconds · M: mute/unmute.', 'keyboardShortcuts')}</>,
-    privacy: <div className="settings-danger"><div className="settings-title"><h3>Danger zone</h3><p>These actions cannot be undone.</p></div>
+    privacy: <>{toggle('Save listening history', 'Keep recently played tracks in your Library. Turn this off to stop recording new plays.', 'saveListeningHistory')}<div className="settings-danger"><div className="settings-title"><h3>Danger zone</h3><p>These actions cannot be undone.</p></div>
       {row('Clear library', 'Remove liked songs and listening history from this browser.', <button className="btn danger-btn" onClick={() => { if (window.confirm('Clear liked songs and listening history from this browser?')) clear(); }}>Clear data</button>)}
       {row('Reset preferences', 'Restore the default appearance and playback options.', <button className="btn danger-btn" onClick={resetPreferences}>Reset settings</button>)}
-    </div>,
+    </div></>,
     backup: <div className="settings-coming"><b>Backup and Sync</b><p>Export, import, and device-to-device sync are not implemented yet. Your current preferences and library remain stored locally on this device.</p></div>,
     about: <div className="settings-about"><b>ValoTune</b><p>Ad-free online music player.</p><p>ValoTune uses YouTube Music search and the YouTube player. Playback availability depends on YouTube, regional restrictions, and the track.</p><p>Settings are saved locally in this browser.</p><p>Built by Snappy / Girish.</p></div>,
   };

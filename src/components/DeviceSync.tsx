@@ -222,7 +222,7 @@ export default function DeviceSync({ notify }: { notify: (message: string) => vo
                 continue;
               }
               const parsed: unknown = JSON.parse(decodeText(encoded));
-              if (!validateBackup)) throw new Error('The QR data is not a valid ValoTune backup.');
+              if (!validateBackup(parsed)) throw new Error('The QR data is not a valid ValoTune backup.');
               stopCamera();
               setMode('idle');
               if (saveBackup(parsed)) setTransferName(parsed.username || 'listener');

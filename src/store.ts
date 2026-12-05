@@ -7,7 +7,17 @@ export function useLocal<T>(key: string, initial: T) {
       if (!raw) return initial;
       const saved = JSON.parse(raw);
       if (Array.isArray(initial)) return (Array.isArray(saved) ? saved : initial) as T;
-      if (initial && typeof initial === 'object') return { ...initial, ...(saved && typeof saved === 'object' ? saved : {}) } as T;
+      if (initial && typeof initial === 'object') {
+        if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return initial;
+        const base = initial as Record<string, unknown>;
+        const stored = saved as Record<string, unknown>;
+        const merged: Record<string, unknown> = { ...base };
+        for (const field of Object.keys(base)) {
+          const fallback = base[field], candidate = stored[field];
+          if (candidate !== undefined && typeof candidate === typeof fallback && (candidate === null || typeof candidate !== 'object')) merged[field] = candidate;
+        }
+        return merged as T;
+      }
       return saved as T;
     } catch { return initial; }
   });

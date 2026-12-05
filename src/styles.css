@@ -376,3 +376,5 @@ img{display:block;max-width:100%}
   .settings-rail{padding-right:12px}
   .settings-rail-copy small{font-size:9px}
 }
+
+.settings-stepper{display:flex;align-items:center;gap:7px}.settings-stepper button{width:32px;height:32px;border:1px solid var(--line-strong);border-radius:9px;background:var(--panel2);font-size:18px}.settings-stepper button:hover{border-color:var(--accent);color:var(--accent)}

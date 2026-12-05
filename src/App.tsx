@@ -31,7 +31,7 @@ export default function App() {
     scheme.addEventListener?.('change', onScheme);
     return () => scheme.removeEventListener?.('change', onScheme);
   }, []);
-  const [settings, setSettings] = useLocal<Settings>('vt:settings', { accent: ACCENTS[0], volume: 70, autoplay: true, theme: 'dark', compactPlayer: false, reduceMotion: false, ambientBackground: true, showHomeShelves: true, showGenres: true, showNavLabels: true, lyricsProvider: 'lrclib', sleepTimer: 'off', skipUnavailable: true, keyboardShortcuts: true, lyricsAutoScroll: true, lyricsSyncOffset: 0, saveListeningHistory: true, keepScreenAwake: false, showRecentlyPlayed: true, lyricsFontSize: 'medium', lyricsAlignment: 'left' });
+  const [settings, setSettings] = useLocal<Settings>('vt:settings', { accent: ACCENTS[0], volume: 70, autoplay: true, theme: 'dark', compactPlayer: false, reduceMotion: false, ambientBackground: true, showHomeShelves: true, showGenres: true, showNavLabels: true, lyricsProvider: 'lrclib', sleepTimer: 'off', skipUnavailable: true, keyboardShortcuts: true, lyricsAutoScroll: true, lyricsSyncOffset: 0, saveListeningHistory: true, keepScreenAwake: false, showRecentlyPlayed: true, lyricsFontSize: 'medium', lyricsAlignment: 'left', amoledBlack: false, highContrast: false, saveSearchHistory: true });
   const [liked, setLiked] = useLocal<Song[]>('vt:liked', []);
   const [recent, setRecent] = useLocal<Song[]>('vt:recent', []);
   const [toast, setToast] = useState('');
@@ -105,6 +105,8 @@ export default function App() {
   useEffect(() => {
     if (settings.accent.toLowerCase() === '#8b5cf6') setSettings(current => ({ ...current, accent: '#a3a3a3' }));
     document.documentElement.style.setProperty('--accent', settings.accent);
+    document.documentElement.dataset.amoled = settings.amoledBlack && theme === 'dark' ? 'true' : 'false';
+    document.documentElement.dataset.highContrast = settings.highContrast ? 'true' : 'false';
   }, [settings.accent, setSettings]);
   useEffect(() => () => window.clearTimeout(toastTimer.current), []);
   const hasTrack = Boolean(player.current);
@@ -133,8 +135,8 @@ export default function App() {
     <main className="content" key={tab}>
       {tab === 0 && <Home {...view} likedList={liked} recent={recent} reduceMotion={settings.reduceMotion} showHomeShelves={settings.showHomeShelves} showGenres={settings.showGenres} showRecentlyPlayed={settings.showRecentlyPlayed} onExplore={term => { setPendingSearch(term); setTab(2); }} />}
       {tab === 1 && <Library {...view} likedList={liked} recent={recent} />}
-      {tab === 2 && <Discover {...view} notify={notify} initialQuery={pendingSearch} onConsumed={() => setPendingSearch('')} />}
-      {tab === 3 && <SettingsView settings={settings} setPreference={setPreference} clear={() => { setLiked([]); setRecent([]); notify('Library cleared.'); }} />}
+      {tab === 2 && <Discover {...view} notify={notify} initialQuery={pendingSearch} onConsumed={() => setPendingSearch('')} saveSearchHistory={settings.saveSearchHistory} />}
+      {tab === 3 && <SettingsView settings={settings} setPreference={setPreference} clear={() => { setLiked([]); setRecent([]); notify('Library cleared.'); }} notifySettingsCleared={() => notify('Search history cleared.')} />}
       {tab === 4 && showAppMenu && <AppDownloads />}
     </main>
     <div className="yt-host" aria-hidden="true"><div ref={player.host} /></div>
@@ -213,14 +215,14 @@ function Onboarding({ accent, setAccent, onComplete }: { accent: string; setAcce
   </main>;
 }
 
-function Discover(v: ViewProps & { notify: (message: string) => void; initialQuery: string; onConsumed: () => void }) {
+function Discover(v: ViewProps & { notify: (message: string) => void; initialQuery: string; onConsumed: () => void; saveSearchHistory: boolean }) {
   const [query, setQuery] = useState('');
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [result, setResult] = useState<SearchData | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [filter, setFilter] = useState<'songs' | 'artists'>('songs');
-  const [recentTerms, setRecentTerms] = useState<string[]>([]);
+  const [recentTerms, setRecentTerms] = useLocal<string[]>('vt:search-history', []);
   const timer = useRef<number | undefined>(undefined);
   const skipSuggest = useRef(false);
   const reqId = useRef(0);
@@ -234,10 +236,10 @@ function Discover(v: ViewProps & { notify: (message: string) => void; initialQue
       const data = await api<SearchData>('/api/search?q=' + encodeURIComponent(value));
       if (id !== reqId.current) return;
       setResult({ songs: data.songs || [], artists: data.artists || [] });
-      setRecentTerms(items => [value, ...items.filter(item => item.toLowerCase() !== value.toLowerCase())].slice(0, 6));
+      if (v.saveSearchHistory) setRecentTerms(items => [value, ...items.filter(item => item.toLowerCase() !== value.toLowerCase())].slice(0, 8));
     } catch (e) { setError(e instanceof Error ? e.message : 'Search failed.'); setResult(null); }
     finally { if (id === reqId.current) setBusy(false); }
-  }, []);
+  }, [v.saveSearchHistory, setRecentTerms]);
   useEffect(() => {
     if (v.initialQuery) { void run(v.initialQuery); v.onConsumed(); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -274,7 +276,7 @@ function Library({ play, toggle, liked, toggleLike, currentId, playing, likedLis
   </section>;
 }
 
-function SettingsView({ settings, setPreference, clear }: { settings: Settings; setPreference: <K extends keyof Settings>(field: K, value: Settings[K]) => void; clear: () => void }) {
+function SettingsView({ settings, setPreference, clear, notifySettingsCleared }: { settings: Settings; setPreference: <K extends keyof Settings>(field: K, value: Settings[K]) => void; clear: () => void; notifySettingsCleared: () => void }) {
   const categories = [
     { id: 'appearance', label: 'Appearance', hint: 'Theme, colour and ambience', icon: '◐' },
     { id: 'player', label: 'Player', hint: 'Player layout and controls', icon: '♫' },
@@ -309,9 +311,9 @@ function SettingsView({ settings, setPreference, clear }: { settings: Settings; 
     setPreference('ambientBackground', true); setPreference('showHomeShelves', true); setPreference('showGenres', true);
     setPreference('showNavLabels', true); setPreference('lyricsProvider', 'lrclib');
     setPreference('sleepTimer', 'off'); setPreference('skipUnavailable', true); setPreference('keyboardShortcuts', true);
-    setPreference('lyricsAutoScroll', true); setPreference('lyricsSyncOffset', 0); setPreference('saveListeningHistory', true); setPreference('keepScreenAwake', false); setPreference('showRecentlyPlayed', true); setPreference('lyricsFontSize', 'medium'); setPreference('lyricsAlignment', 'left');
+    setPreference('lyricsAutoScroll', true); setPreference('lyricsSyncOffset', 0); setPreference('saveListeningHistory', true); setPreference('keepScreenAwake', false); setPreference('showRecentlyPlayed', true); setPreference('lyricsFontSize', 'medium'); setPreference('lyricsAlignment', 'left'); setPreference('amoledBlack', false); setPreference('highContrast', false); setPreference('saveSearchHistory', true);
   };
-  const toggle = (label: string, description: string, field: 'compactPlayer' | 'reduceMotion' | 'ambientBackground' | 'showHomeShelves' | 'showGenres' | 'showNavLabels' | 'autoplay' | 'skipUnavailable' | 'keyboardShortcuts' | 'lyricsAutoScroll' | 'saveListeningHistory' | 'keepScreenAwake' | 'showRecentlyPlayed') => (
+  const toggle = (label: string, description: string, field: 'compactPlayer' | 'reduceMotion' | 'ambientBackground' | 'amoledBlack' | 'highContrast' | 'saveSearchHistory' | 'showHomeShelves' | 'showGenres' | 'showNavLabels' | 'autoplay' | 'skipUnavailable' | 'keyboardShortcuts' | 'lyricsAutoScroll' | 'saveListeningHistory' | 'keepScreenAwake' | 'showRecentlyPlayed') => (
     <div className="panel" key={field}><div><b>{label}</b><span>{description}</span></div><button type="button" className={'toggle ' + (settings[field] ? 'on' : '')} role="switch" aria-label={label} aria-checked={settings[field]} onClick={() => setPreference(field, !settings[field])}><i /></button></div>
   );
   const row = (title: string, description: string, control: ReactNode) => <div className="panel" key={title}><div><b>{title}</b><span>{description}</span></div>{control}</div>;
@@ -319,7 +321,7 @@ function SettingsView({ settings, setPreference, clear }: { settings: Settings; 
     appearance: <>
       {row('Theme', 'Choose dark, light, or follow your device.', <select className="settings-select" value={settings.theme} onChange={event => setPreference('theme', event.target.value as Settings['theme'])} aria-label="Theme"><option value="dark">Dark</option><option value="light">Light</option><option value="system">System</option></select>)}
       {row('Accent colour', 'Used across navigation, highlights, buttons, and playback controls.', <div className="swatches">{ACCENTS.map(color => <button key={color} className={settings.accent === color ? 'on' : ''} style={{ background: color }} onClick={() => setPreference('accent', color)} aria-label={'Accent ' + color} aria-pressed={settings.accent === color} />)}</div>)}
-      {toggle('Ambient background', 'Keep the subtle colour wash behind the page.', 'ambientBackground')}
+      {toggle('Ambient background', 'Keep the subtle colour wash behind the page.', 'ambientBackground')}{toggle('AMOLED black', 'Use true black surfaces on dark theme to reduce screen power on OLED displays.', 'amoledBlack')}
     </>,
     player: <>{toggle('Compact player', 'Use a shorter bottom player on larger screens.', 'compactPlayer')}{toggle('Keep screen awake', 'Prevent the display from sleeping while music is playing when your browser supports it.', 'keepScreenAwake')}</>,
     playback: <>
@@ -336,8 +338,8 @@ function SettingsView({ settings, setPreference, clear }: { settings: Settings; 
       {row('Lyrics alignment', 'Choose how lyrics are aligned in the fullscreen player.', <select className="settings-select" value={settings.lyricsAlignment} onChange={event => setPreference('lyricsAlignment', event.target.value as Settings['lyricsAlignment'])} aria-label="Lyrics alignment"><option value="left">Left</option><option value="center">Center</option></select>)}
     </>,
     home: <>{toggle('Music shelves', 'Show recommendation rows on the home screen.', 'showHomeShelves')}{toggle('Explore by mood', 'Show genre and mood shortcuts.', 'showGenres')}{toggle('Recently played shelf', 'Show your recently played tracks on the home screen.', 'showRecentlyPlayed')}</>,
-    accessibility: <>{toggle('Reduce animations', 'Minimise transitions and moving effects.', 'reduceMotion')}{toggle('Keyboard shortcuts', 'Space: play/pause · ←/→: seek 5 seconds · M: mute/unmute.', 'keyboardShortcuts')}</>,
-    privacy: <>{toggle('Save listening history', 'Keep recently played tracks in your Library. Turn this off to stop recording new plays.', 'saveListeningHistory')}<div className="settings-danger"><div className="settings-title"><h3>Danger zone</h3><p>These actions cannot be undone.</p></div>
+    accessibility: <>{toggle('Reduce animations', 'Minimise transitions and moving effects.', 'reduceMotion')}{toggle('High contrast', 'Strengthen borders and text contrast for easier reading.', 'highContrast')}{toggle('Keyboard shortcuts', 'Space: play/pause · ←/→: seek 5 seconds · M: mute/unmute.', 'keyboardShortcuts')}</>,
+    privacy: <>{toggle('Save listening history', 'Keep recently played tracks in your Library. Turn this off to stop recording new plays.', 'saveListeningHistory')}{toggle('Save search history', 'Keep recent search terms on this device for quick access.', 'saveSearchHistory')}{row('Clear search history', 'Remove saved recent search terms from this browser.', <button className="btn" onClick={() => { if (window.confirm('Clear recent search history?')) { localStorage.removeItem('vt:search-history'); notifySettingsCleared(); } }}>Clear searches</button>)}<div className="settings-danger"><div className="settings-title"><h3>Danger zone</h3><p>These actions cannot be undone.</p></div>
       {row('Clear library', 'Remove liked songs and listening history from this browser.', <button className="btn danger-btn" onClick={() => { if (window.confirm('Clear liked songs and listening history from this browser?')) clear(); }}>Clear data</button>)}
       {row('Reset preferences', 'Restore the default appearance and playback options.', <button className="btn danger-btn" onClick={resetPreferences}>Reset settings</button>)}
     </div></>,
@@ -345,10 +347,10 @@ function SettingsView({ settings, setPreference, clear }: { settings: Settings; 
     about: <div className="settings-about"><b>ValoTune</b><p>Ad-free online music player.</p><p>ValoTune uses YouTube Music search and the YouTube player. Playback availability depends on YouTube, regional restrictions, and the track.</p><p>Settings are saved locally in this browser.</p><p>Built by Snappy / Girish.</p></div>,
   };
   const keywords: Record<CategoryId, string> = {
-    appearance: 'theme accent colour ambient background', player: 'compact player controls layout keep screen awake display wake lock',
+    appearance: 'theme accent colour ambient background amoled black oled', player: 'compact player controls layout keep screen awake display wake lock',
     playback: 'volume autoplay next song sleep timer skip unavailable', lyrics: 'lyrics source lrclib youtube music sync offset auto scroll font size alignment',
-    home: 'music shelves explore mood genres discover recently played', accessibility: 'reduce animations motion',
-    privacy: 'clear library data reset preferences', backup: 'backup sync export import',
+    home: 'music shelves explore mood genres discover recently played', accessibility: 'reduce animations motion high contrast keyboard shortcuts',
+    privacy: 'clear library data reset preferences search history privacy', backup: 'backup sync export import',
     about: 'version credits information youtube',
   };
   const visible = categories.filter(item => !query.trim() || (item.label + ' ' + item.hint + ' ' + keywords[item.id]).toLowerCase().includes(query.toLowerCase()));

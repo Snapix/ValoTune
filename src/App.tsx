@@ -52,9 +52,9 @@ export default function App() {
     if (!wakeLockApi) return;
     let lock: { release: () => Promise<void> } | null = null;
     let cancelled = false;
-    const requestLock = async () => { try { const next = await wakeLockApi.request('screen'); if (cancelled) await next.release(); else lock = next; } catch { /* Wake Lock is unavailable or blocked by the browser. */ } };
+    const requestLock = async () => { try { const next = await wakeLockApi.request('screen'); if (cancelled || document.visibilityState !== 'visible') await next.release(); else lock = next; } catch { /* Wake Lock is unavailable or blocked by the browser. */ } };
     void requestLock();
-    const onVisibility = () => { if (document.visibilityState === 'visible' && !lock && !cancelled) void requestLock(); };
+    const onVisibility = () => { if (document.visibilityState === 'visible' && !lock && !cancelled) void requestLock(); else if (document.visibilityState === 'hidden' && lock) { const previous = lock; lock = null; void previous.release(); } };
     document.addEventListener('visibilitychange', onVisibility);
     return () => { cancelled = true; document.removeEventListener('visibilitychange', onVisibility); if (lock) void lock.release(); };
   }, [settings.keepScreenAwake, player.playing]);

@@ -46,6 +46,7 @@ export default function App() {
   }, []);
   const onPlayed = useCallback((song: Song) => { if (settings.saveListeningHistory) setRecent(items => [song, ...items.filter(item => item.videoId !== song.videoId)].slice(0, 50)); }, [setRecent, settings.saveListeningHistory]);
   const player = usePlayer(settings.volume, settings.autoplay, onPlayed, notify, settings.skipUnavailable, settings.resumeQueue);
+  const setPreference = useCallback(<K extends keyof Settings,>(field: K, value: Settings[K]) => setSettings(current => ({ ...current, [field]: value })), [setSettings]);
   useEffect(() => {
     if (!settings.keepScreenAwake || !player.playing) return;
     const wakeLockApi = (navigator as Navigator & { wakeLock?: { request: (type: 'screen') => Promise<{ release: () => Promise<void> }> } }).wakeLock;
@@ -122,7 +123,6 @@ export default function App() {
     return () => ro.disconnect();
   }, [hasTrack]);
   const view: ViewProps = { play: player.play, toggle: player.toggle, liked: likedIds, toggleLike, currentId: player.current?.videoId, playing: player.playing };
-  const setPreference = useCallback(<K extends keyof Settings,>(field: K, value: Settings[K]) => setSettings(current => ({ ...current, [field]: value })), [setSettings]);
   const changeVolume = (v: number) => { setPreference('volume', v); player.setVolume(v); };
   const song = player.current;
   const openFs = () => setFullscreenPlayer(true);

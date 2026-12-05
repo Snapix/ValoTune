@@ -378,3 +378,8 @@ img{display:block;max-width:100%}
 }
 
 .settings-stepper{display:flex;align-items:center;gap:7px}.settings-stepper button{width:32px;height:32px;border:1px solid var(--line-strong);border-radius:9px;background:var(--panel2);font-size:18px}.settings-stepper button:hover{border-color:var(--accent);color:var(--accent)}
+
+/* Settings-controlled lyrics typography. */
+.lyrics-scroll[data-font-size="small"] .lyrics-line{font-size:clamp(15px,1.8vw,20px)}
+.lyrics-scroll[data-font-size="large"] .lyrics-line{font-size:clamp(22px,3vw,32px)}
+.lyrics-scroll[data-alignment="center"] .lyrics-line{text-align:center}

@@ -105,7 +105,12 @@ export function usePlayer(initialVolume: number, autoplay: boolean, onPlayed: (s
         const t = player.current.getCurrentTime();
         const d = player.current.getDuration();
         if (Number.isFinite(t)) setTime(t);
-        if (Number.isFinite(d) && d > 0) setDuration(d);
+        if (Number.isFinite(d) && d > 0) {
+          setDuration(d);
+          if ('mediaSession' in navigator && typeof navigator.mediaSession.setPositionState === 'function') {
+            try { navigator.mediaSession.setPositionState({ duration: d, playbackRate: 1, position: Math.min(t, d) }); } catch { /* browser may reject transient position updates */ }
+          }
+        }
       } catch { /* player may still be initializing */ }
     }, 500);
 
@@ -200,10 +205,24 @@ export function usePlayer(initialVolume: number, autoplay: boolean, onPlayed: (s
     const set = (a: MediaSessionAction, h: MediaSessionActionHandler | null) => { try { ms.setActionHandler(a, h); } catch { /* unsupported */ } };
     set('play', () => player.current?.playVideo());
     set('pause', () => player.current?.pauseVideo());
+    set('stop', () => player.current?.pauseVideo());
     set('previoustrack', () => stepRef.current(-1));
     set('nexttrack', () => stepRef.current(1));
-    set('seekto', d => { if (d.seekTime != null) player.current?.seekTo(d.seekTime, true); });
-    return () => { (['play', 'pause', 'previoustrack', 'nexttrack', 'seekto'] as MediaSessionAction[]).forEach(a => set(a, null)); };
+    set('seekbackward', details => {
+      if (!player.current) return;
+      const offset = details.seekOffset ?? 10;
+      player.current.seekTo(Math.max(0, player.current.getCurrentTime() - offset), true);
+    });
+    set('seekforward', details => {
+      if (!player.current) return;
+      const offset = details.seekOffset ?? 10;
+      const duration = player.current.getDuration();
+      player.current.seekTo(Math.min(duration || Infinity, player.current.getCurrentTime() + offset), true);
+    });
+    set('seekto', details => {
+      if (details.seekTime != null) player.current?.seekTo(details.seekTime, true);
+    });
+    return () => { (['play', 'pause', 'stop', 'previoustrack', 'nexttrack', 'seekbackward', 'seekforward', 'seekto'] as MediaSessionAction[]).forEach(a => set(a, null)); };
   }, []);
 
   return { host, current, queue, playing, time, duration, volume, play, toggle, seek, setVolume, next: () => step(1), prev: () => step(-1) };

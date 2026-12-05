@@ -8,5 +8,14 @@
       "maxDuration": 30
     }
   },
-  "rewrites": []
+  "rewrites": [
+    {
+      "source": "/settings",
+      "destination": "/"
+    },
+    {
+      "source": "/settings/:path*",
+      "destination": "/"
+    }
+  ]
 }

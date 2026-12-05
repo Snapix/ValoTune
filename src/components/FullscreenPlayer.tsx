@@ -7,8 +7,8 @@ import { hiRes } from '../shared';
 import { fmt, type Settings, type Song } from '../types';
 
 type P = { current: Song | null; playing: boolean; time: number; duration: number; toggle: () => void; prev: () => void; next: () => void; seek: (s: number) => void };
-export default function FullscreenPlayer({ player, song, liked, onLike, volume, onVolume, provider, onClose }: {
-  player: P; song: Song; liked: boolean; onLike: () => void; volume: number; onVolume: (v: number) => void; provider: Settings['lyricsProvider']; onClose: () => void;
+export default function FullscreenPlayer({ player, song, liked, onLike, volume, onVolume, provider, onClose, lyricsAutoScroll = true, lyricsSyncOffset = 0 }: {
+  player: P; song: Song; liked: boolean; onLike: () => void; volume: number; onVolume: (v: number) => void; provider: Settings['lyricsProvider']; onClose: () => void; lyricsAutoScroll?: boolean; lyricsSyncOffset?: number;
 }) {
   const [view, setView] = useState<'player' | 'lyrics'>('player');
   const closeBtn = useRef<HTMLButtonElement>(null);
@@ -50,7 +50,7 @@ export default function FullscreenPlayer({ player, song, liked, onLike, volume, 
         <button className="fs-icon" onClick={player.next} aria-label="Next track"><NextIcon size={30} /></button>
       </div>
       <div className="fs-volume"><VolumeIcon size={20} aria-hidden="true" /><ElasticSlider value={volume} onChange={onVolume} ariaLabel="Playback volume" /></div>
-      <LyricsPanel className="fs-lyrics" song={song} time={player.time} provider={provider} onSeek={player.seek} />
+      <LyricsPanel className="fs-lyrics" song={song} time={player.time} provider={provider} onSeek={player.seek} autoScroll={lyricsAutoScroll} syncOffset={lyricsSyncOffset} />
     </div>
   </section>;
 }

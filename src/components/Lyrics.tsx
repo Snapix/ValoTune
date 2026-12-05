@@ -59,7 +59,7 @@ async function fromYtm(song: Song, signal: AbortSignal): Promise<Rec | null> {
   return text.trim() ? { lines: plain(text), synced: false, source: 'YouTube Music' } : null;
 }
 
-export default function LyricsPanel({ song, time, provider, onSeek, className = '' }: { song: Song; time: number; provider: Settings['lyricsProvider']; onSeek: (s: number) => void; className?: string }) {
+export default function LyricsPanel({ song, time, provider, onSeek, className = '', autoScroll = true, syncOffset = 0 }: { song: Song; time: number; provider: Settings['lyricsProvider']; onSeek: (s: number) => void; className?: string; autoScroll?: boolean; syncOffset?: number }) {
   const [state, setState] = useState<{ status: 'loading' | 'ready' | 'empty' | 'error'; rec: Rec | null }>({ status: 'loading', rec: null });
   const [retry, setRetry] = useState(0);
   const scroller = useRef<HTMLDivElement>(null);
@@ -91,10 +91,10 @@ export default function LyricsPanel({ song, time, provider, onSeek, className = 
   const current = useMemo(() => {
     if (!synced) return -1;
     let lo = 0, hi = lines.length - 1, idx = -1;
-    const t = time + 0.2;
+    const t = time + syncOffset / 1000 + 0.2;
     while (lo <= hi) { const mid = (lo + hi) >> 1; if ((lines[mid].time ?? 0) <= t) { idx = mid; lo = mid + 1; } else hi = mid - 1; }
     return idx;
-  }, [lines, synced, time]);
+  }, [lines, synced, time, syncOffset]);
 
   useEffect(() => {
     const el = scroller.current;
@@ -105,9 +105,9 @@ export default function LyricsPanel({ song, time, provider, onSeek, className = 
   }, []);
   useEffect(() => {
     const box = scroller.current, line = lineEls.current[current];
-    if (!box || !line || current < 0 || Date.now() < holdUntil.current) return;
+    if (!autoScroll || !box || !line || current < 0 || Date.now() < holdUntil.current) return;
     box.scrollTo({ top: line.offsetTop - box.clientHeight / 2 + line.offsetHeight / 2, behavior: 'smooth' });
-  }, [current, pad]);
+  }, [current, pad, autoScroll]);
   const hold = () => { holdUntil.current = Date.now() + 3500; };
 
   return <section className={`lyrics-panel ${className}`} aria-label="Song lyrics">

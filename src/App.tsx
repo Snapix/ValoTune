@@ -100,14 +100,16 @@ export default function App() {
   const theme = settings.theme === 'system' ? (systemDark ? 'dark' : 'light') : settings.theme;
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'light' ? '#f5f5f8' : '#0a0a0c');
-  }, [theme]);
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'light' ? '#f5f5f8' : settings.amoledBlack ? '#000000' : '#0a0a0c');
+  }, [theme, settings.amoledBlack]);
   useEffect(() => {
     if (settings.accent.toLowerCase() === '#8b5cf6') setSettings(current => ({ ...current, accent: '#a3a3a3' }));
     document.documentElement.style.setProperty('--accent', settings.accent);
+  }, [settings.accent, setSettings]);
+  useEffect(() => {
     document.documentElement.dataset.amoled = settings.amoledBlack && theme === 'dark' ? 'true' : 'false';
     document.documentElement.dataset.highContrast = settings.highContrast ? 'true' : 'false';
-  }, [settings.accent, setSettings]);
+  }, [settings.amoledBlack, settings.highContrast, theme]);
   useEffect(() => () => window.clearTimeout(toastTimer.current), []);
   const hasTrack = Boolean(player.current);
   // Measure the real player height so page padding / toast never collide with it (no per-breakpoint guessing).
@@ -256,7 +258,7 @@ function Discover(v: ViewProps & { notify: (message: string) => void; initialQue
   return <section className="discover-page">
     <form className="search" role="search" onSubmit={e => { e.preventDefault(); void run(query); }}><span>⌕</span><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Songs, artists, albums, moods…" aria-label="Search music" /><button type="submit" disabled={busy}>{busy ? 'Searching…' : 'Search'}</button></form>
     {suggestions.length > 0 && <div className="suggestions">{suggestions.map(item => <button key={item} onClick={() => void run(item)}>⌕ <span>{item}</span> ↗</button>)}</div>}
-    {recentTerms.length > 0 && <div className="recent-terms"><span>Recent searches</span>{recentTerms.map(term => <button key={term} onClick={() => void run(term)}>{term}</button>)}</div>}
+    {v.saveSearchHistory && recentTerms.length > 0 && <div className="recent-terms"><span>Recent searches</span>{recentTerms.map(term => <button key={term} onClick={() => void run(term)}>{term}</button>)}</div>}
     {error && <div className="notice" role="alert">{error}<button onClick={() => void run(query)}>Retry</button></div>}
     <div className="section-title results-heading"><div><small className="eyebrow">YOUR RESULTS</small><h2>{result ? `Results for “${query}”` : 'Start exploring'}</h2></div>{result && <span>{songs.length} songs · {result.artists.length} artists</span>}</div>
     <div className="filter-tabs"><button className={filter === 'songs' ? 'active' : ''} onClick={() => setFilter('songs')}>Songs</button><button className={filter === 'artists' ? 'active' : ''} onClick={() => setFilter('artists')}>Artists</button></div>

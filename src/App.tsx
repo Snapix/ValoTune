@@ -31,7 +31,7 @@ export default function App() {
     scheme.addEventListener?.('change', onScheme);
     return () => scheme.removeEventListener?.('change', onScheme);
   }, []);
-  const [settings, setSettings] = useLocal<Settings>('vt:settings', { accent: ACCENTS[0], volume: 70, autoplay: true, theme: 'dark', compactPlayer: false, reduceMotion: false, ambientBackground: true, showHomeShelves: true, showGenres: true, showNavLabels: true, lyricsProvider: 'lrclib', sleepTimer: 'off', skipUnavailable: true, keyboardShortcuts: true, lyricsAutoScroll: true, lyricsSyncOffset: 0, saveListeningHistory: true });
+  const [settings, setSettings] = useLocal<Settings>('vt:settings', { accent: ACCENTS[0], volume: 70, autoplay: true, theme: 'dark', compactPlayer: false, reduceMotion: false, ambientBackground: true, showHomeShelves: true, showGenres: true, showNavLabels: true, lyricsProvider: 'lrclib', sleepTimer: 'off', skipUnavailable: true, keyboardShortcuts: true, lyricsAutoScroll: true, lyricsSyncOffset: 0, saveListeningHistory: true, keepScreenAwake: false, showRecentlyPlayed: true, lyricsFontSize: 'medium', lyricsAlignment: 'left' });
   const [liked, setLiked] = useLocal<Song[]>('vt:liked', []);
   const [recent, setRecent] = useLocal<Song[]>('vt:recent', []);
   const [toast, setToast] = useState('');
@@ -46,6 +46,18 @@ export default function App() {
   }, []);
   const onPlayed = useCallback((song: Song) => { if (settings.saveListeningHistory) setRecent(items => [song, ...items.filter(item => item.videoId !== song.videoId)].slice(0, 50)); }, [setRecent, settings.saveListeningHistory]);
   const player = usePlayer(settings.volume, settings.autoplay, onPlayed, notify, settings.skipUnavailable);
+  useEffect(() => {
+    if (!settings.keepScreenAwake || !player.playing) return;
+    const wakeLockApi = (navigator as Navigator & { wakeLock?: { request: (type: 'screen') => Promise<{ release: () => Promise<void> }> } }).wakeLock;
+    if (!wakeLockApi) return;
+    let lock: { release: () => Promise<void> } | null = null;
+    let cancelled = false;
+    const requestLock = async () => { try { const next = await wakeLockApi.request('screen'); if (cancelled) await next.release(); else lock = next; } catch { /* Wake Lock is unavailable or blocked by the browser. */ } };
+    void requestLock();
+    const onVisibility = () => { if (document.visibilityState === 'visible' && !lock && !cancelled) void requestLock(); };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => { cancelled = true; document.removeEventListener('visibilitychange', onVisibility); if (lock) void lock.release(); };
+  }, [settings.keepScreenAwake, player.playing]);
   useEffect(() => {
     if (settings.sleepTimer === 'off' || settings.sleepTimer === 'end') return;
     const timer = window.setTimeout(() => {
@@ -119,7 +131,7 @@ export default function App() {
       <div className="top-status"><i /> MUSIC FOR EVERY MOMENT</div>
     </header>
     <main className="content" key={tab}>
-      {tab === 0 && <Home {...view} likedList={liked} recent={recent} reduceMotion={settings.reduceMotion} showHomeShelves={settings.showHomeShelves} showGenres={settings.showGenres} onExplore={term => { setPendingSearch(term); setTab(2); }} />}
+      {tab === 0 && <Home {...view} likedList={liked} recent={recent} reduceMotion={settings.reduceMotion} showHomeShelves={settings.showHomeShelves} showGenres={settings.showGenres} showRecentlyPlayed={settings.showRecentlyPlayed} onExplore={term => { setPendingSearch(term); setTab(2); }} />}
       {tab === 1 && <Library {...view} likedList={liked} recent={recent} />}
       {tab === 2 && <Discover {...view} notify={notify} initialQuery={pendingSearch} onConsumed={() => setPendingSearch('')} />}
       {tab === 3 && <SettingsView settings={settings} setPreference={setPreference} clear={() => { setLiked([]); setRecent([]); notify('Library cleared.'); }} />}
@@ -144,7 +156,7 @@ export default function App() {
       </div>
       <div className="volume"><VolumeIcon size={20} aria-hidden="true" /><ElasticSlider value={settings.volume} onChange={changeVolume} ariaLabel="Playback volume" /></div>
     </footer>}
-    {fullscreenPlayer && song && <FullscreenPlayer player={player} song={song} liked={likedIds.has(song.videoId)} onLike={() => toggleLike(song)} volume={settings.volume} onVolume={changeVolume} provider={settings.lyricsProvider} lyricsAutoScroll={settings.lyricsAutoScroll} lyricsSyncOffset={settings.lyricsSyncOffset} onClose={() => setFullscreenPlayer(false)} />}
+    {fullscreenPlayer && song && <FullscreenPlayer player={player} song={song} liked={likedIds.has(song.videoId)} onLike={() => toggleLike(song)} volume={settings.volume} onVolume={changeVolume} provider={settings.lyricsProvider} lyricsAutoScroll={settings.lyricsAutoScroll} lyricsSyncOffset={settings.lyricsSyncOffset} lyricsFontSize={settings.lyricsFontSize} lyricsAlignment={settings.lyricsAlignment} onClose={() => setFullscreenPlayer(false)} />}
     {toast && <div className="toast" role="status">{toast}</div>}
   </div>;
 }
@@ -297,9 +309,9 @@ function SettingsView({ settings, setPreference, clear }: { settings: Settings; 
     setPreference('ambientBackground', true); setPreference('showHomeShelves', true); setPreference('showGenres', true);
     setPreference('showNavLabels', true); setPreference('lyricsProvider', 'lrclib');
     setPreference('sleepTimer', 'off'); setPreference('skipUnavailable', true); setPreference('keyboardShortcuts', true);
-    setPreference('lyricsAutoScroll', true); setPreference('lyricsSyncOffset', 0); setPreference('saveListeningHistory', true);
+    setPreference('lyricsAutoScroll', true); setPreference('lyricsSyncOffset', 0); setPreference('saveListeningHistory', true); setPreference('keepScreenAwake', false); setPreference('showRecentlyPlayed', true); setPreference('lyricsFontSize', 'medium'); setPreference('lyricsAlignment', 'left');
   };
-  const toggle = (label: string, description: string, field: 'compactPlayer' | 'reduceMotion' | 'ambientBackground' | 'showHomeShelves' | 'showGenres' | 'showNavLabels' | 'autoplay' | 'skipUnavailable' | 'keyboardShortcuts' | 'lyricsAutoScroll' | 'saveListeningHistory') => (
+  const toggle = (label: string, description: string, field: 'compactPlayer' | 'reduceMotion' | 'ambientBackground' | 'showHomeShelves' | 'showGenres' | 'showNavLabels' | 'autoplay' | 'skipUnavailable' | 'keyboardShortcuts' | 'lyricsAutoScroll' | 'saveListeningHistory' | 'keepScreenAwake' | 'showRecentlyPlayed') => (
     <div className="panel" key={field}><div><b>{label}</b><span>{description}</span></div><button type="button" className={'toggle ' + (settings[field] ? 'on' : '')} role="switch" aria-label={label} aria-checked={settings[field]} onClick={() => setPreference(field, !settings[field])}><i /></button></div>
   );
   const row = (title: string, description: string, control: ReactNode) => <div className="panel" key={title}><div><b>{title}</b><span>{description}</span></div>{control}</div>;
@@ -309,7 +321,7 @@ function SettingsView({ settings, setPreference, clear }: { settings: Settings; 
       {row('Accent colour', 'Used across navigation, highlights, buttons, and playback controls.', <div className="swatches">{ACCENTS.map(color => <button key={color} className={settings.accent === color ? 'on' : ''} style={{ background: color }} onClick={() => setPreference('accent', color)} aria-label={'Accent ' + color} aria-pressed={settings.accent === color} />)}</div>)}
       {toggle('Ambient background', 'Keep the subtle colour wash behind the page.', 'ambientBackground')}
     </>,
-    player: <>{toggle('Compact player', 'Use a shorter bottom player on larger screens.', 'compactPlayer')}</>,
+    player: <>{toggle('Compact player', 'Use a shorter bottom player on larger screens.', 'compactPlayer')}{toggle('Keep screen awake', 'Prevent the display from sleeping while music is playing when your browser supports it.', 'keepScreenAwake')}</>,
     playback: <>
       {row('Default volume', settings.volume + '%', <div className="panel-slider"><ElasticSlider value={settings.volume} onChange={value => setPreference('volume', value)} ariaLabel="Default volume" /></div>)}
       {toggle('Autoplay next', 'Continue to the next song when a track ends.', 'autoplay')}
@@ -320,8 +332,10 @@ function SettingsView({ settings, setPreference, clear }: { settings: Settings; 
       {row('Lyrics source', 'LRCLIB supports synchronized lyrics. If the chosen source has nothing, the other one is tried automatically.', <select className="settings-select" value={settings.lyricsProvider} onChange={event => setPreference('lyricsProvider', event.target.value as Settings['lyricsProvider'])} aria-label="Lyrics source"><option value="lrclib">LRCLIB (recommended)</option><option value="ytmusic">YouTube Music</option></select>)}
       {toggle('Auto-scroll lyrics', 'Keep the currently sung line centred while playing.', 'lyricsAutoScroll')}
       {row('Lyrics sync offset', (settings.lyricsSyncOffset > 0 ? '+' : '') + settings.lyricsSyncOffset + ' ms', <div className="settings-stepper"><button type="button" aria-label="Decrease lyrics offset" onClick={() => setPreference('lyricsSyncOffset', Math.max(-5000, settings.lyricsSyncOffset - 100))}>−</button><button type="button" aria-label="Increase lyrics offset" onClick={() => setPreference('lyricsSyncOffset', Math.min(5000, settings.lyricsSyncOffset + 100))}>+</button></div>)}
+      {row('Lyrics text size', 'Adjust the size of lyric lines.', <select className="settings-select" value={settings.lyricsFontSize} onChange={event => setPreference('lyricsFontSize', event.target.value as Settings['lyricsFontSize'])} aria-label="Lyrics text size"><option value="small">Small</option><option value="medium">Medium</option><option value="large">Large</option></select>)}
+      {row('Lyrics alignment', 'Choose how lyrics are aligned in the fullscreen player.', <select className="settings-select" value={settings.lyricsAlignment} onChange={event => setPreference('lyricsAlignment', event.target.value as Settings['lyricsAlignment'])} aria-label="Lyrics alignment"><option value="left">Left</option><option value="center">Center</option></select>)}
     </>,
-    home: <>{toggle('Music shelves', 'Show recommendation rows on the home screen.', 'showHomeShelves')}{toggle('Explore by mood', 'Show genre and mood shortcuts.', 'showGenres')}</>,
+    home: <>{toggle('Music shelves', 'Show recommendation rows on the home screen.', 'showHomeShelves')}{toggle('Explore by mood', 'Show genre and mood shortcuts.', 'showGenres')}{toggle('Recently played shelf', 'Show your recently played tracks on the home screen.', 'showRecentlyPlayed')}</>,
     accessibility: <>{toggle('Reduce animations', 'Minimise transitions and moving effects.', 'reduceMotion')}{toggle('Keyboard shortcuts', 'Space: play/pause · ←/→: seek 5 seconds · M: mute/unmute.', 'keyboardShortcuts')}</>,
     privacy: <>{toggle('Save listening history', 'Keep recently played tracks in your Library. Turn this off to stop recording new plays.', 'saveListeningHistory')}<div className="settings-danger"><div className="settings-title"><h3>Danger zone</h3><p>These actions cannot be undone.</p></div>
       {row('Clear library', 'Remove liked songs and listening history from this browser.', <button className="btn danger-btn" onClick={() => { if (window.confirm('Clear liked songs and listening history from this browser?')) clear(); }}>Clear data</button>)}
@@ -331,9 +345,9 @@ function SettingsView({ settings, setPreference, clear }: { settings: Settings; 
     about: <div className="settings-about"><b>ValoTune</b><p>Ad-free online music player.</p><p>ValoTune uses YouTube Music search and the YouTube player. Playback availability depends on YouTube, regional restrictions, and the track.</p><p>Settings are saved locally in this browser.</p><p>Built by Snappy / Girish.</p></div>,
   };
   const keywords: Record<CategoryId, string> = {
-    appearance: 'theme accent colour ambient background', player: 'compact player controls layout',
-    playback: 'volume autoplay next song sleep timer skip unavailable', lyrics: 'lyrics source lrclib youtube music sync offset auto scroll',
-    home: 'music shelves explore mood genres discover', accessibility: 'reduce animations motion',
+    appearance: 'theme accent colour ambient background', player: 'compact player controls layout keep screen awake display wake lock',
+    playback: 'volume autoplay next song sleep timer skip unavailable', lyrics: 'lyrics source lrclib youtube music sync offset auto scroll font size alignment',
+    home: 'music shelves explore mood genres discover recently played', accessibility: 'reduce animations motion',
     privacy: 'clear library data reset preferences', backup: 'backup sync export import',
     about: 'version credits information youtube',
   };

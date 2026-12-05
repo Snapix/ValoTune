@@ -53,5 +53,6 @@ export function transliterateIndic(text: string): string {
     else out += ch;
   }
   if (script === 'ta') out = out.replace(/([aeiou])k([aeiou])/g, '$1g$2').replace(/nti(?=[aeiou\s.,!?;:'"’”)}\]]|$)/g, 'ndi');
-  return out.replace(/\ba\b/g, 'a').replace(/([a-z])a(?=[\s.,!?;:'"’”)}\]])/gi, '$1').replace(/\s{2,}/g, ' ').trim();
+  if (script === 'hi') out = out.replace(/([a-z])a(?=[\s.,!?;:'"’”)}\]])/gi, '$1');
+  return out.replace(/\s{2,}/g, ' ').trim();
 }

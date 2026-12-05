@@ -18,7 +18,7 @@ type SearchData = { songs: Song[]; artists: Artist[] };
 const key = (song: Song) => song.videoId;
 
 export default function App() {
-  const [tab, setTab] = useState(0);
+  const [tab, setTab] = useState(() => window.location.pathname.startsWith('/settings/') ? 3 : 0);
   const [onboardingDone, setOnboardingDone] = useState(() => localStorage.getItem('vt:onboarding-complete') === 'true');
   const standalone = () => window.matchMedia('(display-mode: standalone)').matches || Boolean((navigator as Navigator & { standalone?: boolean }).standalone);
   const [installedPwa, setInstalledPwa] = useState(standalone);

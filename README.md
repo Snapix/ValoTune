@@ -1,12 +1,23 @@
+ <div align="center">
+
+<img src="public/valotune-icon.svg" alt="ValoTune icon" width="112" />
+
 # ValoTune
+
+**Your music. Your flow.**
 
 A music discovery and playback app for the web, built with React and TypeScript. Find songs and artists, build a listening queue, and follow lyrics while you listen.
 
-[![Live app](https://img.shields.io/badge/Live-ValoTune-222222?logo=vercel)](https://valotune.vercel.app/)
-[![React](https://img.shields.io/badge/React-18-149ECA?logo=react&logoColor=white)](https://react.dev/)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
-[![Vite](https://img.shields.io/badge/Vite-5-646CFF?logo=vite&logoColor=white)](https://vite.dev/)
-[![Node.js](https://img.shields.io/badge/Node.js-20%2B-339933?logo=nodedotjs&logoColor=white)](https://nodejs.org/)
+[![Live app](https://img.shields.io/badge/Live-ValoTune-222222?style=for-the-badge&logo=vercel&logoColor=white)](https://valotune.vercel.app/)
+[![Android](https://img.shields.io/badge/Available%20for-Android-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/Snapix/ValoTune)
+[![React](https://img.shields.io/badge/React-18-149ECA?style=for-the-badge&logo=react&logoColor=white)](https://react.dev/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![Vite](https://img.shields.io/badge/Vite-5-646CFF?style=for-the-badge&logo=vite&logoColor=white)](https://vite.dev/)
+[![Node.js](https://img.shields.io/badge/Node.js-20%2B-339933?style=for-the-badge&logo=nodedotjs&logoColor=white)](https://nodejs.org/)
+
+<sub>Made with the help of AI — and a lot of music obsession. 😅</sub>
+
+</div>
 
 ## Features
 

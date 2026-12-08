@@ -1,91 +1,97 @@
- <div align="center">
+<div align="center">
 
-<img src="public/valotune-icon.svg" alt="ValoTune icon" width="112" />
+  <img src="https://raw.githubusercontent.com/Snapix/ValoTune/main/public/valotune-icon.svg" alt="ValoTune logo" width="150" />
 
-# ValoTune
+  <h1>ValoTune</h1>
+  <h3>Your music. Your flow.</h3>
 
-**Your music. Your flow.**
+  <p><strong>A music player built around discovery, lyrics, and a listening experience that feels personal.</strong></p>
 
-A music discovery and playback app for the web, built with React and TypeScript. Find songs and artists, build a listening queue, and follow lyrics while you listen.
+  <p>
+    <a href="https://valotune.vercel.app/"><img src="https://img.shields.io/badge/EXPLORE_VALOTUNE-Open_Web_App-18181B?style=for-the-badge&logo=vercel&logoColor=white" alt="Explore ValoTune" /></a>
+    <img src="https://img.shields.io/badge/PLATFORM-Android-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Android" />
+  </p>
 
-[![Live app](https://img.shields.io/badge/Live-ValoTune-222222?style=for-the-badge&logo=vercel&logoColor=white)](https://valotune.vercel.app/)
-[![Android](https://img.shields.io/badge/Available%20for-Android-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/Snapix/ValoTune)
-[![React](https://img.shields.io/badge/React-18-149ECA?style=for-the-badge&logo=react&logoColor=white)](https://react.dev/)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
-[![Vite](https://img.shields.io/badge/Vite-5-646CFF?style=for-the-badge&logo=vite&logoColor=white)](https://vite.dev/)
-[![Node.js](https://img.shields.io/badge/Node.js-20%2B-339933?style=for-the-badge&logo=nodedotjs&logoColor=white)](https://nodejs.org/)
+  <p>
+    <img src="https://img.shields.io/badge/React-18-149ECA?style=for-the-badge&logo=react&logoColor=white" alt="React 18" />
+    <img src="https://img.shields.io/badge/TypeScript-5-3178C6?style=for-the-badge&logo=typescript&logoColor=white" alt="TypeScript 5" />
+    <img src="https://img.shields.io/badge/Vite-5-646CFF?style=for-the-badge&logo=vite&logoColor=white" alt="Vite 5" />
+    <img src="https://img.shields.io/badge/Node.js-20%2B-339933?style=for-the-badge&logo=nodedotjs&logoColor=white" alt="Node.js 20+" />
+  </p>
 
-<sub>Made with the help of AI — and a lot of music obsession. 😅</sub>
+  <p><em>Made with the help of AI — and a lot of music obsession. 😅</em></p>
 
 </div>
 
-## Features
+---
 
-- Search for songs and artists, with search suggestions.
-- Discover music through recommendations and curated home sections.
-- Play tracks, manage the queue, and control playback.
-- View lyrics in the fullscreen player, with lyric display options.
-- Save liked songs, recent plays, and preferences in your browser.
-- Adjust appearance, playback, lyrics, and accessibility settings.
-- Use the responsive interface on desktop and mobile.
+<h2 align="center">About ValoTune</h2>
 
-## Built with
+ValoTune is a music discovery and playback experience designed to make listening simple, expressive, and enjoyable. Search for the music you love, explore new tracks, keep your queue moving, and follow lyrics without leaving the player.
 
-- **Frontend:** React, TypeScript, Vite
-- **Backend:** Node.js, Express
-- **Music search:** `ytmusic-api`
-- **Playback:** YouTube IFrame Player API
-- **Lyrics:** LRCLIB and YouTube Music
-- **Mobile support:** Capacitor
+The interface brings music, playback controls, lyrics, and personal listening tools together in one responsive experience across desktop and mobile.
 
-## Run locally
+<h2 align="center">What You Can Do</h2>
 
-**Requirements:** Node.js 20 or later and npm.
+### Discover music
 
-1. Clone the repository:
+- Search for songs and artists.
+- Explore recommendations and curated sections on the home screen.
+- Find music through a focused search experience with suggestions.
+- Browse music without a cluttered interface.
 
-   ```bash
-   git clone https://github.com/Snapix/ValoTune.git
-   cd ValoTune
-   ```
+### Listen your way
 
-2. Install dependencies:
+- Play tracks and manage your upcoming queue.
+- Use playback controls from the player interface.
+- Open the fullscreen player for a more immersive listening view.
+- Keep track of liked songs and recently played music.
 
-   ```bash
-   npm install
-   ```
+### Lyrics that stay with the music
 
-3. Start the development servers:
+- View lyrics while listening in the fullscreen player.
+- Follow supported synced lyrics as a track plays.
+- Select a lyric line to jump to that part of a song when timing data is available.
+- Switch between lyric and visual presentation preferences.
 
-   ```bash
-   npm run dev
-   ```
+### Make the experience yours
 
-Open [http://localhost:5173](http://localhost:5173). The development setup runs the Express API on port `3001` and proxies `/api` requests from Vite.
+- Configure appearance and interface preferences.
+- Adjust player and playback behavior.
+- Personalize lyric display and visual effects.
+- Use a responsive layout designed for both smaller and larger screens.
 
-## Production
+<h2 align="center">Technology</h2>
 
-Build the frontend:
+| Layer | Technology |
+|---|---|
+| Frontend | React 18, TypeScript, Vite |
+| API server | Node.js, Express |
+| Music search | `ytmusic-api` |
+| Audio playback | YouTube IFrame Player API |
+| Lyrics sources | LRCLIB and YouTube Music |
+| Android integration | Capacitor |
 
-```bash
-npm run build
-```
+<h2 align="center">Platform & Experience</h2>
 
-Start the server:
+- **Web:** Access ValoTune through the live web app.
+- **Android:** The project includes Android support through Capacitor.
+- **Responsive UI:** Layouts adapt to desktop and mobile screen sizes.
+- **Personal preferences:** Likes, listening history, and preferences are stored locally in the browser.
 
-```bash
-npm start
-```
+<h2 align="center">Important Notes</h2>
 
-The server serves the production build from `dist` and handles the API routes.
+- Music search depends on the community-maintained `ytmusic-api` package. Changes to YouTube's services may temporarily affect search.
+- Playback availability is subject to YouTube's regional, content, and embedding restrictions.
+- Lyrics availability and synchronization depend on the selected source and the track.
 
-## Project notes
+<h2 align="center">Explore ValoTune</h2>
 
-- Music search uses the community-maintained `ytmusic-api` package. Search may be temporarily unavailable if YouTube changes its endpoints.
-- Playback uses the YouTube IFrame Player API. Track availability can vary by region and YouTube restrictions.
-- Liked songs, listening history, and preferences are stored locally in the browser.
+<div align="center">
 
-## Links
+  <p><a href="https://valotune.vercel.app/"><strong>Open the ValoTune Web App</strong></a></p>
+  <p><a href="https://github.com/Snapix/ValoTune"><strong>Browse the Source Code on GitHub</strong></a></p>
 
-- **Web app:** [valotune.vercel.app](https://valotune.vercel.app/)
-- **Source code:** [github.com/Snapix/ValoTune](https://github.com/Snapix/ValoTune)
+  <sub>Built for people who love music. Improved one update at a time.</sub>
+
+</div>

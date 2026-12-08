@@ -1,27 +1,80 @@
 # ValoTune
 
-A responsive music discovery and playback app built with React, TypeScript, Vite, Express, and YouTube Music search. Playback uses the official YouTube IFrame Player API.
+A music discovery and playback app for the web, built with React and TypeScript. Find songs and artists, build a listening queue, and follow lyrics while you listen.
 
-## Development
+[![Live app](https://img.shields.io/badge/Live-ValoTune-222222?logo=vercel)](https://valotune.vercel.app/)
+[![React](https://img.shields.io/badge/React-18-149ECA?logo=react&logoColor=white)](https://react.dev/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![Vite](https://img.shields.io/badge/Vite-5-646CFF?logo=vite&logoColor=white)](https://vite.dev/)
+[![Node.js](https://img.shields.io/badge/Node.js-20%2B-339933?logo=nodedotjs&logoColor=white)](https://nodejs.org/)
 
-```bash
-npm install
-npm run dev
-```
+## Features
 
-Vite runs on http://localhost:5173 and proxies `/api` to the local API on port 3001.
+- Search for songs and artists, with search suggestions.
+- Discover music through recommendations and curated home sections.
+- Play tracks, manage the queue, and control playback.
+- View lyrics in the fullscreen player, with lyric display options.
+- Save liked songs, recent plays, and preferences in your browser.
+- Adjust appearance, playback, lyrics, and accessibility settings.
+- Use the responsive interface on desktop and mobile.
+
+## Built with
+
+- **Frontend:** React, TypeScript, Vite
+- **Backend:** Node.js, Express
+- **Music search:** `ytmusic-api`
+- **Playback:** YouTube IFrame Player API
+- **Lyrics:** LRCLIB and YouTube Music
+- **Mobile support:** Capacitor
+
+## Run locally
+
+**Requirements:** Node.js 20 or later and npm.
+
+1. Clone the repository:
+
+   ```bash
+   git clone https://github.com/Snapix/ValoTune.git
+   cd ValoTune
+   ```
+
+2. Install dependencies:
+
+   ```bash
+   npm install
+   ```
+
+3. Start the development servers:
+
+   ```bash
+   npm run dev
+   ```
+
+Open [http://localhost:5173](http://localhost:5173). The development setup runs the Express API on port `3001` and proxies `/api` requests from Vite.
 
 ## Production
 
+Build the frontend:
+
 ```bash
 npm run build
+```
+
+Start the server:
+
+```bash
 npm start
 ```
 
-Liked songs, recently played tracks, and preferences are stored in the browser. Music search depends on the unofficial `ytmusic-api` package and can be temporarily unavailable if YouTube changes its endpoints.
+The server serves the production build from `dist` and handles the API routes.
 
-## Changelog (fix pass)
-- New home: AccordionGallery (trending/popular), DepthCarousel songs picker (drag only), drag-only shelves, PulseHeart likes. Requires `gsap` (`npm install`).
-- Fixed swapped Library/Discover tabs, stray literal `\n` in the page, duplicated lyric text (missing `.sr-only`), LRCLIB CORS-breaking header, YouTube Music lyrics response shape, lyrics ignoring the native-app API base URL.
-- Seek bar now commits on release (no more seek spam); fullscreen player rebuilt (no clipped content, side-by-side lyrics on desktop, Player/Lyrics tabs on mobile, back button closes it).
-- Player height is measured live (`--player-h`) so toasts/content never collide with it; stylesheet consolidated.
+## Project notes
+
+- Music search uses the community-maintained `ytmusic-api` package. Search may be temporarily unavailable if YouTube changes its endpoints.
+- Playback uses the YouTube IFrame Player API. Track availability can vary by region and YouTube restrictions.
+- Liked songs, listening history, and preferences are stored locally in the browser.
+
+## Links
+
+- **Web app:** [valotune.vercel.app](https://valotune.vercel.app/)
+- **Source code:** [github.com/Snapix/ValoTune](https://github.com/Snapix/ValoTune)

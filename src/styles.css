@@ -162,7 +162,7 @@ img{display:block;max-width:100%}
 .toast{position:fixed;z-index:70;left:50%;bottom:calc(var(--player-h) + 16px + var(--safe-b));transform:translateX(-50%);max-width:calc(100vw - 28px);padding:11px 17px;border:1px solid var(--line);border-radius:12px;background:var(--panel2);box-shadow:0 5px 18px #0004;font-size:12px;text-align:center}
 
 /* ---------- Fullscreen player ---------- */
-.fs{position:fixed;inset:0;z-index:100;display:flex;flex-direction:column;overflow:hidden;background:radial-gradient(ellipse at 50% 0,color-mix(in srgb,var(--accent) 14%,var(--panel)),var(--bg) 70%);transform-origin:bottom center;will-change:clip-path;animation:fs-fluid-rise 1.08s cubic-bezier(.2,.78,.18,1) both}
+.fs{position:fixed;inset:0;z-index:100;display:flex;flex-direction:column;overflow:hidden;background:radial-gradient(ellipse at 50% 0,color-mix(in srgb,var(--accent) 14%,var(--panel)),var(--bg) 70%);transform-origin:bottom center;will-change:clip-path;animation:fs-fluid-rise .72s cubic-bezier(.2,.78,.18,1) both}
 @keyframes fs-fluid-rise{
   0%{opacity:.92;clip-path:polygon(0 100%,22% 100%,48% 100%,74% 100%,100% 100%,100% 100%,0 100%)}
   38%{opacity:1;clip-path:polygon(0 56%,22% 48%,48% 54%,74% 43%,100% 50%,100% 100%,0 100%)}

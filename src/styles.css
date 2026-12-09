@@ -463,15 +463,18 @@ img{display:block;max-width:100%}
 @media(max-width:600px){.playlist-create{flex-direction:column}.playlist-create .btn{min-height:42px}.playlist-detail-heading{align-items:stretch}.playlist-detail-actions{width:100%}.playlist-detail-actions .btn{flex:1}.fs-add-playlist{width:40px;padding:0}.fs-add-playlist span{display:none}.playlist-picker{padding:16px}.playlist-picker-create{flex-direction:column}}
 
 
-/* ---------- Track selection: artwork flies into the mini-player ---------- */
-.np-open img.np-arrival,
+
+/* Mini-player landing bounce: GPU-friendly, no layout animation. */
 .np-open img.np-arrival {
-  animation: np-artwork-arrive .48s cubic-bezier(.2,.85,.25,1);
+  animation: np-artwork-arrive .72s cubic-bezier(.2,.82,.22,1);
+  transform-origin: center;
+  will-change: transform;
 }
 @keyframes np-artwork-arrive {
-  0% { transform: scale(.82); filter: brightness(1.35); }
-  48% { transform: scale(1.16); filter: brightness(1.12); }
-  100% { transform: scale(1); filter: brightness(1); }
+  0% { transform: scale(.88) translate3d(0,0,0); }
+  46% { transform: scale(1.13) translate3d(0,-2px,0); }
+  72% { transform: scale(.96) translate3d(0,1px,0); }
+  100% { transform: scale(1) translate3d(0,0,0); }
 }
 @media(prefers-reduced-motion:reduce) {
   .np-open img.np-arrival { animation:none; }

@@ -47,7 +47,7 @@ img{display:block;max-width:100%}
 .hero-note{display:flex;flex-direction:column;gap:5px;min-width:190px;padding:20px 22px;border:1px solid var(--line);border-radius:18px;background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 13%,var(--panel)),var(--panel))}
 .hero-note>span{font-size:28px;color:var(--accent)}.hero-note b{font-size:12px}.hero-note small{font-size:11px;color:var(--muted)}
 .block,.shelf,.genre-section{margin:0 0 28px}
-.sk-wide{height:clamp(270px,40vw,370px);border-radius:28px;background:linear-gradient(110deg,var(--panel),var(--panel2),var(--panel));background-size:200% 100%;animation:shimmer 1.4s linear infinite}
+.sk-wide{height:clamp(270px,40vw,370px);border-radius:28px;background:var(--panel);display:grid;place-items:center;overflow:hidden}
 .picker-stage{position:relative;height:clamp(320px,44vw,430px);margin:0 calc(var(--pad-x) * -1)}
 .chip-row{display:flex;gap:7px;margin:0 0 6px;padding:2px 0 6px;overflow-x:auto;scrollbar-width:none}
 .chip-row::-webkit-scrollbar{display:none}
@@ -71,7 +71,7 @@ img{display:block;max-width:100%}
 .card-title:hover{color:var(--accent)}
 .card-artist{display:block;overflow:hidden;margin-top:4px;color:var(--muted);font-size:11px;text-overflow:ellipsis;white-space:nowrap}
 .skeleton-row{display:flex;gap:15px;overflow:hidden;margin:24px 0 36px}
-.sk{flex:0 0 170px;aspect-ratio:1;border-radius:15px;background:linear-gradient(110deg,var(--panel),var(--panel2),var(--panel));background-size:200% 100%;animation:shimmer 1.4s linear infinite}
+.sk{flex:0 0 170px;aspect-ratio:1;border-radius:15px;background:var(--panel);display:grid;place-items:center;overflow:hidden}
 @keyframes shimmer{to{background-position:-200% 0}}
 .genre-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
 .genre{display:flex;align-items:center;gap:12px;min-height:70px;padding:14px;border:1px solid var(--line);border-radius:14px;background:linear-gradient(120deg,color-mix(in srgb,var(--genre) 20%,var(--panel)),var(--panel));text-align:left;font-weight:650;transition:transform .18s,border-color .18s}
@@ -497,3 +497,7 @@ img{display:block;max-width:100%}
 .app[data-player-layout="compact"] .np-open>.poster-media{flex-basis:42px;width:42px;height:42px}
 .artist-grid .poster-media{position:relative;width:100px;height:100px;flex:0 0 100px;border-radius:50%}
 .fs-art>.poster-media{position:absolute;inset:0}
+
+/* Visible artwork placeholder loader */
+.artwork-loader{display:flex;align-items:center;justify-content:center;min-width:44px;min-height:40px}
+.artwork-loader>span{display:flex;align-items:center;justify-content:center}

@@ -66,7 +66,7 @@ export default function Home(v: HomeProps) {
           ? <DepthCarousel key={pickIdx} items={pickSongs.map(s => ({ image: hiRes(s.thumb, 600), alt: s.name, label: s.name, sublabel: s.artist }))}
               depth={220} spread={220} tilt={26} tiltDirection="right" perspective={2400} visibleCards={6} falloff={0.17} blur={0}
               autoplay={!v.reduceMotion} loop cardHeight={300} radius={25} ease="back.out(1.4)" onSelect={i => act(pickSongs[i], pickSongs)} />
-          : !error && <div className="sk-wide" />}
+          : !error && <div className="sk-wide"><ArtworkLoader /></div>}
       </div>
     </section>
 

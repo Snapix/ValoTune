@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import AccordionGallery from './components/AccordionGallery';
 import DepthCarousel from './components/DepthCarousel';
 import LikeButton from './components/LikeButton';
+import PosterImage from './components/PosterImage';
 import { api, hiRes, type ViewProps } from './shared';
 import type { Section, Song } from './types';
 
@@ -83,7 +84,7 @@ function Shelf({ section, currentId, act, reduceMotion }: { section: Section; cu
         ? <DepthCarousel items={songs.map(song => ({ image: hiRes(song.thumb, 600), alt: song.name, label: song.name, sublabel: song.artist }))}
             depth={190} spread={190} tilt={24} tiltDirection="right" perspective={2200} visibleCards={6} falloff={0.18} blur={0}
             autoplay={!reduceMotion} loop cardHeight={260} radius={23} ease="back.out(1.4)" onSelect={i => act(songs[i], songs)} />
-        : <div className="skeleton-row">{songs.map(song => <img key={song.videoId} className="sk" src={song.thumb} alt={song.name} />)}</div>}
+        : <div className="skeleton-row">{songs.map(song => <PosterImage key={song.videoId} className="sk" src={song.thumb} alt={song.name} />)}</div>}
     </div>
   </section>;
 }

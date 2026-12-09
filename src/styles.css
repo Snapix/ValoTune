@@ -461,3 +461,18 @@ img{display:block;max-width:100%}
 .playlist-picker-empty{padding:16px;color:var(--muted);font-size:12px;text-align:center}
 .playlist-picker-create{display:flex;gap:8px;margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
 @media(max-width:600px){.playlist-create{flex-direction:column}.playlist-create .btn{min-height:42px}.playlist-detail-heading{align-items:stretch}.playlist-detail-actions{width:100%}.playlist-detail-actions .btn{flex:1}.fs-add-playlist{width:40px;padding:0}.fs-add-playlist span{display:none}.playlist-picker{padding:16px}.playlist-picker-create{flex-direction:column}}
+
+
+/* ---------- Track selection: artwork flies into the mini-player ---------- */
+.np-open img.np-arrival,
+.np-open img.np-arrival {
+  animation: np-artwork-arrive .48s cubic-bezier(.2,.85,.25,1);
+}
+@keyframes np-artwork-arrive {
+  0% { transform: scale(.82); filter: brightness(1.35); }
+  48% { transform: scale(1.16); filter: brightness(1.12); }
+  100% { transform: scale(1); filter: brightness(1); }
+}
+@media(prefers-reduced-motion:reduce) {
+  .np-open img.np-arrival { animation:none; }
+}

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { KeyboardEvent as RKeyboardEvent, PointerEvent as RPointerEvent } from 'react';
 import gsap from 'gsap';
+import PosterImage from './PosterImage';
 import './DepthCarousel.css';
 
 export interface DepthCarouselItem { image: string; alt?: string; label?: string; sublabel?: string }
@@ -165,7 +166,7 @@ export default function DepthCarousel({
           <div key={i} ref={el => { cards.current[i] = el; }} className="dc-card" role="button" aria-label={item.alt || item.label || `Item ${i + 1}`}
             aria-current={i === active ? 'true' : undefined} onClick={() => clickCard(i)}
             style={{ width: cw, height: ch, marginLeft: -cw / 2, marginTop: -ch / 2, borderRadius: radius }}>
-            <img src={item.image} alt="" draggable={false} loading={i < 4 ? 'eager' : 'lazy'} />
+            <PosterImage src={item.image} alt="" draggable={false} loading={i < 4 ? 'eager' : 'lazy'} />
             {(item.label || item.sublabel) && <div className="dc-cap"><b>{item.label}</b>{item.sublabel && <span>{item.sublabel}</span>}</div>}
             <span className="dc-play" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M8 5.14v13.72c0 .78.85 1.26 1.52.85l10.3-6.86a1.02 1.02 0 0 0 0-1.7L9.52 4.29A1 1 0 0 0 8 5.14Z" /></svg></span>
           </div>

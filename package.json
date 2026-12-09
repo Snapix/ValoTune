@@ -22,7 +22,8 @@
     "motion": "^12.23.24",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "ytmusic-api": "^5.3.1"
+    "ytmusic-api": "^5.3.1",
+    "react-spinners": "^0.17.0"
   },
   "devDependencies": {
     "@capacitor/cli": "^7.4.3",

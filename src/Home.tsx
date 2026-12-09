@@ -3,6 +3,7 @@ import AccordionGallery from './components/AccordionGallery';
 import DepthCarousel from './components/DepthCarousel';
 import LikeButton from './components/LikeButton';
 import PosterImage from './components/PosterImage';
+import ArtworkLoader from './components/ArtworkLoader';
 import { api, hiRes, type ViewProps } from './shared';
 import type { Section, Song } from './types';
 
@@ -54,7 +55,7 @@ export default function Home(v: HomeProps) {
         ? <AccordionGallery items={featured.map(s => ({ image: hiRes(s.thumb, 700), label: s.name, sublabel: s.artist }))}
             defaultIndex={2} expandRatio={0.52} trigger="hover" grayscale={false} duration={0.75} ease="back.out" height={370} gap={9} radius={39}
             onSelect={i => act(featured[i], featured)} />
-        : !error && <div className="sk-wide" />}
+        : !error && <div className="sk-wide"><ArtworkLoader /></div>}
     </section>
 
     <section className="block" aria-label="Song picker">
@@ -71,7 +72,7 @@ export default function Home(v: HomeProps) {
 
     {v.showRecentlyPlayed && v.recent.length > 0 && <Shelf key="recently-played" section={{ title: 'Recently played', songs: v.recent }} currentId={v.currentId} act={act} reduceMotion={v.reduceMotion} />}
     {v.showHomeShelves && sections?.map(section => <Shelf key={section.title} section={section} {...v} reduceMotion={v.reduceMotion} act={act} />)}
-    {v.showHomeShelves && !sections && !error && <div className="skeleton-row">{Array.from({ length: 6 }, (_, i) => <div className="sk" key={i} />)}</div>}
+    {v.showHomeShelves && !sections && !error && <div className="skeleton-row">{Array.from({ length: 6 }, (_, i) => <div className="sk" key={i}><ArtworkLoader /></div>)}</div>}
     {v.showGenres && <section className="genre-section"><div className="section-title"><div><small className="eyebrow">FOLLOW THE FEELING</small><h2>Explore by mood</h2></div></div><div className="genre-grid">{GENRES.map((genre, i) => <button key={genre} className={`genre genre-${i % 6}`} onClick={() => v.onExplore(genre + ' songs')}><span>{['✦', '◉', '☾', '↗', '♫', '♡'][i % 6]}</span>{genre}<b>↗</b></button>)}</div></section>}
   </section>;
 }

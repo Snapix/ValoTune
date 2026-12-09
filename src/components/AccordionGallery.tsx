@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import gsap from 'gsap';
+import PosterImage from './PosterImage';
 import './AccordionGallery.css';
 
 export interface AccordionGalleryItem { image: string; label: string; sublabel?: string; link?: string }
@@ -65,7 +66,7 @@ export default function AccordionGallery({
           onPointerEnter={e => { if (trigger === 'hover' && e.pointerType === 'mouse') setActive(i); }}
           onFocus={() => setActive(i)}
           onClick={() => activate(i)} onKeyDown={e => onKey(e, i)}>
-          <img src={item.image} alt="" draggable={false} loading="lazy" />
+          <PosterImage src={item.image} alt="" draggable={false} loading="lazy" />
           <div className="ag-shade" />
           <span className="ag-vlabel" aria-hidden="true">{item.label}</span>
           <div className="ag-label"><b>{item.label}</b>{item.sublabel && <span>{item.sublabel}</span>}</div>

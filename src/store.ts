@@ -10,7 +10,7 @@ export function useLocal<T>(key: string, initial: T) {
         if (!Array.isArray(saved)) return initial;
         if (!saved.length) return saved as T;
         if (typeof saved[0] === 'string') return saved.filter(item => typeof item === 'string') as T;
-        return saved.filter(item => item && typeof item === 'object' && typeof item.videoId === 'string' && typeof item.name === 'string' && typeof item.artist === 'string') as T;
+        return saved.filter(item => item && typeof item === 'object' && !Array.isArray(item)) as T;
       }
       if (initial && typeof initial === 'object') {
         if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return initial;

@@ -486,3 +486,14 @@ img{display:block;max-width:100%}
 @media(prefers-reduced-motion:reduce) {
   .np-open img.np-arrival { animation:none; }
 }
+
+/* Poster artwork loading state */
+.poster-media{position:relative;display:block;width:100%;height:100%;min-width:0;min-height:0;overflow:hidden;background:var(--panel2)}
+.poster-media>img{display:block;width:100%;height:100%;object-fit:cover}
+.poster-loading{position:absolute;inset:0;z-index:1;display:grid;place-items:center;background:linear-gradient(135deg,var(--panel),var(--panel2));color:#36d7b7}
+.poster-loading>span{display:flex;align-items:center;justify-content:center}
+.cover-button>.poster-media,.result-play>.poster-media,.artist-grid .poster-media,.ag-panel>.poster-media,.dc-card>.poster-media{position:absolute;inset:0}
+.np-open>.poster-media{position:relative;flex:0 0 52px;width:52px;height:52px;border-radius:9px}
+.app[data-player-layout="compact"] .np-open>.poster-media{flex-basis:42px;width:42px;height:42px}
+.artist-grid .poster-media{position:relative;width:100px;height:100px;flex:0 0 100px;border-radius:50%}
+.fs-art>.poster-media{position:absolute;inset:0}

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import ElasticSlider from './ElasticSlider';
 import LikeButton from './LikeButton';
+import PosterImage from './PosterImage';
 import LyricsPanel from './Lyrics';
 import { CloseIcon, NextIcon, PauseIcon, PlayIcon, PreviousIcon, VolumeIcon } from './PlayerIcons';
 import { hiRes } from '../shared';
@@ -44,7 +45,7 @@ export default function FullscreenPlayer({ player, song, liked, onLike, playlist
       </div>
     </header>
     <div className="fs-body">
-      <div className="fs-art"><img src={hiRes(song.thumb, 800)} alt={song.name ? `Artwork for ${song.name}` : 'Track artwork'} onError={e => { e.currentTarget.style.visibility = 'hidden'; }} /></div>
+      <div className="fs-art"><PosterImage src={hiRes(song.thumb, 800)} alt={song.name ? `Artwork for ${song.name}` : 'Track artwork'} loading="eager" /></div>
       <div className="fs-track"><div><small>NOW PLAYING</small><h1>{song.name || 'Unknown track'}</h1><p>{song.artist || 'Unknown artist'}</p></div><div className="fs-track-actions"><button className="fs-add-playlist" onClick={() => setPlaylistPicker(true)} aria-label="Add current song to a playlist" title="Add to playlist">＋ <span>Add to playlist</span></button><LikeButton liked={liked} onToggle={onLike} size={44} /></div></div>
       <div className="fs-seek"><ElasticSlider value={player.time} maxValue={Math.max(1, player.duration)} onChange={player.seek} commitOnEnd ariaLabel="Seek through track" /><div className="fs-time"><span>{fmt(player.time)}</span><span>{fmt(player.duration)}</span></div></div>
       <div className="fs-controls">

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type Dispatch, type SetStateAction } from 'react';
 import { Capacitor } from '@capacitor/core';
 import ElasticSlider from './components/ElasticSlider';
 import GooeyNav from './components/GooeyNav';
@@ -278,7 +278,7 @@ function Discover(v: ViewProps & { notify: (message: string) => void; initialQue
   </section>;
 }
 
-function Library({ play, toggle, liked, toggleLike, currentId, playing, likedList, recent, playlists, setPlaylists, notify }: ViewProps & { likedList: Song[]; recent: Song[]; playlists: Playlist[]; setPlaylists: React.Dispatch<React.SetStateAction<Playlist[]>>; notify: (message: string) => void }) {
+function Library({ play, toggle, liked, toggleLike, currentId, playing, likedList, recent, playlists, setPlaylists, notify }: ViewProps & { likedList: Song[]; recent: Song[]; playlists: Playlist[]; setPlaylists: Dispatch<SetStateAction<Playlist[]>>; notify: (message: string) => void }) {
   const [mode, setMode] = useState<'playlists' | 'liked' | 'recent'>('playlists');
   const [activePlaylist, setActivePlaylist] = useState<string | null>(null);
   const [newName, setNewName] = useState('');

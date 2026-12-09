@@ -7,10 +7,13 @@ import { hiRes } from '../shared';
 import { fmt, type Settings, type Song } from '../types';
 
 type P = { current: Song | null; playing: boolean; time: number; duration: number; toggle: () => void; prev: () => void; next: () => void; seek: (s: number) => void };
-export default function FullscreenPlayer({ player, song, liked, onLike, volume, onVolume, provider, onClose, lyricsAutoScroll = true, lyricsSyncOffset = 0, lyricsFontSize = 'medium', lyricsAlignment = 'left' }: {
-  player: P; song: Song; liked: boolean; onLike: () => void; volume: number; onVolume: (v: number) => void; provider: Settings['lyricsProvider']; onClose: () => void; lyricsAutoScroll?: boolean; lyricsSyncOffset?: number; lyricsFontSize?: 'small' | 'medium' | 'large'; lyricsAlignment?: 'left' | 'center';
+type Playlist = { id: string; name: string; songs: Song[]; createdAt: string; updatedAt: string };
+export default function FullscreenPlayer({ player, song, liked, onLike, playlists, onAddToPlaylist, onCreatePlaylist, volume, onVolume, provider, onClose, lyricsAutoScroll = true, lyricsSyncOffset = 0, lyricsFontSize = 'medium', lyricsAlignment = 'left' }: {
+  player: P; song: Song; liked: boolean; onLike: () => void; playlists: Playlist[]; onAddToPlaylist: (playlistId: string) => void; onCreatePlaylist: (name: string) => void; volume: number; onVolume: (v: number) => void; provider: Settings['lyricsProvider']; onClose: () => void; lyricsAutoScroll?: boolean; lyricsSyncOffset?: number; lyricsFontSize?: 'small' | 'medium' | 'large'; lyricsAlignment?: 'left' | 'center';
 }) {
   const [view, setView] = useState<'player' | 'lyrics'>('player');
+  const [playlistPicker, setPlaylistPicker] = useState(false);
+  const [newPlaylistName, setNewPlaylistName] = useState('');
   const closeBtn = useRef<HTMLButtonElement>(null);
   const closed = useRef(false);
   const close = () => { if (closed.current) return; closed.current = true; if (history.state?.vtFs) history.back(); onClose(); };
@@ -42,7 +45,7 @@ export default function FullscreenPlayer({ player, song, liked, onLike, volume, 
     </header>
     <div className="fs-body">
       <div className="fs-art"><img src={hiRes(song.thumb, 800)} alt={song.name ? `Artwork for ${song.name}` : 'Track artwork'} onError={e => { e.currentTarget.style.visibility = 'hidden'; }} /></div>
-      <div className="fs-track"><div><small>NOW PLAYING</small><h1>{song.name || 'Unknown track'}</h1><p>{song.artist || 'Unknown artist'}</p></div><LikeButton liked={liked} onToggle={onLike} size={44} /></div>
+      <div className="fs-track"><div><small>NOW PLAYING</small><h1>{song.name || 'Unknown track'}</h1><p>{song.artist || 'Unknown artist'}</p></div><div className="fs-track-actions"><button className="fs-add-playlist" onClick={() => setPlaylistPicker(true)} aria-label="Add current song to a playlist" title="Add to playlist">＋ <span>Add to playlist</span></button><LikeButton liked={liked} onToggle={onLike} size={44} /></div></div>
       <div className="fs-seek"><ElasticSlider value={player.time} maxValue={Math.max(1, player.duration)} onChange={player.seek} commitOnEnd ariaLabel="Seek through track" /><div className="fs-time"><span>{fmt(player.time)}</span><span>{fmt(player.duration)}</span></div></div>
       <div className="fs-controls">
         <button className="fs-icon" onClick={player.prev} aria-label="Previous track"><PreviousIcon size={30} /></button>

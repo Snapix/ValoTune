@@ -131,7 +131,59 @@ export default function App() {
     const ro = new ResizeObserver(set); ro.observe(el);
     return () => ro.disconnect();
   }, [hasTrack]);
-  const view: ViewProps = { play: player.play, toggle: player.toggle, liked: likedIds, toggleLike, currentId: player.current?.videoId, playing: player.playing };
+  const clickOrigin = useRef<DOMRect | null>(null);
+  useEffect(() => {
+    const captureOrigin = (event: MouseEvent | TouchEvent) => {
+      const target = event.target as HTMLElement | null;
+      const source = target?.closest('button, [role="button"], .dc-card, .accordion-item');
+      if (!source) return;
+      const image = source.querySelector('img') as HTMLImageElement | null;
+      const rect = (image || source).getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) clickOrigin.current = rect;
+    };
+    document.addEventListener('click', captureOrigin, true);
+    document.addEventListener('touchend', captureOrigin, true);
+    return () => {
+      document.removeEventListener('click', captureOrigin, true);
+      document.removeEventListener('touchend', captureOrigin, true);
+    };
+  }, []);
+  const playWithFlight = useCallback((track: Song, queue?: Song[]) => {
+    const origin = clickOrigin.current;
+    clickOrigin.current = null;
+    player.play(track, queue);
+    if (!origin || settings.reduceMotion) return;
+    requestAnimationFrame(() => {
+      const destination = document.querySelector('.np-open img') as HTMLImageElement | null;
+      if (!destination) return;
+      const end = destination.getBoundingClientRect();
+      const ghost = document.createElement('img');
+      ghost.src = track.thumb;
+      ghost.alt = '';
+      Object.assign(ghost.style, {
+        position: 'fixed', zIndex: '10050', left: `${origin.left}px`, top: `${origin.top}px`,
+        width: `${origin.width}px`, height: `${origin.height}px`, objectFit: 'cover',
+        borderRadius: '12px', pointerEvents: 'none', margin: '0', boxShadow: '0 12px 38px #0008',
+        willChange: 'transform, opacity'
+      });
+      document.body.appendChild(ghost);
+      const dx = end.left + end.width / 2 - (origin.left + origin.width / 2);
+      const dy = end.top + end.height / 2 - (origin.top + origin.height / 2);
+      const sx = end.width / origin.width;
+      const sy = end.height / origin.height;
+      const animation = ghost.animate([
+        { transform: 'translate(0,0) scale(1)', opacity: 1, borderRadius: '12px', offset: 0 },
+        { transform: `translate(${dx * .72}px,${dy * .72 - 24}px) scale(${1 + (sx - 1) * .72},${1 + (sy - 1) * .72})`, opacity: 1, offset: .72 },
+        { transform: `translate(${dx}px,${dy}px) scale(${sx},${sy})`, opacity: .92, borderRadius: '8px', offset: 1 }
+      ], { duration: 680, easing: 'cubic-bezier(.2,.8,.2,1)' });
+      animation.onfinish = () => ghost.remove();
+      destination.classList.remove('np-arrival');
+      void destination.offsetWidth;
+      destination.classList.add('np-arrival');
+      window.setTimeout(() => destination.classList.remove('np-arrival'), 520);
+    });
+  }, [player.play, settings.reduceMotion]);
+  const view: ViewProps = { play: playWithFlight, toggle: player.toggle, liked: likedIds, toggleLike, currentId: player.current?.videoId, playing: player.playing };
   const changeVolume = (v: number) => { setPreference('volume', v); player.setVolume(v); };
   const song = player.current;
   const openFs = () => setFullscreenPlayer(true);

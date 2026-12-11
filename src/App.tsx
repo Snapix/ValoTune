@@ -199,7 +199,11 @@ export default function App() {
       window.setTimeout(() => destination.classList.remove('np-arrival'), 760);
     }));
   }, [player.play, settings.reduceMotion]);
-    const view: ViewProps = { play: playWithFlight, toggle: player.toggle, liked: likedIds, toggleLike, currentId: player.current?.videoId, playing: player.playing };
+    const view: ViewProps = useMemo(() => ({ play: playWithFlight, toggle: player.toggle, liked: likedIds, toggleLike, currentId: player.current?.videoId, playing: player.playing }), [playWithFlight, player.toggle, likedIds, toggleLike, player.current?.videoId, player.playing]);
+  const explore = useCallback((term: string) => { setPendingSearch(term); setTab(2); }, []);
+  const consumeSearch = useCallback(() => setPendingSearch(''), []);
+  const clearLibrary = useCallback(() => { setLiked([]); setRecent([]); notify('Library cleared.'); }, [setLiked, setRecent, notify]);
+  const clearSearchHistory = useCallback(() => notify('Search history cleared.'), [notify]);
   const changeVolume = (v: number) => { setPreference('volume', v); player.setVolume(v); };
   const song = player.current;
   const openFs = () => setFullscreenPlayer(true);
@@ -211,10 +215,10 @@ export default function App() {
       <GooeyNav items={navItems} activeIndex={tab} onChange={setTab} color="var(--accent)" size="md" frame particleCount={16} spread={56} animationTime={700} timeVariance={220} gooeyness={0.8} wobble={0.75} hoverEffect className="top-nav" />
     </header>
     <main className="content" key={tab}>
-      {tab === 0 && <Home {...view} likedList={liked} recent={recent} reduceMotion={settings.reduceMotion} showHomeShelves={settings.showHomeShelves} showGenres={settings.showGenres} showRecentlyPlayed={settings.showRecentlyPlayed} onExplore={term => { setPendingSearch(term); setTab(2); }} />}
+      {tab === 0 && <Home {...view} likedList={liked} recent={recent} reduceMotion={settings.reduceMotion} showHomeShelves={settings.showHomeShelves} showGenres={settings.showGenres} showRecentlyPlayed={settings.showRecentlyPlayed} onExplore={explore} />}
       {tab === 1 && <Library {...view} likedList={liked} recent={recent} playlists={playlists} setPlaylists={setPlaylists} notify={notify} />}
-      {tab === 2 && <Discover {...view} notify={notify} initialQuery={pendingSearch} onConsumed={() => setPendingSearch('')} saveSearchHistory={settings.saveSearchHistory} />}
-      {tab === 3 && <SettingsView settings={settings} setPreference={setPreference} clear={() => { setLiked([]); setRecent([]); notify('Library cleared.'); }} notifySettingsCleared={() => notify('Search history cleared.')} notify={notify} />}
+      {tab === 2 && <Discover {...view} notify={notify} initialQuery={pendingSearch} onConsumed={consumeSearch} saveSearchHistory={settings.saveSearchHistory} />}
+      {tab === 3 && <SettingsView settings={settings} setPreference={setPreference} clear={clearLibrary} notifySettingsCleared={clearSearchHistory} notify={notify} />}
       {tab === 4 && showAppMenu && <AppDownloads />}
     </main>
     <div className="yt-host" aria-hidden="true"><div ref={player.host} /></div>

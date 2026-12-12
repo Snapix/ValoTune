@@ -13,7 +13,8 @@ type Props = {
   current?: Song | null;
 };
 
-type RecognitionResult = { isFinal: boolean; 0?: { transcript?: string; confidence?: number }; length: number; [index: number]: { transcript?: string; confidence?: number } };
+type SpeechAlternative = { transcript?: string; confidence?: number };
+type RecognitionResult = { isFinal: boolean; length: number; [index: number]: SpeechAlternative };
 type RecognitionEvent = { resultIndex: number; results: ArrayLike<RecognitionResult> };
 const wakePattern = /\b(?:hey\s+buddy|hi\s+buddy|hello\s+buddy|okay\s+buddy|ok\s+buddy)\b/i;
 const clean = (value: string) => value.replace(/[.,!?;:]+/g, ' ').replace(/\s+/g, ' ').trim();

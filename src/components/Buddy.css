@@ -1,14 +1,22 @@
-.buddy-stage{position:fixed;z-index:12000;left:50%;bottom:calc(var(--player-h,0px) + 34px);transform:translateX(-50%);width:min(430px,calc(100vw - 28px));display:flex;align-items:center;gap:13px;padding:13px 16px;border:1px solid color-mix(in srgb,var(--accent) 42%,var(--line));border-radius:22px;background:var(--surface);box-shadow:0 18px 70px rgba(0,0,0,.38);animation:buddy-enter .32s cubic-bezier(.2,.8,.2,1) both}
-.buddy-orb{position:relative;flex:0 0 54px;width:54px;height:54px;border-radius:17px;display:grid;place-items:center;background:color-mix(in srgb,var(--accent) 13%,var(--panel2));overflow:visible}
-.buddy-orb img{width:40px;height:40px;object-fit:contain;position:relative;z-index:1}
-.buddy-pulse{position:absolute;inset:-4px;border:1px solid var(--accent);border-radius:20px;opacity:.45;animation:buddy-pulse 1.8s ease-out infinite}
-.buddy-orb.is-thinking .buddy-pulse{animation-duration:.7s;border-width:2px}
-.buddy-copy{min-width:0;display:flex;flex-direction:column;gap:3px;flex:1}
-.buddy-copy b{font-size:14px;color:var(--ink)}
-.buddy-copy span{font-size:12px;color:var(--muted);overflow-wrap:anywhere}
-.buddy-copy small{font-size:11px;color:var(--accent);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.buddy-dismiss{border:0;background:transparent;color:var(--muted);font-size:23px;padding:4px 7px;cursor:pointer}
+.buddy-stage{position:fixed;z-index:12000;left:50%;bottom:calc(var(--player-h,0px) + 42px);transform:translateX(-50%);width:min(92vw,360px);display:flex;flex-direction:column;align-items:center;gap:12px;pointer-events:none;animation:buddy-appear .38s cubic-bezier(.2,.8,.2,1) both}
+.buddy-orb{position:relative;width:104px;height:104px;display:grid;place-items:center;isolation:isolate}
+.buddy-orb img{position:relative;z-index:3;width:76px;height:76px;object-fit:contain;filter:drop-shadow(0 8px 24px color-mix(in srgb,var(--accent) 32%,transparent));animation:buddy-float 3.2s ease-in-out infinite}
+.buddy-aura{position:absolute;inset:8px;border:1.5px solid color-mix(in srgb,var(--accent) 70%,transparent);border-radius:50%;opacity:0;z-index:1}
+.buddy-aura-one{animation:buddy-wave 2.1s ease-out infinite}
+.buddy-aura-two{animation:buddy-wave 2.1s ease-out 1.05s infinite}
+.buddy-orb.is-thinking .buddy-aura{border-style:dashed;border-width:2px;animation-duration:1.15s}
+.buddy-orb.is-thinking img{animation:buddy-think 1.5s ease-in-out infinite}
+.buddy-transcript{position:relative;display:flex;flex-direction:column;align-items:center;gap:5px;max-width:min(88vw,340px);min-height:28px;text-align:center;text-shadow:0 2px 14px rgba(0,0,0,.9)}
+.buddy-status{font-size:11px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--accent)}
+.buddy-heard{font-size:14px;line-height:1.4;font-weight:550;color:var(--ink);overflow-wrap:anywhere}
+.buddy-thinking-dots{display:flex;gap:5px;align-items:center;height:10px;margin-top:3px}
+.buddy-thinking-dots i{width:5px;height:5px;border-radius:50%;background:var(--accent);animation:buddy-dot .8s ease-in-out infinite}
+.buddy-thinking-dots i:nth-child(2){animation-delay:.13s}.buddy-thinking-dots i:nth-child(3){animation-delay:.26s}
 .buddy-support-note{position:fixed;left:-9999px}
-@keyframes buddy-enter{from{opacity:0;transform:translate(-50%,12px) scale(.96)}to{opacity:1;transform:translate(-50%,0) scale(1)}}
-@keyframes buddy-pulse{0%{transform:scale(.94);opacity:.55}75%,100%{transform:scale(1.28);opacity:0}}
-@media(max-width:600px){.buddy-stage{bottom:calc(var(--player-h,0px) + 18px);padding:11px 13px}.buddy-orb{width:48px;height:48px;flex-basis:48px}.buddy-orb img{width:36px;height:36px}}
+@keyframes buddy-appear{from{opacity:0;transform:translate(-50%,14px) scale(.94)}to{opacity:1;transform:translate(-50%,0) scale(1)}}
+@keyframes buddy-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
+@keyframes buddy-wave{0%{transform:scale(.72);opacity:.65}100%{transform:scale(1.55);opacity:0}}
+@keyframes buddy-think{0%,100%{transform:scale(.97) rotate(-2deg)}50%{transform:scale(1.04) rotate(2deg)}}
+@keyframes buddy-dot{0%,60%,100%{transform:translateY(0);opacity:.4}30%{transform:translateY(-4px);opacity:1}}
+@media(max-width:600px){.buddy-stage{bottom:calc(var(--player-h,0px) + 30px);gap:8px}.buddy-orb{width:92px;height:92px}.buddy-orb img{width:68px;height:68px}.buddy-heard{font-size:13px}}
+@media(prefers-reduced-motion:reduce){.buddy-stage,.buddy-orb img,.buddy-aura,.buddy-thinking-dots i{animation:none!important}}

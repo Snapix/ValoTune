@@ -88,9 +88,12 @@ export default function Buddy({ enabled, onSearch, onPause, onResume, onNext, on
       } else {
         const queueMode = /^(queue|add|add to queue)\b/i.test(text);
         let query = text
-          .replace(/^(please\s+)?(queue|add(?:\s+to\s+queue)?|play|put on|listen to|start)\s+/i, '')
+          .replace(/^(please\s+)?(queue|add(?:\s+to\s+queue)?|play|put on|listen to|start|open)\s+/i, '')
+          .replace(/^album\s+/i, '')
           .replace(/^(the\s+)?(top|best|latest|popular)\s+(tunes|songs|tracks)\s+(of|by|from)\s+/i, '')
-          .replace(/\s+(top|best|latest|popular)\s+(tunes|songs|tracks)$/i, '')
+          .replace(/\s+(top|best|latest|popular)(?:\s+(tunes|songs|tracks))?$/i, '')
+          .replace(/\s+album$/i, '')
+          .replace(/\s+to queue$/i, '')
           .replace(/\s+please$/i, '')
           .trim();
         if (!query) {

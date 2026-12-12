@@ -5,6 +5,7 @@ import GooeyNav from './components/GooeyNav';
 import LikeButton from './components/LikeButton';
 import PosterImage from './components/PosterImage';
 import FullscreenPlayer from './components/FullscreenPlayer';
+import Buddy from './components/Buddy';
 import { PlayIcon, PauseIcon, VolumeIcon, NextIcon, PreviousIcon } from './components/PlayerIcons';
 import Home from './Home';
 import DeviceSync from './components/DeviceSync';
@@ -34,7 +35,7 @@ export default function App() {
     scheme.addEventListener?.('change', onScheme);
     return () => scheme.removeEventListener?.('change', onScheme);
   }, []);
-  const [settings, setSettings] = useLocal<Settings>('vt:settings', { accent: ACCENTS[0], volume: 70, autoplay: true, theme: 'dark', compactPlayer: false, reduceMotion: false, ambientBackground: true, showHomeShelves: true, showGenres: true, showNavLabels: true, lyricsProvider: 'lrclib', sleepTimer: 'off', skipUnavailable: true, keyboardShortcuts: true, lyricsAutoScroll: true, lyricsSyncOffset: 0, saveListeningHistory: true, keepScreenAwake: false, showRecentlyPlayed: true, lyricsFontSize: 'medium', lyricsAlignment: 'left', amoledBlack: false, highContrast: false, saveSearchHistory: true, resumeQueue: true });
+  const [settings, setSettings] = useLocal<Settings>('vt:settings', { accent: ACCENTS[0], volume: 70, autoplay: true, theme: 'dark', compactPlayer: false, reduceMotion: false, ambientBackground: true, showHomeShelves: true, showGenres: true, showNavLabels: true, lyricsProvider: 'lrclib', sleepTimer: 'off', skipUnavailable: true, keyboardShortcuts: true, lyricsAutoScroll: true, lyricsSyncOffset: 0, saveListeningHistory: true, keepScreenAwake: false, showRecentlyPlayed: true, lyricsFontSize: 'medium', lyricsAlignment: 'left', amoledBlack: false, highContrast: false, saveSearchHistory: true, resumeQueue: true, buddyEnabled: false });
   const [liked, setLiked] = useLocal<Song[]>('vt:liked', []);
   const [recent, setRecent] = useLocal<Song[]>('vt:recent', []);
   const [playlists, setPlaylists] = useLocal<Playlist[]>('vt:playlists', []);
@@ -205,7 +206,7 @@ export default function App() {
   const openFs = () => setFullscreenPlayer(true);
 
   return <div className="app" data-player-layout={settings.compactPlayer ? 'compact' : 'default'} data-reduce-motion={settings.reduceMotion ? 'true' : 'false'} data-ambient={settings.ambientBackground ? 'true' : 'false'}>
-    {!onboardingDone && <div className="onboarding-overlay"><Onboarding accent={settings.accent} setAccent={value => setPreference('accent', value)} onComplete={() => { localStorage.setItem('vt:onboarding-complete', 'true'); setOnboardingDone(true); }} /></div>}
+    {!onboardingDone && <div className="onboarding-overlay"><Onboarding accent={settings.accent} setAccent={value => setPreference('accent', value)} onBuddyChoice={value => setPreference('buddyEnabled', value)} onComplete={() => { localStorage.setItem('vt:onboarding-complete', 'true'); setOnboardingDone(true); }} /></div>}
     <header className="top">
       <button className="brand" onClick={() => setTab(0)} aria-label="ValoTune home"><span className="logo"><img className="logo-bloub" src="/valotune-icon.svg" alt="" aria-hidden="true" /></span><span>valo<span className="brand-light">tune</span></span></button>
       <GooeyNav items={navItems} activeIndex={tab} onChange={setTab} color="var(--accent)" size="md" frame particleCount={16} spread={56} animationTime={700} timeVariance={220} gooeyness={0.8} wobble={0.75} hoverEffect className="top-nav" />
@@ -237,15 +238,17 @@ export default function App() {
       <div className="volume"><VolumeIcon size={20} aria-hidden="true" /><ElasticSlider value={settings.volume} onChange={changeVolume} ariaLabel="Playback volume" /></div>
     </footer>}
     {fullscreenPlayer && song && <FullscreenPlayer player={player} song={song} liked={likedIds.has(song.videoId)} onLike={() => toggleLike(song)} playlists={playlists} onAddToPlaylist={(playlistId) => { setPlaylists(items => items.map(item => item.id === playlistId && !item.songs.some(track => track.videoId === song.videoId) ? { ...item, songs: [...item.songs, song], updatedAt: new Date().toISOString() } : item)); notify('Added to playlist.'); }} onCreatePlaylist={(name) => { const clean = name.trim().slice(0, 48); if (!clean) return; const created = { id: crypto.randomUUID(), name: clean, songs: [song], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }; setPlaylists(items => [...items, created]); notify(`Created “${clean}” and added the song.`); }} volume={settings.volume} onVolume={changeVolume} provider={settings.lyricsProvider} lyricsAutoScroll={settings.lyricsAutoScroll} lyricsSyncOffset={settings.lyricsSyncOffset} lyricsFontSize={settings.lyricsFontSize} lyricsAlignment={settings.lyricsAlignment} onClose={() => setFullscreenPlayer(false)} />}
+    <Buddy enabled={settings.buddyEnabled} onDisable={() => setPreference('buddyEnabled', false)} onSearch={async (query, mode) => { const data = await api<SearchData>('/api/search?q=' + encodeURIComponent(query)); const songs = (data.songs || []).filter(item => item.videoId); if (songs.length) { if (mode === 'queue') player.enqueue(songs); else playWithFlight(songs[0], songs); } return songs; }} onPause={player.pause} onResume={() => { if (!player.playing) player.toggle(); }} onNext={player.next} onPrevious={player.prev} onVolume={delta => changeVolume(Math.max(0, Math.min(100, settings.volume + delta)))} current={song} />
     {toast && <div className="toast" role="status">{toast}</div>}
   </div>;
 }
 
 
-function Onboarding({ accent, setAccent, onComplete }: { accent: string; setAccent: (value: string) => void; onComplete: () => void }) {
+function Onboarding({ accent, setAccent, onBuddyChoice, onComplete }: { accent: string; setAccent: (value: string) => void; onBuddyChoice: (value: boolean) => void; onComplete: () => void }) {
   const [step, setStep] = useState(0);
   const [name, setName] = useState(() => localStorage.getItem('vt:username') || '');
   const [choiceConfirmed, setChoiceConfirmed] = useState(false);
+  const [buddyChoice, setBuddyChoice] = useState(false);
   const [settingUp, setSettingUp] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(6);
   const colours = ['#a3a3a3', '#8b5cf6', '#ec4899', '#22d3ee', '#34d399', '#f59e0b', '#f43f5e', '#fb7185', '#60a5fa', '#c084fc'];
@@ -267,11 +270,11 @@ function Onboarding({ accent, setAccent, onComplete }: { accent: string; setAcce
       window.setTimeout(() => { setSettingUp(false); setStep(4); }, 1100);
       return;
     }
-    setStep(current => Math.min(5, current + 1));
+    setStep(current => Math.min(6, current + 1));
   };
-  const titles = ['Welcome', 'A better listening experience', 'Your colour', 'Your name', 'A note from the creator', 'You’re all set'];
+  const titles = ['Welcome', 'A better listening experience', 'Your colour', 'Your name', 'A note from the creator', 'Meet Buddy', 'You’re all set'];
   return <main className="onboarding" style={{ '--onboard-accent': accent } as CSSProperties}>
-    <div className="onboard-top"><span className="onboard-brand"><img src="/valotune-icon.svg" alt="" /> valo<span>tune</span></span><span className="onboard-count">{step + 1} / 6</span></div>
+    <div className="onboard-top"><span className="onboard-brand"><img src="/valotune-icon.svg" alt="" /> valo<span>tune</span></span><span className="onboard-count">{step + 1} / 7</span></div>
     <div className="onboard-progress" aria-label={`Step ${step + 1} of 6`}>{titles.map((title, i) => <i key={title} className={i <= step ? 'complete' : ''} />)}</div>
     <section className="onboard-card" key={step}>
       <small className="eyebrow">VALOTUNE · QUICK SETUP</small>
@@ -280,12 +283,13 @@ function Onboarding({ accent, setAccent, onComplete }: { accent: string; setAcce
       {step === 2 && <div><h1>Choose your <em>accent colour.</em></h1><p>Pick the colour you want to see across your player and controls.</p><div className="onboard-colours">{colours.map(colour => <button key={colour} type="button" style={{ background: colour }} className={accent.toLowerCase() === colour.toLowerCase() ? 'selected' : ''} aria-label={`Choose ${colour}`} aria-pressed={accent.toLowerCase() === colour.toLowerCase()} onClick={() => { setAccent(colour); setChoiceConfirmed(true); }} />)}</div>{choiceConfirmed && <p className="onboard-confirm">Great choice! That colour is yours.</p>}</div>}
       {step === 3 && <div><h1>What should we <em>call you?</em></h1><p>Choose a name for your ValoTune welcome. It stays on this device.</p><input className="onboard-name" value={name} maxLength={24} autoFocus placeholder="Your name" onChange={event => setName(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && name.trim()) next(); }} /></div>}
       {step === 4 && <div className="onboard-creator"><h1>A little about <em>the creator.</em></h1><p className="creator-copy">ValoTune is made by <b>Snappy / Girish</b>.</p><p className="creator-copy">I use AI to build useful websites and apps that help people escape privacy tracking and adware. I also make manual changes as I learn, experiment, and improve along the way.</p><p className="creator-signoff">Built independently, improved continuously.</p><div className="reading-timer">{secondsLeft > 0 ? `Please take a moment to read · ${secondsLeft}s` : 'Thanks for reading.'}</div></div>}
-      {step === 5 && <div className="onboard-welcome"><div className="onboard-ready">♫</div><h1>Welcome, <em>{name.trim() || 'listener'}</em>, to ValoTune!</h1><p>Your setup is complete. Find something worth listening to.</p></div>}
+      {step === 5 && <div className="onboard-buddy"><img src="/valotune-icon.svg" alt="Buddy mascot" /><h1>Meet <em>Buddy.</em></h1><p>A hands-free, no-AI voice assistant. Say “Hey Buddy, play Save Your Tears” or ask for an artist, queue, pause, next song and more.</p><div className="onboard-buddy-actions"><button type="button" className={buddyChoice ? 'selected' : ''} onClick={() => { setBuddyChoice(true); onBuddyChoice(true); }}>Enable Buddy</button><button type="button" className={!buddyChoice ? 'selected' : ''} onClick={() => { setBuddyChoice(false); onBuddyChoice(false); }}>Not now</button></div><small>Requires microphone permission. ValoTune does not record or store microphone audio. Your browser’s speech-recognition service may process audio to transcribe it.</small></div>}
+      {step === 6 && <div className="onboard-welcome"><div className="onboard-ready">♫</div><h1>Welcome, <em>{name.trim() || 'listener'}</em>, to ValoTune!</h1><p>Your setup is complete. Find something worth listening to.</p></div>}
       {settingUp && <div className="onboard-loading"><span className="onboard-spinner" /><b>Setting up your profile…</b><small>This may take a few seconds.</small></div>}
     </section>
     {!settingUp && <div className="onboard-actions">
-      {step > 0 && step < 5 && <button className="onboard-back" onClick={() => setStep(current => current - 1)}>Back</button>}
-      {step === 5
+      {step > 0 && step < 6 && <button className="onboard-back" onClick={() => setStep(current => current - 1)}>Back</button>}
+      {step === 6
         ? <button className="onboard-next" onClick={onComplete}>Start listening <span>→</span></button>
         : <button className="onboard-next" disabled={(step === 2 && !choiceConfirmed) || (step === 3 && !name.trim()) || (step === 4 && secondsLeft > 0)} onClick={next}>{step === 4 ? (secondsLeft > 0 ? `Please read · ${secondsLeft}s` : 'Continue') : step === 2 && choiceConfirmed ? 'Great choice · Next' : 'Next'} <span>→</span></button>}
     </div>}

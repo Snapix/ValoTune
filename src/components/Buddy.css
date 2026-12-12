@@ -1,0 +1,14 @@
+.buddy-stage{position:fixed;z-index:12000;left:50%;bottom:calc(var(--player-h,0px) + 34px);transform:translateX(-50%);width:min(430px,calc(100vw - 28px));display:flex;align-items:center;gap:13px;padding:13px 16px;border:1px solid color-mix(in srgb,var(--accent) 42%,var(--line));border-radius:22px;background:var(--surface);box-shadow:0 18px 70px rgba(0,0,0,.38);animation:buddy-enter .32s cubic-bezier(.2,.8,.2,1) both}
+.buddy-orb{position:relative;flex:0 0 54px;width:54px;height:54px;border-radius:17px;display:grid;place-items:center;background:color-mix(in srgb,var(--accent) 13%,var(--surface-2));overflow:visible}
+.buddy-orb img{width:40px;height:40px;object-fit:contain;position:relative;z-index:1}
+.buddy-pulse{position:absolute;inset:-4px;border:1px solid var(--accent);border-radius:20px;opacity:.45;animation:buddy-pulse 1.8s ease-out infinite}
+.buddy-orb.is-thinking .buddy-pulse{animation-duration:.7s;border-width:2px}
+.buddy-copy{min-width:0;display:flex;flex-direction:column;gap:3px;flex:1}
+.buddy-copy b{font-size:14px;color:var(--ink)}
+.buddy-copy span{font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+.buddy-copy small{font-size:11px;color:var(--accent);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.buddy-dismiss{border:0;background:transparent;color:var(--muted);font-size:23px;padding:4px 7px;cursor:pointer}
+.buddy-support-note{position:fixed;left:-9999px}
+@keyframes buddy-enter{from{opacity:0;transform:translate(-50%,12px) scale(.96)}to{opacity:1;transform:translate(-50%,0) scale(1)}}
+@keyframes buddy-pulse{0%{transform:scale(.94);opacity:.55}75%,100%{transform:scale(1.28);opacity:0}}
+@media(max-width:600px){.buddy-stage{bottom:calc(var(--player-h,0px) + 18px);padding:11px 13px}.buddy-orb{width:48px;height:48px;flex-basis:48px}.buddy-orb img{width:36px;height:36px}}

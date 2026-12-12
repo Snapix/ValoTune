@@ -420,6 +420,7 @@ function SettingsView({ settings, setPreference, clear, notifySettingsCleared, n
     { id: 'home', label: 'Home and Discover', hint: 'Shelves and music discovery', icon: '⌂' },
     { id: 'accessibility', label: 'Accessibility', hint: 'Motion and comfort', icon: '◉' },
     { id: 'privacy', label: 'Privacy and Data', hint: 'Local data and reset controls', icon: '⌑' },
+    { id: 'assistant', label: 'Assistant', hint: 'Buddy voice controls and microphone', icon: '◉' },
     { id: 'backup', label: 'Backup and Sync', hint: 'Export and move your data', icon: '⇧' },
     { id: 'about', label: 'About', hint: 'Version, credits and information', icon: 'ⓘ' },
   ] as const;
@@ -448,7 +449,7 @@ function SettingsView({ settings, setPreference, clear, notifySettingsCleared, n
     setPreference('sleepTimer', 'off'); setPreference('skipUnavailable', true); setPreference('keyboardShortcuts', true);
     setPreference('lyricsAutoScroll', true); setPreference('lyricsSyncOffset', 0); setPreference('saveListeningHistory', true); setPreference('keepScreenAwake', false); setPreference('showRecentlyPlayed', true); setPreference('lyricsFontSize', 'medium'); setPreference('lyricsAlignment', 'left'); setPreference('amoledBlack', false); setPreference('highContrast', false); setPreference('saveSearchHistory', true); setPreference('resumeQueue', true);
   };
-  const toggle = (label: string, description: string, field: 'compactPlayer' | 'reduceMotion' | 'ambientBackground' | 'amoledBlack' | 'highContrast' | 'saveSearchHistory' | 'showHomeShelves' | 'showGenres' | 'showNavLabels' | 'autoplay' | 'skipUnavailable' | 'keyboardShortcuts' | 'lyricsAutoScroll' | 'saveListeningHistory' | 'keepScreenAwake' | 'showRecentlyPlayed' | 'resumeQueue') => (
+  const toggle = (label: string, description: string, field: 'compactPlayer' | 'reduceMotion' | 'ambientBackground' | 'amoledBlack' | 'highContrast' | 'saveSearchHistory' | 'showHomeShelves' | 'showGenres' | 'showNavLabels' | 'autoplay' | 'skipUnavailable' | 'keyboardShortcuts' | 'lyricsAutoScroll' | 'saveListeningHistory' | 'keepScreenAwake' | 'showRecentlyPlayed' | 'resumeQueue' | 'buddyEnabled') => (
     <div className="panel" key={field}><div><b>{label}</b><span>{description}</span></div><button type="button" className={'toggle ' + (settings[field] ? 'on' : '')} role="switch" aria-label={label} aria-checked={settings[field]} onClick={() => setPreference(field, !settings[field])}><i /></button></div>
   );
   const row = (title: string, description: string, control: ReactNode) => <div className="panel" key={title}><div><b>{title}</b><span>{description}</span></div>{control}</div>;
@@ -478,6 +479,7 @@ function SettingsView({ settings, setPreference, clear, notifySettingsCleared, n
       {row('Clear library', 'Remove liked songs and listening history from this browser.', <button className="btn danger-btn" onClick={() => { if (window.confirm('Clear liked songs and listening history from this browser?')) clear(); }}>Clear data</button>)}
       {row('Reset preferences', 'Restore the default appearance and playback options.', <button className="btn danger-btn" onClick={resetPreferences}>Reset settings</button>)}
     </div></>,
+    assistant: <>{toggle('Enable Buddy', 'Listen for “Hey Buddy” while this setting is on. Requires microphone permission.', 'buddyEnabled')}<div className="buddy-privacy-note"><b>Privacy and voice processing</b><p>ValoTune does not record, save, or upload microphone recordings. Voice recognition uses your browser’s speech-recognition service, which may process audio outside ValoTune. Disable Buddy here to stop listening.</p><p>Buddy is command-based and does not use an AI model. Music searches are sent to ValoTune’s existing music search API.</p></div></>,
     backup: <DeviceSync notify={notify} />,
     about: <div className="settings-about"><b>ValoTune</b><p>Ad-free online music player.</p><p>ValoTune uses YouTube Music search and the YouTube player. Playback availability depends on YouTube, regional restrictions, and the track.</p><p>Settings are saved locally in this browser.</p><p>Built by Snappy / Girish.</p></div>,
   };
@@ -485,7 +487,7 @@ function SettingsView({ settings, setPreference, clear, notifySettingsCleared, n
     appearance: 'theme accent colour ambient background amoled black oled', player: 'compact player controls layout keep screen awake display wake lock',
     playback: 'volume autoplay next song sleep timer skip unavailable remember queue position resume', lyrics: 'lyrics source lrclib youtube music sync offset auto scroll font size alignment',
     home: 'music shelves explore mood genres discover recently played', accessibility: 'reduce animations motion high contrast keyboard shortcuts',
-    privacy: 'clear library data reset preferences search history privacy', backup: 'backup sync export import',
+    privacy: 'clear library data reset preferences search history privacy', assistant: 'buddy voice assistant microphone wake word speech recognition commands', backup: 'backup sync export import',
     about: 'version credits information youtube',
   };
   const visible = categories.filter(item => !query.trim() || (item.label + ' ' + item.hint + ' ' + keywords[item.id]).toLowerCase().includes(query.toLowerCase()));

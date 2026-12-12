@@ -3,7 +3,8 @@ import { apiBase } from '../shared';
 import type { Settings, Song } from '../types';
 import { detectIndicScript, transliterateIndic } from '../indic';
 
-type Line = { time: number | null; text: string };
+type Word = { text: string; start: number; end: number };
+type Line = { time: number | null; text: string; words?: Word[] };
 type Rec = { lines: Line[]; synced: boolean; instrumental?: boolean; source: string };
 type Lrc = { trackName?: string; name?: string; artistName?: string; duration?: number; plainLyrics?: string | null; syncedLyrics?: string | null; instrumental?: boolean };
 
@@ -73,15 +74,21 @@ async function fromLiriQo(song: Song, signal: AbortSignal): Promise<Rec | null> 
   if (res.status === 404) return null;
   if (!res.ok) throw new Error('LiriQo lyrics unavailable');
   const data = await res.json() as {
-    primary?: { timed?: Array<{ id?: number; text?: string; start?: number; end?: number }>; plain?: string };
-    tracks?: Array<{ timed?: Array<{ id?: number; text?: string; start?: number; end?: number }>; plain?: string }>;
+    primary?: { timed?: Array<{ id?: number; text?: string; start?: number; end?: number; words?: Array<{ text?: string; start?: number; end?: number }> }>; words?: Record<string, Array<{ text?: string; start?: number; end?: number }>>; plain?: string };
+    tracks?: Array<{ timed?: Array<{ id?: number; text?: string; start?: number; end?: number; words?: Array<{ text?: string; start?: number; end?: number }> }>; words?: Record<string, Array<{ text?: string; start?: number; end?: number }>>; plain?: string }>;
     metadata?: { title?: string; artist?: string };
   };
   const track = data.primary || data.tracks?.[0];
   const timed = Array.isArray(track?.timed) ? track.timed : [];
   const lines = timed
     .filter(line => typeof line.text === 'string' && line.text.trim() && Number.isFinite(line.start))
-    .map(line => ({ time: Math.max(0, Number(line.start) / 1000), text: line.text!.trim() }))
+    .map(line => {
+      const rawWords = Array.isArray(line.words) ? line.words : (track?.words && line.id !== undefined ? track.words[String(line.id)] : undefined);
+      const words = Array.isArray(rawWords) ? rawWords
+        .filter(word => typeof word.text === 'string' && Number.isFinite(word.start) && Number.isFinite(word.end))
+        .map(word => ({ text: word.text!, start: Math.max(0, Number(word.start) / 1000), end: Math.max(0, Number(word.end) / 1000) })) : [];
+      return { time: Math.max(0, Number(line.start) / 1000), text: line.text!.trim(), ...(words.length ? { words } : {}) };
+    })
     .sort((a, b) => (a.time ?? 0) - (b.time ?? 0));
   if (lines.length) return { lines, synced: true, source: 'LiriQo' };
   const text = track?.plain || '';
@@ -147,6 +154,12 @@ export default function LyricsPanel({ song, time, provider, onSeek, className = 
     if (!autoScroll || !box || !line || current < 0 || Date.now() < holdUntil.current) return;
     box.scrollTo({ top: line.offsetTop - box.clientHeight / 2 + line.offsetHeight / 2, behavior: 'smooth' });
   }, [current, pad, autoScroll]);
+  const activeWord = useMemo(() => {
+    const words = current >= 0 ? lines[current]?.words : undefined;
+    if (!words?.length) return -1;
+    const t = time + syncOffset / 1000;
+    return words.findIndex(word => t >= word.start && t < word.end);
+  }, [current, lines, time, syncOffset]);
   const hold = () => { holdUntil.current = Date.now() + 3500; };
 
   return <section className={`lyrics-panel ${className}`} aria-label="Song lyrics">
@@ -157,7 +170,7 @@ export default function LyricsPanel({ song, time, provider, onSeek, className = 
     {state.status === 'ready' && state.rec?.instrumental && <div className="lyrics-state">This track is instrumental ♪</div>}
     {state.status === 'ready' && !state.rec?.instrumental && <div ref={scroller} className={`lyrics-scroll${synced ? '' : ' is-plain'}`} data-font-size={fontSize} data-alignment={alignment} onWheel={hold} onTouchMove={hold} onPointerDown={hold} style={{ paddingTop: synced ? pad : 8, paddingBottom: synced ? pad : 24 }}>
       {lines.map((line, i) => <button key={i} ref={el => { lineEls.current[i] = el; }} disabled={line.time === null} onClick={() => { if (line.time !== null) { holdUntil.current = 0; onSeek(line.time); } }}
-        className={'lyrics-line' + (i === current ? ' is-current' : i < current ? ' is-past' : '')}><span className="lyrics-original">{line.text}</span>{detectIndicScript(line.text) && <span className="lyrics-romanized" lang="en">{transliterateIndic(line.text)}</span>}</button>)}
+        className={'lyrics-line' + (i === current ? ' is-current' : i < current ? ' is-past' : '')}><span className="lyrics-original">{line.words?.length ? line.words.map((word, wi) => <span key={wi} className={'lyrics-word' + (i === current && wi === activeWord ? ' is-word-current' : i === current && activeWord >= 0 && wi < activeWord ? ' is-word-past' : '')}>{word.text}</span>) : line.text}</span>{detectIndicScript(line.text) && <span className="lyrics-romanized" lang="en">{transliterateIndic(line.text)}</span>}</button>)}
     </div>}
 
   </section>;

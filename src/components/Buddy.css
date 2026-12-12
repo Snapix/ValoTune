@@ -18,5 +18,5 @@
 @keyframes buddy-wave{0%{transform:scale(.72);opacity:.65}100%{transform:scale(1.55);opacity:0}}
 @keyframes buddy-think{0%,100%{transform:scale(.97) rotate(-2deg)}50%{transform:scale(1.04) rotate(2deg)}}
 @keyframes buddy-dot{0%,60%,100%{transform:translateY(0);opacity:.4}30%{transform:translateY(-4px);opacity:1}}
-@media(max-width:600px){.buddy-stage{bottom:calc(var(--player-h,0px) + 30px);gap:8px}.buddy-orb{width:92px;height:92px}.buddy-orb img{width:68px;height:68px}.buddy-heard{font-size:13px}}
-@media(prefers-reduced-motion:reduce){.buddy-stage,.buddy-orb img,.buddy-aura,.buddy-thinking-dots i{animation:none!important}}
+@media(max-width:600px){.buddy-stage{bottom:calc(var(--player-h,0px) + 30px);gap:8px}.buddy-orb{width:100px;height:100px}.buddy-heard{font-size:13px}}
+@media(prefers-reduced-motion:reduce){.buddy-stage,.buddy-persona *,.buddy-thinking-dots i{animation:none!important}}

@@ -110,6 +110,16 @@ export function usePlayer(initialVolume: number, autoplay: boolean, onPlayed: (s
     persistResume(0);
   }, [load, persistResume]);
 
+  const enqueue = useCallback((songs: Song[]) => {
+    const additions = songs.filter(item => item?.videoId && !queueRef.current.some(existing => existing.videoId === item.videoId));
+    if (!additions.length) return;
+    if (!current) { play(additions[0], additions); return; }
+    const nextQueue = [...queueRef.current, ...additions];
+    queueRef.current = nextQueue;
+    setQueue(nextQueue);
+    persistResume();
+  }, [current, play, persistResume]);
+
   const step = useCallback((direction: 1 | -1) => {
     const list = queueRef.current;
     if (!list.length) return;
@@ -269,5 +279,5 @@ export function usePlayer(initialVolume: number, autoplay: boolean, onPlayed: (s
     return () => { (['play', 'pause', 'stop', 'previoustrack', 'nexttrack', 'seekbackward', 'seekforward', 'seekto'] as MediaSessionAction[]).forEach(a => set(a, null)); };
   }, []);
 
-  return { host, current, queue, playing, time, duration, volume, play, toggle, pause, seek, setVolume, next: () => step(1), prev: () => step(-1) };
+  return { host, current, queue, playing, time, duration, volume, play, enqueue, toggle, pause, seek, setVolume, next: () => step(1), prev: () => step(-1) };
 }

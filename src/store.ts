@@ -21,7 +21,7 @@ export function useLocal<T>(key: string, initial: T) {
           const fallback = base[field], candidate = stored[field];
           if (candidate === undefined || typeof candidate !== typeof fallback || (candidate !== null && typeof candidate === 'object')) continue;
           if (field === 'theme' && !['dark', 'light', 'system'].includes(String(candidate))) continue;
-          if (field === 'lyricsProvider' && !['lrclib', 'ytmusic'].includes(String(candidate))) continue;
+          if (field === 'lyricsProvider' && !['lrclib', 'liriqo', 'ytmusic'].includes(String(candidate))) continue;
           if (field === 'sleepTimer' && !['off', '15', '30', '60', 'end'].includes(String(candidate))) continue;
           if (field === 'lyricsFontSize' && !['small', 'medium', 'large'].includes(String(candidate))) continue;
           if (field === 'lyricsAlignment' && !['left', 'center'].includes(String(candidate))) continue;

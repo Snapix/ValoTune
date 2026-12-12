@@ -51,6 +51,43 @@ async function fromLrclib(song: Song, signal: AbortSignal): Promise<Rec | null> 
   }
   return null;
 }
+async function fromLiriQo(song: Song, signal: AbortSignal): Promise<Rec | null> {
+  // Keep one stable client ID per ValoTune installation; the server forwards it to LiriQo.
+  let clientId = localStorage.getItem('vt:liriqo-client-id');
+  if (!clientId) {
+    clientId = typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID()
+      : 'vt-' + Math.random().toString(36).slice(2) + Date.now().toString(36);
+    localStorage.setItem('vt:liriqo-client-id', clientId);
+  }
+  const params = new URLSearchParams({
+    videoId: song.videoId,
+    title: cleanTitle(song.name),
+    artist: firstArtist(song.artist),
+    duration: String(Math.max(0, Math.round(song.duration))),
+  });
+  const res = await fetch(`${apiBase}/api/liriqo-lyrics?${params}`, {
+    signal,
+    headers: { 'X-Client-ID': clientId },
+  });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error('LiriQo lyrics unavailable');
+  const data = await res.json() as {
+    primary?: { timed?: Array<{ id?: number; text?: string; start?: number; end?: number }>; plain?: string };
+    tracks?: Array<{ timed?: Array<{ id?: number; text?: string; start?: number; end?: number }>; plain?: string }>;
+    metadata?: { title?: string; artist?: string };
+  };
+  const track = data.primary || data.tracks?.[0];
+  const timed = Array.isArray(track?.timed) ? track.timed : [];
+  const lines = timed
+    .filter(line => typeof line.text === 'string' && line.text.trim() && Number.isFinite(line.start))
+    .map(line => ({ time: Math.max(0, Number(line.start) / 1000), text: line.text!.trim() }))
+    .sort((a, b) => (a.time ?? 0) - (b.time ?? 0));
+  if (lines.length) return { lines, synced: true, source: 'LiriQo' };
+  const text = track?.plain || '';
+  return text.trim() ? { lines: plain(text), synced: false, source: 'LiriQo' } : null;
+}
+
 async function fromYtm(song: Song, signal: AbortSignal): Promise<Rec | null> {
   const res = await fetch(`${apiBase}/api/lyrics?videoId=${encodeURIComponent(song.videoId)}`, { signal });
   if (res.status === 404) return null;
@@ -73,7 +110,8 @@ export default function LyricsPanel({ song, time, provider, onSeek, className = 
     setState({ status: 'loading', rec: null });
     scroller.current?.scrollTo({ top: 0 });
     (async () => {
-      const order = provider === 'lrclib' ? [fromLrclib, fromYtm] : [fromYtm, fromLrclib];
+      const providers = { lrclib: [fromLrclib, fromLiriQo, fromYtm], liriqo: [fromLiriQo, fromLrclib, fromYtm], ytmusic: [fromYtm, fromLiriQo, fromLrclib] } as const;
+      const order = providers[provider];
       let failed = 0;
       for (const source of order) {
         try {

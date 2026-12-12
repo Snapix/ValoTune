@@ -506,3 +506,9 @@ img{display:block;max-width:100%}
 /* Visible artwork placeholder loader */
 .artwork-loader{display:flex;align-items:center;justify-content:center;min-width:44px;min-height:40px}
 .artwork-loader>span{display:flex;align-items:center;justify-content:center}
+
+
+/* Native LiriQo karaoke word timing. LRCLIB line-only results remain line-synced. */
+.lyrics-word{white-space:pre-wrap;transition:color .12s,text-shadow .12s}
+.lyrics-word.is-word-current{color:var(--accent);text-shadow:0 0 18px color-mix(in srgb,var(--accent) 32%,transparent)}
+.lyrics-word.is-word-past{color:color-mix(in srgb,var(--ink) 62%,var(--muted))}

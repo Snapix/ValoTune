@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Song } from '../types';
 import './Buddy.css';
+import Persona from './Persona';
 
 type Props = {
   enabled: boolean;
@@ -262,10 +263,8 @@ export default function Buddy({ enabled, onSearch, onPause, onResume, onNext, on
   if (!enabled) return null;
   return <>
     {visible && <div className={'buddy-stage' + (busy ? ' is-thinking' : listening ? ' is-listening' : '')} role="status" aria-live="polite">
-      <div className={'buddy-orb' + (busy ? ' is-thinking' : ' is-listening')}>
-        <span className="buddy-aura buddy-aura-one" />
-        <span className="buddy-aura buddy-aura-two" />
-        <img src="/valotune-icon.svg" alt="Buddy" />
+      <div className="buddy-orb">
+        <Persona className="buddy-persona" variant="halo" state={busy ? 'thinking' : 'listening'} aria-label={busy ? 'Buddy is thinking' : 'Buddy is listening'} />
       </div>
       <div className="buddy-transcript">
         <span className="buddy-status">{supported ? (busy ? 'Thinking' : status) : 'Voice recognition unavailable'}</span>

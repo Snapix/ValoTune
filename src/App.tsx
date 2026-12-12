@@ -210,6 +210,20 @@ export default function App() {
     <header className="top">
       <button className="brand" onClick={() => setTab(0)} aria-label="ValoTune home"><span className="logo"><img className="logo-bloub" src="/valotune-icon.svg" alt="" aria-hidden="true" /></span><span>valo<span className="brand-light">tune</span></span></button>
       <GooeyNav items={navItems} activeIndex={tab} onChange={setTab} color="var(--accent)" size="md" frame particleCount={16} spread={56} animationTime={700} timeVariance={220} gooeyness={0.8} wobble={0.75} hoverEffect className="top-nav" />
+      <button
+        className={`buddy-mic-toggle${settings.buddyEnabled ? ' is-on' : ''}`}
+        type="button"
+        onClick={() => setPreference('buddyEnabled', !settings.buddyEnabled)}
+        aria-label={settings.buddyEnabled ? 'Turn Buddy microphone off' : 'Turn Buddy microphone on'}
+        aria-pressed={settings.buddyEnabled}
+        title={settings.buddyEnabled ? 'Buddy microphone on' : 'Buddy microphone off'}
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+          {settings.buddyEnabled ? <><rect x="9" y="2.5" width="6" height="12" rx="3" /><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3m-4 0h8" /></> : <><path d="M9 9v3a3 3 0 0 0 5.1 2.1M15 9V5.5a3 3 0 0 0-5.8-1M5.5 11.5a6.5 6.5 0 0 0 11 4.6M12 18v3m-4 0h8M3 3l18 18" /></>}
+        </svg>
+        <span>{settings.buddyEnabled ? 'Buddy on' : 'Buddy off'}</span>
+        <i aria-hidden="true" />
+      </button>
     </header>
     <main className="content" key={tab}>
       {tab === 0 && <Home {...view} likedList={liked} recent={recent} reduceMotion={settings.reduceMotion} showHomeShelves={settings.showHomeShelves} showGenres={settings.showGenres} showRecentlyPlayed={settings.showRecentlyPlayed} onExplore={term => { setPendingSearch(term); setTab(2); }} />}

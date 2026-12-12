@@ -4,7 +4,6 @@ import './Buddy.css';
 
 type Props = {
   enabled: boolean;
-  onDisable: () => void;
   onSearch: (query: string, mode: 'play' | 'queue') => Promise<Song[]>;
   onPause: () => void;
   onResume: () => void;
@@ -17,7 +16,7 @@ type Props = {
 const wakePattern = /\b(?:hey\s+buddy|hi\s+buddy|hello\s+buddy|okay\s+buddy|ok\s+buddy|buddy)\b/i;
 const clean = (value: string) => value.replace(/[.,!?;:]+/g, ' ').replace(/\s+/g, ' ').trim();
 
-export default function Buddy({ enabled, onDisable, onSearch, onPause, onResume, onNext, onPrevious, onVolume, current }: Props) {
+export default function Buddy({ enabled, onSearch, onPause, onResume, onNext, onPrevious, onVolume, current }: Props) {
   const [visible, setVisible] = useState(false);
   const [status, setStatus] = useState('Waiting for “Hey Buddy”…');
   const [heard, setHeard] = useState('');
@@ -28,6 +27,7 @@ export default function Buddy({ enabled, onDisable, onSearch, onPause, onResume,
   const active = useRef(false);
   const restart = useRef(true);
   const hideTimer = useRef<number | undefined>(undefined);
+  const executeRef = useRef<(raw: string) => Promise<void>>(async () => undefined);
 
   const speak = useCallback((message: string) => {
     if (!('speechSynthesis' in window)) return;
@@ -118,6 +118,8 @@ export default function Buddy({ enabled, onDisable, onSearch, onPause, onResume,
     }
   }, [current, onPause, onResume, onNext, onPrevious, onVolume, onSearch, speak]);
 
+  executeRef.current = execute;
+
   useEffect(() => {
     if (!enabled) {
       restart.current = false;
@@ -147,10 +149,10 @@ export default function Buddy({ enabled, onDisable, onSearch, onPause, onResume,
         if (wake) {
           const command = clean(transcript.slice((wake.index || 0) + wake[0].length));
           summon(command);
-          if (command) void execute(command);
+          if (command) void executeRef.current(command);
           else speak('Hi. What would you like to hear?');
         } else if (active.current && Date.now() < activeUntil.current) {
-          void execute(transcript);
+          void executeRef.current(transcript);
         }
       }
     };
@@ -176,7 +178,7 @@ export default function Buddy({ enabled, onDisable, onSearch, onPause, onResume,
       if (recognition.current === instance) recognition.current = null;
       window.clearTimeout(hideTimer.current);
     };
-  }, [enabled, execute, summon, speak]);
+  }, [enabled, summon, speak]);
 
   if (!enabled) return null;
   return <>

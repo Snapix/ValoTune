@@ -177,7 +177,7 @@ export default function Buddy({ enabled, onSearch, onPause, onResume, onNext, on
         window.setTimeout(() => { try { instance.start(); } catch { /* already starting */ } }, 450);
       }
     };
-    try { instance.start(); } catch { setStatus('Allow microphone access to use Buddy.'); }
+    try { instance.start(); } catch { setStatus('Allow microphone access to use Buddy.'); setVisible(true); }
     return () => {
       restart.current = false;
       instance.onend = null;

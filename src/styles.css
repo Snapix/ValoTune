@@ -512,3 +512,7 @@ img{display:block;max-width:100%}
 .lyrics-word{white-space:pre-wrap;transition:color .12s,text-shadow .12s}
 .lyrics-word.is-word-current{color:var(--accent);text-shadow:0 0 18px color-mix(in srgb,var(--accent) 32%,transparent)}
 .lyrics-word.is-word-past{color:color-mix(in srgb,var(--ink) 62%,var(--muted))}
+
+
+/* Buddy onboarding and privacy details */
+.onboard-buddy{display:flex;flex-direction:column;align-items:center;text-align:center;gap:13px}.onboard-buddy>img{width:94px;height:94px;object-fit:contain}.onboard-buddy h1{margin:0}.onboard-buddy p{max-width:490px}.onboard-buddy-actions{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}.onboard-buddy-actions button{border:1px solid var(--line);border-radius:12px;background:var(--surface-2);color:var(--ink);padding:11px 18px;font-weight:700;cursor:pointer}.onboard-buddy-actions button.selected{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 15%,var(--surface-2))}.onboard-buddy>small{max-width:510px;color:var(--muted);font-size:11px;line-height:1.55}.buddy-privacy-note{padding:15px 0;border-top:1px solid var(--line);color:var(--muted);font-size:12px;line-height:1.6}.buddy-privacy-note b{display:block;color:var(--ink);margin-bottom:5px}.buddy-privacy-note p{margin:4px 0}

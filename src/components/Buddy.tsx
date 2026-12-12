@@ -16,7 +16,7 @@ type Props = {
 type SpeechAlternative = { transcript?: string; confidence?: number };
 type RecognitionResult = { isFinal: boolean; length: number; [index: number]: SpeechAlternative };
 type RecognitionEvent = { resultIndex: number; results: ArrayLike<RecognitionResult> };
-const wakePattern = /(?:\b(?:hey|hi|hello|okay|ok)\s+buddy\b|ஹேய்?\s*படி|ஹே\s*படி|ஹாய்\s*படி|ஹலோ\s*படி|ஏய்\s*படி)/i;
+const wakePattern = /(?:\b(?:hey|hi|hello|okay|ok)\s+buddy\b|(?:ஹேய்?|ஹே|ஹாய்|ஹலோ|ஏய்)\s*(?:buddy|படி|பட்டி))/i;
 const clean = (value: string) => value.replace(/[.,!?;:]+/g, ' ').replace(/\s+/g, ' ').trim();
 const normalize = (value: string) => clean(value).toLocaleLowerCase();
 
@@ -161,6 +161,7 @@ export default function Buddy({ enabled, onSearch, onPause, onResume, onNext, on
     setSupported(true);
     restart.current = true;
     let disposed = false;
+    let restartDelay = 500;
     const instance = new Speech();
     recognition.current = instance;
     instance.continuous = true;
@@ -170,7 +171,7 @@ export default function Buddy({ enabled, onSearch, onPause, onResume, onNext, on
     const preferredTamil = [navigator.language, ...(navigator.languages || [])].some(language => /^ta(?:-|$)/i.test(language));
     instance.lang = preferredTamil ? 'ta-IN' : (navigator.language || 'en-IN');
 
-    instance.onstart = () => setListening(true);
+    instance.onstart = () => { restartDelay = 500; setListening(true); };
     instance.onaudiostart = () => setListening(true);
     instance.onspeechstart = () => {
       if (active.current) setStatus('Listening');
@@ -235,15 +236,22 @@ export default function Buddy({ enabled, onSearch, onPause, onResume, onNext, on
         setStatus('Listening');
       }
     };
+    const scheduleRestart = () => {
+      if (disposed || !restart.current || recognition.current !== instance) return;
+      window.clearTimeout(restartTimer.current);
+      restartTimer.current = window.setTimeout(() => {
+        if (disposed || !restart.current || recognition.current !== instance) return;
+        try {
+          instance.start();
+        } catch {
+          restartDelay = Math.min(restartDelay * 1.7, 5000);
+          scheduleRestart();
+        }
+      }, restartDelay);
+    };
     instance.onend = () => {
       setListening(false);
-      if (!disposed && restart.current && recognition.current === instance) {
-        window.clearTimeout(restartTimer.current);
-        restartTimer.current = window.setTimeout(() => {
-          if (disposed || !restart.current || recognition.current !== instance) return;
-          try { instance.start(); } catch { /* Browser may still be transitioning between sessions. */ }
-        }, 180);
-      }
+      scheduleRestart();
     };
     try { instance.start(); } catch { setStatus('Microphone permission needed'); }
     return () => {
@@ -251,6 +259,8 @@ export default function Buddy({ enabled, onSearch, onPause, onResume, onNext, on
       restart.current = false;
       window.clearTimeout(restartTimer.current);
       window.clearTimeout(hideTimer.current);
+      window.clearTimeout(commandTimer.current);
+      commandBuffer.current = '';
       instance.onend = null;
       try { instance.abort?.(); } catch { /* ignore teardown errors */ }
       if (recognition.current === instance) recognition.current = null;

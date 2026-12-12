@@ -68,6 +68,42 @@ app.get('/api/lyrics', async (req, res) => {
   }
 });
 
+app.get('/api/liriqo-lyrics', async (req, res) => {
+  const videoId = String(req.query.videoId || '').trim().slice(0, 32);
+  const clientId = String(req.get('X-Client-ID') || '').trim().slice(0, 128);
+  if (!videoId) return res.status(400).json({ error: 'A YouTube video ID is required.' });
+  if (!clientId || !/^[A-Za-z0-9._:-]{8,128}$/.test(clientId)) {
+    return res.status(400).json({ error: 'A valid stable X-Client-ID is required.' });
+  }
+  const params = new URLSearchParams({ v: videoId });
+  const title = String(req.query.title || '').trim().slice(0, 160);
+  const artist = String(req.query.artist || '').trim().slice(0, 160);
+  const duration = Number(req.query.duration);
+  if (title) params.set('title', title);
+  if (artist) params.set('artist', artist);
+  if (Number.isFinite(duration) && duration > 0) params.set('duration', String(Math.round(duration)));
+  try {
+    const data = await cached('liriqo:' + videoId, 30 * 60_000, async () => {
+      const upstream = await fetch('https://api.liriqo-alfarrizi.my.id/v1/lyrics?' + params, {
+        headers: {
+          'User-Agent': 'ValoTune/2.1.0 (LiriQo lyrics integration)',
+          'X-Client-ID': clientId
+        },
+        signal: AbortSignal.timeout(25_000)
+      });
+      if (upstream.status === 404) return null;
+      if (!upstream.ok) throw new Error('LiriQo returned HTTP ' + upstream.status);
+      return await upstream.json();
+    });
+    if (!data) return res.status(404).json({ error: 'LiriQo has no lyrics for this track.' });
+    res.set('Cache-Control', 'public, max-age=600');
+    return res.json(data);
+  } catch (error) {
+    console.error('LiriQo lyrics lookup failed:', error?.message || error);
+    return res.status(502).json({ error: 'LiriQo is temporarily unavailable.' });
+  }
+});
+
 app.get('/api/search', async (req, res) => {
   const q = String(req.query.q || '').trim().slice(0, 160);
   if (!q) return res.status(400).json({ error: 'Enter a song, artist, or mood to search.' });

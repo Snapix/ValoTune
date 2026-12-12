@@ -181,7 +181,7 @@ export default function Buddy({ enabled, onSearch, onPause, onResume, onNext, on
         const result = event.results[i];
         const alternatives = Array.from({ length: Math.min(result.length || 1, 3) }, (_, index) => result[index]?.transcript || '');
         const transcript = clean(alternatives.find(value => value.trim()) || '');
-        if (!transcript || !result.isFinal || speaking.current) continue;
+        if (!transcript || !result.isFinal) continue;
 
         // A wake phrase activates Buddy. Any words after it become the start of the command.
         const wake = transcript.match(wakePattern);

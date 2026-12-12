@@ -28,6 +28,7 @@ export default function Buddy({ enabled, onSearch, onPause, onResume, onNext, on
   const restart = useRef(true);
   const hideTimer = useRef<number | undefined>(undefined);
   const executeRef = useRef<(raw: string) => Promise<void>>(async () => undefined);
+  const speaking = useRef(false);
 
   const speak = useCallback((message: string) => {
     if (!('speechSynthesis' in window)) return;
@@ -37,6 +38,9 @@ export default function Buddy({ enabled, onSearch, onPause, onResume, onNext, on
     utterance.rate = 1;
     const voice = window.speechSynthesis.getVoices().find(item => /^en(-|_)/i.test(item.lang));
     if (voice) utterance.voice = voice;
+    utterance.onstart = () => { speaking.current = true; };
+    utterance.onend = () => { speaking.current = false; };
+    utterance.onerror = () => { speaking.current = false; };
     window.speechSynthesis.speak(utterance);
   }, []);
 
@@ -142,7 +146,7 @@ export default function Buddy({ enabled, onSearch, onPause, onResume, onNext, on
     instance.lang = navigator.language || 'en-US';
     instance.onresult = (event: any) => {
       for (let i = event.resultIndex; i < event.results.length; i++) {
-        if (!event.results[i].isFinal) continue;
+        if (!event.results[i].isFinal || speaking.current) continue;
         const transcript = clean(event.results[i][0]?.transcript || '');
         if (!transcript) continue;
         const wake = transcript.match(wakePattern);

@@ -16,7 +16,7 @@ type Props = {
 type SpeechAlternative = { transcript?: string; confidence?: number };
 type RecognitionResult = { isFinal: boolean; length: number; [index: number]: SpeechAlternative };
 type RecognitionEvent = { resultIndex: number; results: ArrayLike<RecognitionResult> };
-const wakePattern = /(?:\b(?:hey|hi|hello|okay|ok)\s+buddy\b|(?:ஹேய்?|ஹே|ஹாய்|ஹலோ|ஏய்)\s*(?:buddy|படி|பட்டி))/i;
+const wakePattern = /\b(?:hey|hi|hello|okay|ok)\s+buddy\b/i;
 const clean = (value: string) => value.replace(/[.,!?;:]+/g, ' ').replace(/\s+/g, ' ').trim();
 const normalize = (value: string) => clean(value).toLocaleLowerCase();
 
@@ -34,26 +34,14 @@ export default function Buddy({ enabled, onSearch, onPause, onResume, onNext, on
   const restartTimer = useRef<number | undefined>(undefined);
   const hideTimer = useRef<number | undefined>(undefined);
   const executeRef = useRef<(raw: string) => Promise<void>>(async () => undefined);
-  const speaking = useRef(false);
   const processing = useRef(false);
   const lastCommand = useRef({ value: '', at: 0 });
   const busyRef = useRef(false);
   const commandBuffer = useRef('');
   const commandTimer = useRef<number | undefined>(undefined);
 
-  const speak = useCallback((message: string) => {
-    if (!('speechSynthesis' in window)) return;
-    window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(message);
-    utterance.lang = 'en-US';
-    utterance.rate = 1.04;
-    const voice = window.speechSynthesis.getVoices().find(item => /^en(-|_)/i.test(item.lang));
-    if (voice) utterance.voice = voice;
-    utterance.onstart = () => { speaking.current = true; };
-    utterance.onend = () => { speaking.current = false; };
-    utterance.onerror = () => { speaking.current = false; };
-    window.speechSynthesis.speak(utterance);
-  }, []);
+  // Buddy listens for commands but does not speak audio responses.
+  const speak = useCallback((_message: string) => undefined, []);
 
   const show = useCallback((transcript = '', nextStatus = 'Listening') => {
     active.current = true;
@@ -167,9 +155,8 @@ export default function Buddy({ enabled, onSearch, onPause, onResume, onNext, on
     instance.continuous = true;
     instance.interimResults = true;
     instance.maxAlternatives = 3;
-    // Follow the device speech locale. The original Unicode transcript is passed to music search.
-    const preferredTamil = [navigator.language, ...(navigator.languages || [])].some(language => /^ta(?:-|$)/i.test(language));
-    instance.lang = preferredTamil ? 'ta-IN' : (navigator.language || 'en-IN');
+    // Always recognize English, independent of the device language settings.
+    instance.lang = 'en-US';
 
     instance.onstart = () => { restartDelay = 500; setListening(true); };
     instance.onaudiostart = () => setListening(true);
@@ -181,7 +168,11 @@ export default function Buddy({ enabled, onSearch, onPause, onResume, onNext, on
         const result = event.results[i];
         const alternatives = Array.from({ length: Math.min(result.length || 1, 3) }, (_, index) => result[index]?.transcript || '');
         const transcript = clean(alternatives.find(value => value.trim()) || '');
-        if (!transcript || !result.isFinal) continue;
+        if (!transcript) continue;
+
+        // Show Buddy immediately when the wake phrase is detected, including interim speech.
+        if (!result.isFinal && wakePattern.test(transcript)) show('', 'Listening');
+        if (!result.isFinal) continue;
 
         // A wake phrase activates Buddy. Any words after it become the start of the command.
         const wake = transcript.match(wakePattern);
@@ -201,7 +192,7 @@ export default function Buddy({ enabled, onSearch, onPause, onResume, onNext, on
         }
 
         // "Buddy" alone opens the listening window without executing a command.
-        if (/^(?:buddy|படி)$/i.test(transcript)) {
+        if (/^buddy$/i.test(transcript)) {
           commandBuffer.current = '';
           window.clearTimeout(commandTimer.current);
           show('', 'Listening');

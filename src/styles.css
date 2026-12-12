@@ -496,7 +496,12 @@ img{display:block;max-width:100%}
 .np-open>.poster-media{position:relative;flex:0 0 52px;width:52px;height:52px;border-radius:9px}
 .app[data-player-layout="compact"] .np-open>.poster-media{flex-basis:42px;width:42px;height:42px}
 .artist-grid .poster-media{position:relative;width:100px;height:100px;flex:0 0 100px;border-radius:50%}
-.fs-art>.poster-media{position:absolute;inset:0}
+/* Keep the poster inside its artwork slot; never let its loading layer cover player controls. */
+.fs-art{position:relative;isolation:isolate;overflow:hidden}
+.fs-art>.poster-media{position:relative;inset:auto;width:auto;height:100%;max-width:100%;max-height:100%;aspect-ratio:1;justify-self:center;align-self:center;border-radius:22px}
+.fs-art>.poster-media>img{width:100%;height:100%;max-width:100%;max-height:100%;object-fit:cover}
+.fs-art>.poster-media>.poster-loading{border-radius:inherit}
+.fs-track,.fs-seek,.fs-controls,.fs-volume{position:relative;z-index:1}
 
 /* Visible artwork placeholder loader */
 .artwork-loader{display:flex;align-items:center;justify-content:center;min-width:44px;min-height:40px}

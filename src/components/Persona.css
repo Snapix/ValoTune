@@ -1,0 +1,30 @@
+.persona{--persona-accent:var(--accent,#a3a3a3);position:relative;display:block;width:100%;aspect-ratio:1;isolation:isolate;contain:layout paint;pointer-events:none}
+.persona-aura{position:absolute;inset:9%;border-radius:50%;background:radial-gradient(circle,color-mix(in srgb,var(--persona-accent) 28%,transparent),transparent 68%);opacity:.7;transform:scale(.92);animation:persona-breathe 3.2s ease-in-out infinite}
+.persona-body{position:absolute;inset:21%;display:block;border-radius:50%;background:radial-gradient(circle at 34% 24%,#fff 0%,color-mix(in srgb,var(--persona-accent) 82%,#fff) 9%,var(--persona-accent) 38%,color-mix(in srgb,var(--persona-accent) 58%,#09090b) 78%,#08080a 100%);box-shadow:inset 0 2px 8px #ffffff70,inset 0 -12px 24px #0008,0 0 28px color-mix(in srgb,var(--persona-accent) 28%,transparent);animation:persona-float 3.8s ease-in-out infinite}
+.persona-core{position:absolute;inset:27%;border-radius:50%;background:radial-gradient(circle,#fff 0%,color-mix(in srgb,var(--persona-accent) 72%,#fff) 25%,transparent 72%);opacity:.72;filter:blur(5px)}
+.persona-highlight{position:absolute;left:23%;top:17%;width:30%;height:15%;border-radius:50%;background:#fff9;filter:blur(5px);transform:rotate(-28deg)}
+.persona-rings{position:absolute;inset:4%;border:1px solid color-mix(in srgb,var(--persona-accent) 48%,transparent);border-radius:50%;opacity:.55;animation:persona-spin 12s linear infinite}
+.persona-rings i{position:absolute;inset:9%;border:1px solid color-mix(in srgb,var(--persona-accent) 28%,transparent);border-radius:50%}
+.persona-rings i:nth-child(2){inset:18%;border-style:dashed;opacity:.65}.persona-rings i:nth-child(3){inset:27%;opacity:.4}
+.persona-spark{position:absolute;width:5%;aspect-ratio:1;border-radius:50%;background:#fff;box-shadow:0 0 10px 3px color-mix(in srgb,var(--persona-accent) 75%,transparent)}
+.persona-spark-one{top:17%;right:19%}.persona-spark-two{bottom:20%;left:16%;width:3%;opacity:.7}
+.persona[data-variant="obsidian"] .persona-body{background:radial-gradient(circle at 34% 24%,#777 0%,#333 35%,#09090b 80%)}
+.persona[data-variant="opal"] .persona-body{background:radial-gradient(circle at 32% 24%,#fff 0%,#bdefff 18%,#9d8cff 52%,#38275f 100%)}
+.persona[data-variant="mana"] .persona-body{border-radius:44% 56% 58% 42%/48% 42% 58% 52%;background:radial-gradient(circle at 34% 24%,#fff 0%,color-mix(in srgb,var(--persona-accent) 85%,#fff) 18%,var(--persona-accent) 55%,#15111d 100%)}
+.persona[data-variant="glint"] .persona-body{border-radius:35%;transform:rotate(45deg) scale(.82)}
+.persona[data-variant="command"] .persona-body{border-radius:22%;background:linear-gradient(145deg,#42424a,#111)}
+.persona[data-state="listening"] .persona-rings{animation-duration:4s;opacity:.95}
+.persona[data-state="listening"] .persona-rings i{animation:persona-ripple 1.8s ease-out infinite}
+.persona[data-state="listening"] .persona-rings i:nth-child(2){animation-delay:.35s}.persona[data-state="listening"] .persona-rings i:nth-child(3){animation-delay:.7s}
+.persona[data-state="thinking"] .persona-rings{animation-duration:2.2s;opacity:1}
+.persona[data-state="thinking"] .persona-body{animation:persona-think 1.3s ease-in-out infinite}
+.persona[data-state="thinking"] .persona-aura{opacity:1;transform:scale(1.15)}
+.persona[data-state="speaking"] .persona-body{animation:persona-voice .42s ease-in-out infinite alternate}
+.persona[data-state="asleep"]{opacity:.48}.persona[data-state="asleep"] .persona-body{animation:none;transform:scale(.86)}
+@keyframes persona-breathe{0%,100%{transform:scale(.9);opacity:.5}50%{transform:scale(1.08);opacity:.9}}
+@keyframes persona-float{0%,100%{transform:translateY(0) scale(.98)}50%{transform:translateY(-3px) scale(1.02)}}
+@keyframes persona-spin{to{transform:rotate(360deg)}}
+@keyframes persona-ripple{0%{transform:scale(.78);opacity:.9}100%{transform:scale(1.18);opacity:0}}
+@keyframes persona-think{0%,100%{transform:scale(.96) rotate(-3deg)}50%{transform:scale(1.04) rotate(3deg)}}
+@keyframes persona-voice{to{transform:scale(1.08)}}
+@media(prefers-reduced-motion:reduce){.persona *{animation:none!important;transition:none!important}}

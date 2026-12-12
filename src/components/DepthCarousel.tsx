@@ -61,7 +61,7 @@ export default function DepthCarousel({
       const rot = c.tiltDirection === 'center' ? -clamp(o, -1, 1) * c.tilt : (c.tiltDirection === 'right' ? 1 : -1) * c.tilt * Math.min(a, 1);
       el.style.transform = `translate3d(${o * c.spread * s}px,0,${-a * c.depth * s}px) rotateY(${rot}deg) scale(${sc})`;
       el.style.opacity = String(fade);
-      el.style.filter = a < 0.02 ? 'none' : `brightness(${(1 - Math.min(a, 3) * 0.1).toFixed(2)})`;
+      el.style.filter = a < 0.02 ? 'none' : `blur(${((c.blur * Math.min(a, 3)) / 3).toFixed(2)}px) brightness(${(1 - Math.min(a, 3) * 0.1).toFixed(2)})`;
       el.style.zIndex = String(1000 - Math.round(a * 10));
       el.style.pointerEvents = fade > 0.05 ? 'auto' : 'none';
       el.dataset.active = a < 0.5 ? 'true' : 'false';

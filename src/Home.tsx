@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import AccordionGallery from './components/AccordionGallery';
 import DepthCarousel from './components/DepthCarousel';
 import LikeButton from './components/LikeButton';
@@ -10,7 +10,7 @@ import type { Section, Song } from './types';
 const GENRES = ['Pop', 'Hip hop', 'Lofi', 'Rock', 'Bollywood', 'Tamil hits', 'Electronic', 'Jazz', 'Classical', 'K-pop', 'Indie', 'Romance'];
 type HomeProps = ViewProps & { onExplore: (term: string) => void; showHomeShelves: boolean; showGenres: boolean; showRecentlyPlayed: boolean; reduceMotion: boolean; likedList: Song[]; recent: Song[] };
 
-function Home(v: HomeProps) {
+export default function Home(v: HomeProps) {
   const [sections, setSections] = useState<Section[] | null>(null);
   const [error, setError] = useState('');
   const [pick, setPick] = useState(0);
@@ -89,5 +89,3 @@ function Shelf({ section, currentId, act, reduceMotion }: { section: Section; cu
     </div>
   </section>;
 }
-
-export default memo(Home);

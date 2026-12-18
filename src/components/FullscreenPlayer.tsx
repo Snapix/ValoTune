@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import ElasticSlider from './ElasticSlider';
 import LikeButton from './LikeButton';
 import PosterImage from './PosterImage';
@@ -24,7 +24,7 @@ export default function FullscreenPlayer({ player, song, liked, onLike, playlist
   const closed = useRef(false);
   const close = () => { if (closed.current) return; closed.current = true; downloadController.current?.abort(); if (history.state?.vtFs) history.back(); onClose(); };
   useEffect(() => () => downloadController.current?.abort(), []);
-  const downloadAudio = async (event: React.FormEvent<HTMLFormElement>) => {
+  const downloadAudio = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     let source: URL;
     try { source = new URL(downloadUrl.trim()); } catch { setDownloadStatus('Enter a valid direct audio-file URL.'); return; }

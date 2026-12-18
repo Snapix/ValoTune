@@ -536,3 +536,14 @@ img{display:block;max-width:100%}
 .buddy-logo-toggle:active{transform:scale(.92)}
 .buddy-logo-toggle:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 @media(max-width:600px){.buddy-logo-toggle{order:1;margin-left:auto;width:36px;height:36px;padding:5px}.top .top-nav{order:2;width:100%}}
+
+
+.download-picker-note{margin:0 0 14px;color:var(--muted);font-size:12px;line-height:1.55}
+.download-picker .playlist-picker-create{margin-top:12px}
+.download-picker .playlist-picker-create input{min-width:0;flex:1}
+.download-cancel{margin-top:10px}
+.download-progress{display:grid;gap:8px;margin-top:14px}
+.download-progress>div{display:flex;justify-content:space-between;gap:12px;color:var(--muted);font-size:11px}
+.download-progress>div b{color:var(--ink);font-variant-numeric:tabular-nums}
+.download-progress progress{width:100%;height:6px;overflow:hidden;border:0;border-radius:999px;background:var(--panel2);accent-color:var(--accent)}
+.download-status{margin:12px 0 0;color:var(--muted);font-size:12px;line-height:1.5}

@@ -78,7 +78,7 @@ export default function KineticLyrics({ lines, time, syncOffset = 0, onSeek }: {
 
   useEffect(() => {
     const active = words[activeIndex];
-    const duration = active?.start !== null && active?.end !== null
+    const duration = active && active.start !== null && active.end !== null
       ? Math.max(0.08, active.end - active.start)
       : 0.3;
     // Fast transitions keep up with rapid vocals without making slower words feel abrupt.

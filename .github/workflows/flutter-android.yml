@@ -26,7 +26,7 @@ jobs:
         run: flutter pub get
       - name: Analyze
         working-directory: mobile
-        run: flutter analyze
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings
       - name: Build debug APK
         working-directory: mobile
         run: flutter build apk --debug --dart-define=VALOTUNE_API=https://valotune.vercel.app

@@ -7,6 +7,10 @@ on:
       - feat/flutter-material3-expressive
     paths:
       - "mobile/**"
+      - "server/**"
+      - "api/**"
+      - "package.json"
+      - "package-lock.json"
       - ".github/workflows/flutter-android.yml"
 
 permissions:

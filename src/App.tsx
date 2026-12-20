@@ -36,7 +36,7 @@ export default function App() {
     return () => scheme.removeEventListener?.('change', onScheme);
   }, []);
   const [settings, setSettings] = useLocal<Settings>('vt:settings', { accent: ACCENTS[0], volume: 70, autoplay: true, theme: 'dark', compactPlayer: false, reduceMotion: false, ambientBackground: true, showHomeShelves: true, showGenres: true, showNavLabels: true, lyricsProvider: 'zarz', sleepTimer: 'off', skipUnavailable: true, keyboardShortcuts: true, lyricsAutoScroll: true, lyricsSyncOffset: 0, saveListeningHistory: true, keepScreenAwake: false, showRecentlyPlayed: true, lyricsFontSize: 'medium', lyricsAlignment: 'left', amoledBlack: false, highContrast: false, saveSearchHistory: true, resumeQueue: true, buddyEnabled: false });
-  useEffect(() => {\n    if (settings.lyricsProvider === 'lrclib' && localStorage.getItem('vt:lyrics-provider-choice') !== 'custom') {\n      setPreference('lyricsProvider', 'zarz');\n      localStorage.setItem('vt:lyrics-provider-choice', 'custom');\n    }\n  }, []);\n  const [liked, setLiked] = useLocal<Song[]>('vt:liked', []);
+  const [liked, setLiked] = useLocal<Song[]>('vt:liked', []);
   const [recent, setRecent] = useLocal<Song[]>('vt:recent', []);
   const [playlists, setPlaylists] = useLocal<Playlist[]>('vt:playlists', []);
   const [toast, setToast] = useState('');
@@ -58,6 +58,12 @@ export default function App() {
   const onPlayed = useCallback((song: Song) => { if (settings.saveListeningHistory) setRecent(items => [song, ...items.filter(item => item.videoId !== song.videoId)].slice(0, 50)); }, [setRecent, settings.saveListeningHistory]);
   const player = usePlayer(settings.volume, settings.autoplay, onPlayed, notify, settings.skipUnavailable, settings.resumeQueue);
   const setPreference = useCallback(<K extends keyof Settings,>(field: K, value: Settings[K]) => setSettings(current => ({ ...current, [field]: value })), [setSettings]);
+  useEffect(() => {
+    if (settings.lyricsProvider === 'lrclib' && localStorage.getItem('vt:lyrics-provider-choice') !== 'custom') {
+      setPreference('lyricsProvider', 'zarz');
+      localStorage.setItem('vt:lyrics-provider-choice', 'custom');
+    }
+  }, []);
   useEffect(() => {
     if (!settings.keepScreenAwake || !player.playing) return;
     const wakeLockApi = (navigator as Navigator & { wakeLock?: { request: (type: 'screen') => Promise<{ release: () => Promise<void> }> } }).wakeLock;

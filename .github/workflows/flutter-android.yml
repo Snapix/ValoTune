@@ -15,7 +15,9 @@ jobs:
         with:
           channel: stable
           cache: true
-      - uses: android-actions/setup-android@v3
+      - name: Generate Android platform project
+        working-directory: mobile
+        run: flutter create --platforms=android --org com.snapix.valotune .
       - name: Resolve packages
         working-directory: mobile
         run: flutter pub get

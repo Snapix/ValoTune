@@ -132,12 +132,20 @@ export default function KineticLyrics({ lines, time, syncOffset = 0, onSeek }: {
       const word = visible[index];
       if (!word) return;
       const distance = word.index - activeIndex;
-      const x = distance === 0 ? 0 : Math.sin(word.index * 1.17) * Math.min(120, Math.abs(distance) * 13);
-      const y = distance === 0 ? 0 : Math.cos(word.index * 0.83) * Math.min(76, Math.abs(distance) * 9);
-      const z = -Math.abs(distance) * 190;
-      const rotate = distance === 0 ? 0 : Math.sign(distance) * (7 + seeded(word.index + 17) * 10);
-      element.style.transform = `translate(-50%,-50%) translate3d(${x}px, ${y}px, ${z}px) rotateY(${rotate}deg) scale(${distance === 0 ? 1 : Math.max(.42, 1 - Math.abs(distance) * .035)})`;
-      element.style.opacity = String(distance === 0 ? 1 : Math.max(.08, .72 - Math.abs(distance) * .07));
+      const viewport = element.closest('.kinetic-viewport');
+      const bounds = viewport?.getBoundingClientRect();
+      const spreadX = (bounds?.width ?? 900) * 0.43;
+      const spreadY = (bounds?.height ?? 420) * 0.38;
+      // Each lyric gets a stable point in the 3D volume; the active word
+      // travels to the camera while surrounding words remain scattered in depth.
+      const x = distance === 0 ? 0 : (seeded(word.index + 41) * 2 - 1) * spreadX;
+      const y = distance === 0 ? 0 : (seeded(word.index + 97) * 2 - 1) * spreadY;
+      const z = distance === 0 ? 0 : -Math.abs(distance) * 360;
+      const rotateY = distance === 0 ? 0 : (seeded(word.index + 17) * 2 - 1) * 38;
+      const rotateX = distance === 0 ? 0 : (seeded(word.index + 53) * 2 - 1) * 24;
+      const scale = distance === 0 ? 1 : Math.max(.34, 1 - Math.abs(distance) * .045);
+      element.style.transform = `translate(-50%,-50%) translate3d(${x}px, ${y}px, ${z}px) rotateX(${rotateX}deg) rotateY(${rotateY}deg) scale(${scale})`;
+      element.style.opacity = String(distance === 0 ? 1 : Math.max(.1, .82 - Math.abs(distance) * .065));
       element.style.zIndex = String(100 - Math.abs(distance));
     });
   }, [visible, activeIndex, hasTiming, currentTime, words]);

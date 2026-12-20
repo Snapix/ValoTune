@@ -119,6 +119,7 @@ class _MainShellState extends State<MainShell> {
     _provider = _storage.lyricsProvider;
     _quality = _storage.audioQuality;
     widget.onThemeChanged(_storage.darkTheme);
+    await audioHandler.restoreQueue(_storage.queue);
     await _reloadHome(showLoading: false);
   }
 
@@ -159,6 +160,7 @@ class _MainShellState extends State<MainShell> {
         index < 0 ? 0 : index,
         quality: _quality,
       );
+      await _storage.saveQueue(source);
       final updated = [
         song,
         ..._recent.where((item) => item.id != song.id),
@@ -326,7 +328,13 @@ class _MainShellState extends State<MainShell> {
           .replaceAll(RegExp(r'[^\w\- ]'), '')
           .trim()
           .replaceAll(' ', '_');
-      final file = File(directory.path + '/' + safeName + '-' + song.videoId + '.m4a');
+      final mimeType = (resolved['mimeType'] ?? '').toString().toLowerCase();
+      final extension = mimeType.contains('webm')
+          ? 'webm'
+          : mimeType.contains('mp4')
+              ? 'm4a'
+              : 'audio';
+      final file = File(directory.path + '/' + safeName + '-' + song.videoId + '.' + extension);
       await response.pipe(file.openWrite());
       final downloaded = song.copyWith(localPath: file.path);
       final updated = [
@@ -1322,6 +1330,20 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
         appBar: AppBar(
           title: const Text('Now playing'),
           actions: [
+            PopupMenuButton<int>(
+              tooltip: 'Sleep timer',
+              icon: const Icon(Icons.bedtime_outlined),
+              onSelected: (minutes) => audioHandler.setSleepTimer(
+                minutes == 0 ? null : Duration(minutes: minutes),
+              ),
+              itemBuilder: (_) => const [
+                PopupMenuItem(value: 0, child: Text('Turn off timer')),
+                PopupMenuItem(value: 15, child: Text('15 minutes')),
+                PopupMenuItem(value: 30, child: Text('30 minutes')),
+                PopupMenuItem(value: 45, child: Text('45 minutes')),
+                PopupMenuItem(value: 60, child: Text('60 minutes')),
+              ],
+            ),
             IconButton(
               tooltip: 'Show queue',
               onPressed: () => setState(() => _showQueue = !_showQueue),

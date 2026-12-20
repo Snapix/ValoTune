@@ -1,7 +1,7 @@
 name: valotune
 description: ValoTune native music experience.
 publish_to: none
-version: 1.0.0+1
+version: 1.1.0+2
 environment:
   sdk: ">=3.5.0 <4.0.0"
 dependencies:
@@ -9,8 +9,12 @@ dependencies:
     sdk: flutter
   cupertino_icons: ^1.0.8
   http: ^1.2.2
-  shared_preferences: ^2.3.2
-  youtube_player_iframe: ^5.2.1
+  shared_preferences: ^2.5.6
+  just_audio: ^0.10.6
+  audio_service: ^0.18.19
+  audio_session: ^0.2.4
+  file_picker: ^13.6.3
+  path_provider: ^2.1.7
 dev_dependencies:
   flutter_test:
     sdk: flutter

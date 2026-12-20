@@ -17,7 +17,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   audioHandler = await AudioService.init(
     builder: ValoTuneAudioHandler.new,
-    config: const AudioServiceConfig(
+    config: AudioServiceConfig(
       androidNotificationChannelId: 'com.snapix.valotune.playback',
       androidNotificationChannelName: 'ValoTune playback',
       androidNotificationOngoing: true,
@@ -276,7 +276,7 @@ class _MainShellState extends State<MainShell> {
   }
 
   Future<void> _importLocalFiles() async {
-    final result = await FilePicker.platform.pickFiles(
+    final result = await FilePicker.pickFiles(
       allowMultiple: true,
       type: FileType.custom,
       allowedExtensions: [
@@ -378,7 +378,7 @@ class _MainShellState extends State<MainShell> {
         shelves: _shelves,
         loading: _loading,
         error: _homeError,
-        onRetry: _reloadHome,
+        onRetry: () => _reloadHome(),
         onPlay: _playSong,
         onAdd: _addToPlaylist,
         onLike: _toggleLike,
@@ -543,7 +543,7 @@ class HomePage extends StatelessWidget {
   final List<Map<String, dynamic>> shelves;
   final bool loading;
   final String? error;
-  final VoidCallback onRetry;
+  final Future<void> Function() onRetry;
   final PlayCallback onPlay;
   final SongAction onAdd;
   final SongAction onLike;

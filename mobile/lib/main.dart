@@ -12,18 +12,31 @@ import 'services/storage.dart';
 import 'services/valo_api.dart';
 
 late final ValoTuneAudioHandler audioHandler;
+bool audioServiceAvailable = false;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  audioHandler = await AudioService.init(
-    builder: ValoTuneAudioHandler.new,
-    config: AudioServiceConfig(
-      androidNotificationChannelId: 'com.snapix.valotune.playback',
-      androidNotificationChannelName: 'ValoTune playback',
-      androidNotificationOngoing: true,
-      androidStopForegroundOnPause: false,
-    ),
-  ) as ValoTuneAudioHandler;
+
+  // Never let an Android media-service/plugin failure prevent Flutter from
+  // displaying the app. Fall back to an in-process player if service setup
+  // fails or the platform channel does not respond in time.
+  try {
+    audioHandler = await AudioService.init(
+      builder: ValoTuneAudioHandler.new,
+      config: AudioServiceConfig(
+        androidNotificationChannelId: 'com.snapix.valotune.playback',
+        androidNotificationChannelName: 'ValoTune playback',
+        androidNotificationOngoing: true,
+        androidStopForegroundOnPause: false,
+      ),
+    ).timeout(const Duration(seconds: 10)) as ValoTuneAudioHandler;
+    audioServiceAvailable = true;
+  } catch (error, stackTrace) {
+    debugPrint('Audio service startup failed; using in-process playback: $error');
+    debugPrintStack(stackTrace: stackTrace);
+    audioHandler = ValoTuneAudioHandler();
+  }
+
   runApp(const ValoTuneApp());
 }
 
@@ -111,16 +124,31 @@ class _MainShellState extends State<MainShell> {
   }
 
   Future<void> _initialize() async {
-    _storage = await ValoStorage.open();
-    _liked = _storage.liked;
-    _recent = _storage.recent;
-    _downloads = _storage.downloads;
-    _playlists = _storage.playlists;
-    _provider = _storage.lyricsProvider;
-    _quality = _storage.audioQuality;
-    widget.onThemeChanged(_storage.darkTheme);
-    await audioHandler.restoreQueue(_storage.queue);
-    await _reloadHome(showLoading: false);
+    try {
+      _storage = await ValoStorage.open().timeout(
+        const Duration(seconds: 8),
+      );
+      _liked = _storage.liked;
+      _recent = _storage.recent;
+      _downloads = _storage.downloads;
+      _playlists = _storage.playlists;
+      _provider = _storage.lyricsProvider;
+      _quality = _storage.audioQuality;
+      widget.onThemeChanged(_storage.darkTheme);
+      await audioHandler.restoreQueue(_storage.queue).timeout(
+        const Duration(seconds: 5),
+      );
+      await _reloadHome(showLoading: false);
+    } catch (error, stackTrace) {
+      debugPrint('ValoTune startup data initialization failed: $error');
+      debugPrintStack(stackTrace: stackTrace);
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _homeError =
+            'ValoTune could not finish loading local data. Restart the app or clear its app storage if the problem continues.';
+      });
+    }
   }
 
   Future<void> _reloadHome({bool showLoading = true}) async {

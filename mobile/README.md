@@ -23,7 +23,7 @@ The Flutter application lives in `mobile/`. It uses the ValoTune API for discove
 3. The server uses YouTube.js / InnerTube to request and decipher an audio-only format, then returns a short-lived Google Video URL.
 4. The Android player streams the resolved URL through ExoPlayer. Local and downloaded files use the same player instance.
 
-Stream URLs are temporary and resolution can fail when the upstream provider changes its client requirements, restricts a track, or denies a request. The app must surface those failures and never treat search metadata as a playable URL. This resolver is not an official YouTube API and is not affiliated with YouTube.
+**Known limitation:** the server-side InnerTube route is currently experimental and is not yet a verified online playback source. The preview deployment was tested against multiple public video IDs and returned HTTP 502 because the upstream responses did not include a usable decipherable audio URL. ArchiveTune handles additional device-bound playback authentication and proof-of-origin tokens; this server-side prototype does not. Therefore, online YouTube playback must be treated as unavailable/unverified until a supported resolver is implemented and tested end-to-end. Local imported audio and downloaded files use the same ExoPlayer-backed player. This resolver is not an official YouTube API and is not affiliated with YouTube.
 
 ## Android background service
 

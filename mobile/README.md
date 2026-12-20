@@ -29,7 +29,7 @@ The Flutter application lives in `mobile/`. It uses the ValoTune API for discove
 
 The native Kotlin implementation and JavaScript runtime are extracted from `ValoTune-ArchiveTune-Android-source.zip` during the Android build. The checked-in integration script at `mobile/scripts/install_android_native_resolver.py` installs the method-channel bridge, adds the required QuickJS, OkHttp and coroutine dependencies, and sets the Android minimum SDK required by the resolver.
 
-The build workflow verifies that the native sources, runtime bundle, method channel and all three Gradle dependencies are present before compiling the APK. ArchiveTune-derived source files retain their GPL-3.0 notices; see `THIRD_PARTY_NOTICES.md` and `THIRD_PARTY_LICENSES/ArchiveTune-GPLv3.txt`.
+The build workflow installs Android API 37.0, verifies the native sources, runtime bundle, method channel and Gradle dependencies, then compiles and validates the APK. ArchiveTune-derived source files retain their GPL-3.0 notices; see `THIRD_PARTY_NOTICES.md` and `THIRD_PARTY_LICENSES/ArchiveTune-GPLv3.txt`.
 
 ## Android background service
 

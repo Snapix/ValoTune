@@ -45,6 +45,23 @@ jobs:
           channel: stable
           cache: true
 
+      - name: Install Android API 37.0 SDK platform
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="$ANDROID_HOME"
+          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)"
+          if [ -z "$SDKMANAGER" ]; then
+            echo "Android sdkmanager was not found under $SDK_ROOT/cmdline-tools" >&2
+            exit 1
+          fi
+          set +o pipefail
+          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null
+          set -o pipefail
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platforms;android-37.0" "build-tools;36.0.0"
+          test -d "$SDK_ROOT/platforms/android-37.0"
+          echo "Android 17 API 37.0 platform installed"
+
       - name: Generate Android platform project
         working-directory: mobile
         run: flutter create --platforms=android --org com.snapix.valotune .
@@ -154,6 +171,12 @@ jobs:
               raise SystemExit("Missing native resolver Gradle dependencies: " + ", ".join(missing))
           if not re.search(r"minSdk\s*=\s*26|minSdkVersion\s+26", gradle_text):
               raise SystemExit("ArchiveTune Android resolver requires minSdk 26")
+          if not re.search(r"(?s)compileSdk\s*\{\s*version\s*=\s*release\(37\)\s*\{\s*minorApiLevel\s*=\s*0\s*\}\s*\}", gradle_text):
+              raise SystemExit("ArchiveTune resolver requires compileSdk Android API 37.0")
+          import os
+          sdk_root = Path(os.environ.get("ANDROID_HOME") or os.environ.get("ANDROID_SDK_ROOT", ""))
+          if not (sdk_root / "platforms/android-37.0").is_dir():
+              raise SystemExit("Android SDK platform android-37.0 was not installed")
           sources = app / "src/main/kotlin"
           required_sources = (
               "com/snapix/valotune/audio/ArchiveTuneAudioResolver.kt",
@@ -169,7 +192,7 @@ jobs:
           activities = list(sources.rglob("MainActivity.kt"))
           if not activities or "com.snapix.valotune/audio_resolver" not in activities[0].read_text():
               raise SystemExit("ArchiveTune Flutter method channel was not installed in MainActivity")
-          print("ArchiveTune source tree, method channel, QuickJS, OkHttp, coroutines and minSdk verified")
+          print("ArchiveTune sources, method channel, dependencies, minSdk 26 and compileSdk API 37.0 verified")
           PY
 
       - name: Clean previous build outputs

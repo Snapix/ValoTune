@@ -81,8 +81,47 @@ def dependency_coordinate(declaration: str) -> str:
         fail(f"invalid Gradle dependency coordinate: {declaration}")
     return ":".join(parts[:2])
 
+def patch_compile_sdk(text: str) -> str:
+    """Configure the explicitly published Android API 37.0 platform."""
+    block_pattern = re.compile(
+        r"(?ms)^(?P<indent>[ \t]*)compileSdk\s*\{[\s\S]*?^(?P=indent)\}"
+    )
+    match = block_pattern.search(text)
+    if match is None:
+        patterns = (
+            re.compile(
+                r"(?m)^(?P<indent>[ \t]*)compileSdk\s*=\s*(?:flutter\.compileSdkVersion|\d+)\s*$"
+            ),
+            re.compile(
+                r"(?m)^(?P<indent>[ \t]*)compileSdkVersion\s+(?:flutter\.compileSdkVersion|\d+)\s*$"
+            ),
+            re.compile(
+                r"(?m)^(?P<indent>[ \t]*)compileSdk\s+(?:flutter\.compileSdkVersion|\d+)\s*$"
+            ),
+        )
+        match = next(
+            (pattern.search(text) for pattern in patterns if pattern.search(text)),
+            None,
+        )
+    if match is None:
+        fail("could not find the Android compileSdk declaration to upgrade to API 37.0")
+
+    indent = match.group("indent")
+    replacement = "\n".join(
+        (
+            "{}compileSdk {{".format(indent),
+            "{}    version = release(37) {{".format(indent),
+            "{}        minorApiLevel = 0".format(indent),
+            "{}    }}".format(indent),
+            "{}}}".format(indent),
+        )
+    )
+    return text[:match.start()] + replacement + text[match.end():]
+
+
 def patch_build_gradle(path: Path, groovy: bool) -> None:
     text = path.read_text()
+    text = patch_compile_sdk(text)
     text = re.sub(r"minSdk\s*=\s*(?:\d+|flutter\.minSdkVersion)", "minSdk = 26", text)
     text = re.sub(
         r"minSdkVersion\s+(?:\d+|flutter\.minSdkVersion)",
@@ -134,6 +173,11 @@ def patch_build_gradle(path: Path, groovy: bool) -> None:
         )
     if not re.search(r"minSdk\s*=\s*26|minSdkVersion\s+26", text):
         fail("could not set Android minSdk to 26 for the ArchiveTune resolver")
+    if not re.search(
+        r"(?s)compileSdk\s*\{\s*version\s*=\s*release\(37\)\s*\{\s*minorApiLevel\s*=\s*0\s*\}\s*\}",
+        text,
+    ):
+        fail("could not set compileSdk to Android API 37.0")
 
     path.write_text(text)
 

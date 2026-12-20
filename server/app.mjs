@@ -48,6 +48,95 @@ function normalizeSong(song) {
 
 app.get('/api/health', (_req, res) => res.json({ ok: true, service: 'valotune-api' }));
 
+
+let appleTokenCache = { token: '', expiresAt: 0 };
+async function getAppleMusicToken() {
+  if (appleTokenCache.token && appleTokenCache.expiresAt > Date.now()) return appleTokenCache.token;
+  const page = await fetch('https://beta.music.apple.com', { headers: { 'User-Agent': 'Mozilla/5.0 ValoTune/2.1.0' }, signal: AbortSignal.timeout(15_000) });
+  if (!page.ok) throw new Error('Apple Music token page unavailable');
+  const html = await page.text();
+  const scriptPath = html.match(/\/assets\/index~[^"' <]+\.js/)?.[0];
+  if (!scriptPath) throw new Error('Apple Music token script not found');
+  const script = await fetch('https://beta.music.apple.com' + scriptPath, { headers: { 'User-Agent': 'Mozilla/5.0 ValoTune/2.1.0' }, signal: AbortSignal.timeout(15_000) });
+  if (!script.ok) throw new Error('Apple Music token script unavailable');
+  const javascript = await script.text();
+  const token = javascript.match(/eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/)?.[0];
+  if (!token) throw new Error('Apple Music bearer token not found');
+  appleTokenCache = { token, expiresAt: Date.now() + 45 * 60_000 };
+  return token;
+}
+const normalizeLyricsMatch = value => String(value || '').toLowerCase().replace(/[^\\p{L}\\p{N}]+/gu, '');
+async function fetchZarzLyrics(title, artist, duration) {
+  const query = `${title} ${artist}`.trim();
+  if (!query) return null;
+  let token = await getAppleMusicToken();
+  const searchApple = async bearer => {
+    const params = new URLSearchParams({ term: query, types: 'songs', limit: '25', l: 'en-US', platform: 'web' });
+    return fetch('https://amp-api.music.apple.com/v1/catalog/us/search?' + params, {
+      headers: {
+        Authorization: 'Bearer ' + bearer,
+        Origin: 'https://music.apple.com',
+        Referer: 'https://music.apple.com/',
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:95.0) Gecko/20100101 Firefox/95.0',
+        Accept: 'application/json',
+        'Accept-Language': 'en-US,en;q=0.5',
+        'x-apple-renewal': 'true'
+      },
+      signal: AbortSignal.timeout(20_000)
+    });
+  };
+  let search = await searchApple(token);
+  if (search.status === 401) {
+    appleTokenCache = { token: '', expiresAt: 0 };
+    token = await getAppleMusicToken();
+    search = await searchApple(token);
+  }
+  if (!search.ok) throw new Error('Apple Music catalogue lookup failed: ' + search.status);
+  const data = await search.json();
+  const songs = Array.isArray(data?.results?.songs?.data) ? data.results.songs.data : [];
+  const targetTitle = normalizeLyricsMatch(title), targetArtist = normalizeLyricsMatch(artist);
+  let best = null, bestScore = -1;
+  for (const item of songs) {
+    const attr = item?.attributes || {};
+    const foundTitle = normalizeLyricsMatch(attr.name);
+    const foundArtist = normalizeLyricsMatch(attr.artistName);
+    const foundDuration = Number(attr.durationInMillis || 0) / 1000;
+    let score = 0;
+    if (foundTitle === targetTitle) score += 5;
+    else if (foundTitle && (foundTitle.includes(targetTitle) || targetTitle.includes(foundTitle))) score += 2;
+    if (foundArtist === targetArtist) score += 4;
+    else if (foundArtist && (foundArtist.includes(targetArtist) || targetArtist.includes(foundArtist))) score += 2;
+    if (duration > 0 && foundDuration > 0) {
+      const delta = Math.abs(duration - foundDuration);
+      score += delta <= 2 ? 5 : delta <= 6 ? 2 : delta > 15 ? -5 : 0;
+    }
+    if (score > bestScore) { bestScore = score; best = item; }
+  }
+  if (!best?.id || bestScore < 5) return null;
+  const params = new URLSearchParams({ id: String(best.id), v: '1' });
+  const lyrics = await fetch('https://api.zarz.moe/apple-music/lyrics?' + params, { signal: AbortSignal.timeout(65_000) });
+  if (lyrics.status === 404) return null;
+  if (!lyrics.ok) throw new Error('Zarz-LRC returned HTTP ' + lyrics.status);
+  return await lyrics.json();
+}
+
+app.get('/api/zarz-lyrics', async (req, res) => {
+  const title = String(req.query.title || '').trim().slice(0, 160);
+  const artist = String(req.query.artist || '').trim().slice(0, 160);
+  const duration = Math.max(0, Math.min(3600, Number(req.query.duration) || 0));
+  if (!title || !artist) return res.status(400).json({ error: 'A track title and artist are required.' });
+  try {
+    const key = 'zarz:' + normalizeLyricsMatch(title) + ':' + normalizeLyricsMatch(artist) + ':' + Math.round(duration);
+    const data = await cached(key, 30 * 60_000, () => fetchZarzLyrics(title, artist, duration));
+    if (!data) return res.status(404).json({ error: 'Zarz-LRC has no lyrics for this track.' });
+    res.set('Cache-Control', 'public, max-age=600');
+    return res.json(data);
+  } catch (error) {
+    console.error('Zarz-LRC lookup failed:', error?.message || error);
+    return res.status(502).json({ error: 'Zarz-LRC is temporarily unavailable.' });
+  }
+});
+
 app.get('/api/lyrics', async (req, res) => {
   const videoId = String(req.query.videoId || '').trim().slice(0, 32);
   if (!videoId) return res.status(400).json({ error: 'A YouTube video ID is required.' });

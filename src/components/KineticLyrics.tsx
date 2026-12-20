@@ -41,7 +41,7 @@ export default function KineticLyrics({ lines, time, syncOffset = 0, onSeek }: {
   syncOffset?: number;
   onSeek: (seconds: number) => void;
 }) {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const fieldRef = useRef<HTMLDivElement>(null);
   const wordRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const words = useMemo(() => buildWords(lines), [lines]);
   const currentTime = time + syncOffset / 1000;
@@ -64,90 +64,33 @@ export default function KineticLyrics({ lines, time, syncOffset = 0, onSeek }: {
   }, [words, activeIndex]);
 
   useEffect(() => {
-    const canvas = canvasRef.current;
-    const context = canvas?.getContext('2d');
-    if (!canvas || !context) return;
-    const media = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const app = document.querySelector('.app');
-    const reduced = () => media.matches || app?.getAttribute('data-reduce-motion') === 'true';
-    let width = 0, height = 0, frame = 0, lastDraw = 0;
-    const particles = Array.from({ length: 34 }, (_, index) => ({
-      x: seeded(index + 1), y: seeded(index + 81), speed: 0.018 + seeded(index + 141) * 0.035,
-      radius: 0.5 + seeded(index + 211) * 1.35, alpha: 0.16 + seeded(index + 301) * 0.36,
-    }));
-    const resize = () => {
-      const rect = canvas.getBoundingClientRect();
-      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-      width = rect.width; height = rect.height;
-      canvas.width = Math.max(1, Math.round(width * dpr));
-      canvas.height = Math.max(1, Math.round(height * dpr));
-      context.setTransform(dpr, 0, 0, dpr, 0, 0);
-    };
-    const stop = () => {
-      if (frame) cancelAnimationFrame(frame);
-      frame = 0;
-    };
-    const draw = (now: number) => {
-      if (reduced() || document.visibilityState !== 'visible') { frame = 0; return; }
-      frame = requestAnimationFrame(draw);
-      if (now - lastDraw < 40) return;
-      lastDraw = now;
-      context.clearRect(0, 0, width, height);
-      for (const particle of particles) {
-        particle.y += particle.speed;
-        if (particle.y > 1.04) { particle.y = -0.04; particle.x = seeded(now + particle.radius * 1000); }
-        context.globalAlpha = particle.alpha;
-        context.fillStyle = '#dbeafe';
-        context.beginPath();
-        context.arc(particle.x * width, particle.y * height, particle.radius, 0, Math.PI * 2);
-        context.fill();
-      }
-      context.globalAlpha = 1;
-    };
-    const start = () => {
-      if (!frame && !reduced() && document.visibilityState === 'visible') frame = requestAnimationFrame(draw);
-    };
-    const onPreferenceChange = () => { if (reduced()) stop(); else start(); };
-    const onVisibilityChange = () => { if (document.visibilityState === 'visible') start(); else stop(); };
-    resize();
-    const observer = new ResizeObserver(resize);
-    observer.observe(canvas);
-    const appObserver = app ? new MutationObserver(onPreferenceChange) : null;
-    appObserver?.observe(app!, { attributes: true, attributeFilter: ['data-reduce-motion'] });
-    media.addEventListener('change', onPreferenceChange);
-    document.addEventListener('visibilitychange', onVisibilityChange);
-    start();
-    return () => {
-      stop();
-      observer.disconnect();
-      appObserver?.disconnect();
-      media.removeEventListener('change', onPreferenceChange);
-      document.removeEventListener('visibilitychange', onVisibilityChange);
-    };
-  }, []);
+    const field = fieldRef.current;
+    if (!field) return;
+    const viewport = field.closest('.kinetic-viewport');
+    const bounds = viewport?.getBoundingClientRect();
+    const spreadX = (bounds?.width ?? 900) * 1.35;
+    const spreadY = (bounds?.height ?? 420) * 1.2;
+    const pointFor = (index: number) => ({
+      x: (seeded(index + 41) * 2 - 1) * spreadX,
+      y: (seeded(index + 97) * 2 - 1) * spreadY,
+      z: -index * 260,
+    });
 
-  useEffect(() => {
     wordRefs.current.forEach((element, index) => {
       if (!element) return;
       const word = visible[index];
       if (!word) return;
+      const point = pointFor(word.index);
       const distance = word.index - activeIndex;
-      const viewport = element.closest('.kinetic-viewport');
-      const bounds = viewport?.getBoundingClientRect();
-      const spreadX = (bounds?.width ?? 900) * 0.43;
-      const spreadY = (bounds?.height ?? 420) * 0.38;
-      // Each lyric gets a stable point in the 3D volume; the active word
-      // travels to the camera while surrounding words remain scattered in depth.
-      const x = distance === 0 ? 0 : (seeded(word.index + 41) * 2 - 1) * spreadX;
-      const y = distance === 0 ? 0 : (seeded(word.index + 97) * 2 - 1) * spreadY;
-      const z = distance === 0 ? 0 : -Math.abs(distance) * 360;
-      const rotateY = distance === 0 ? 0 : (seeded(word.index + 17) * 2 - 1) * 38;
-      const rotateX = distance === 0 ? 0 : (seeded(word.index + 53) * 2 - 1) * 24;
-      const scale = distance === 0 ? 1 : Math.max(.34, 1 - Math.abs(distance) * .045);
-      element.style.transform = `translate(-50%,-50%) translate3d(${x}px, ${y}px, ${z}px) rotateX(${rotateX}deg) rotateY(${rotateY}deg) scale(${scale})`;
-      element.style.opacity = String(distance === 0 ? 1 : Math.max(.1, .82 - Math.abs(distance) * .065));
+      const rotateY = (seeded(word.index + 17) * 2 - 1) * 48;
+      const rotateX = (seeded(word.index + 53) * 2 - 1) * 32;
+      element.style.transform = `translate(-50%,-50%) translate3d(${point.x}px, ${point.y}px, ${point.z}px) rotateX(${rotateX}deg) rotateY(${rotateY}deg)`;
+      element.style.opacity = String(distance === 0 ? 1 : Math.max(.16, .78 - Math.abs(distance) * .035));
       element.style.zIndex = String(100 - Math.abs(distance));
     });
+
+    const target = pointFor(activeIndex);
+    field.style.transform = `translate3d(${-target.x}px, ${-target.y}px, ${-target.z}px) scale(1.9)`;
   }, [visible, activeIndex, hasTiming, currentTime, words]);
 
   if (!words.length) {
@@ -160,11 +103,10 @@ export default function KineticLyrics({ lines, time, syncOffset = 0, onSeek }: {
   const activeLine = lines[active?.lineIndex ?? 0];
 
   return <section className="kinetic-stage" aria-label="3D kinetic lyrics">
-    <canvas ref={canvasRef} className="kinetic-dust" aria-hidden="true" />
     <div className="kinetic-ambient" aria-hidden="true" />
     <div className="kinetic-topline"><span>VALOTUNE / KINETIC</span><span>{hasTiming ? 'SYNCED MOTION' : 'UNSYNCED LYRICS'}</span></div>
     <div className="kinetic-viewport">
-      <div className="kinetic-word-field">
+      <div ref={fieldRef} className="kinetic-word-field">
         {visible.map((word, index) => {
           const distance = word.index - activeIndex;
           const color = PALETTE[word.index % PALETTE.length];

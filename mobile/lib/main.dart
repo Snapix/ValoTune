@@ -12,7 +12,6 @@ import 'services/storage.dart';
 import 'services/valo_api.dart';
 
 late final ValoTuneAudioHandler audioHandler;
-bool audioServiceAvailable = false;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -30,7 +29,6 @@ Future<void> main() async {
         androidStopForegroundOnPause: false,
       ),
     ).timeout(const Duration(seconds: 10)) as ValoTuneAudioHandler;
-    audioServiceAvailable = true;
   } catch (error, stackTrace) {
     debugPrint('Audio service startup failed; using in-process playback: $error');
     debugPrintStack(stackTrace: stackTrace);

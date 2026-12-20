@@ -73,19 +73,30 @@ async function fromZarz(song: Song, signal: AbortSignal): Promise<Rec | null> {
     const details = Array.isArray(line.text) ? line.text : [];
     const words: Word[] = [];
     for (const detail of details) {
-      const text = String(detail.text || '');
-      if (!text) continue;
+      const fragment = String(detail.text || '');
+      if (!fragment) continue;
       const start = Math.max(0, Number(detail.timestamp ?? line.timestamp ?? 0) / 1000);
       const end = Math.max(start, Number(detail.endtime ?? detail.timestamp ?? line.timestamp ?? 0) / 1000);
+      // Zarz marks continuation fragments with "part". Join those fragments into
+      // one timed word; every completed word remains a separate karaoke token.
       if (detail.part && words.length) {
         const previous = words[words.length - 1];
-        previous.text += text;
+        previous.text += fragment;
         previous.end = Math.max(previous.end, end);
       } else {
-        words.push({ text, start, end });
+        words.push({ text: fragment, start, end });
       }
     }
-    const text = details.map(detail => String(detail.text || '') + (detail.part ? '' : ' ')).join('').trim();
+    // Build the display text from the exact same tokens used by karaoke. This
+    // prevents providers' fragment payloads from rendering as one joined string.
+    const text = words.reduce((result, word, index) => {
+      if (!index) return word.text;
+      const previous = words[index - 1].text;
+      const needsSpace = !/\\s$/u.test(previous) && !/^\\s/u.test(word.text)
+        && !/^[,.;:!?%)\\]}…’'”]/u.test(word.text)
+        && !/[([{“‘]$/u.test(previous);
+      return result + (needsSpace ? ' ' : '') + word.text;
+    }, '').trim();
     return {
       time: Math.max(0, Number(line.timestamp || 0) / 1000),
       text,

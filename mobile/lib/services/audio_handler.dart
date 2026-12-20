@@ -20,6 +20,8 @@ class ValoTuneAudioHandler extends BaseAudioHandler with SeekHandler {
   int _generation = 0;
   bool _shuffle = false;
   bool _advanceInProgress = false;
+  bool _loaded = false;
+  Timer? _sleepTimer;
   AudioServiceRepeatMode _repeat = AudioServiceRepeatMode.none;
   String _quality = 'best';
 
@@ -48,6 +50,19 @@ class ValoTuneAudioHandler extends BaseAudioHandler with SeekHandler {
     } catch (error) {
       debugPrint('Audio session configuration failed: $error');
     }
+  }
+
+  Future<void> restoreQueue(List<Song> songs) async {
+    if (songs.isEmpty) return;
+    _songs
+      ..clear()
+      ..addAll(songs);
+    _index = 0;
+    _loaded = false;
+    _buildOrder();
+    queue.add(_songs.map(_toMediaItem).toList(growable: false));
+    mediaItem.add(_toMediaItem(_songs.first));
+    _broadcastState();
   }
 
   Future<void> playSongs(
@@ -122,6 +137,7 @@ class ValoTuneAudioHandler extends BaseAudioHandler with SeekHandler {
       await _player.setAudioSource(
         AudioSource.uri(source, headers: headers, tag: _toMediaItem(song)),
       );
+      _loaded = true;
       if (autoPlay) unawaited(_startPlayback());
       _broadcastState();
     } catch (error) {
@@ -163,7 +179,7 @@ class ValoTuneAudioHandler extends BaseAudioHandler with SeekHandler {
 
   @override
   Future<void> play() async {
-    if (_index < 0 && _songs.isNotEmpty) {
+    if (_index < 0 && _songs.isNotEmpty || !_loaded && _songs.isNotEmpty) {
       await _loadCurrent(autoPlay: true);
       return;
     }
@@ -182,6 +198,8 @@ class ValoTuneAudioHandler extends BaseAudioHandler with SeekHandler {
   @override
   Future<void> stop() async {
     _generation++;
+    _loaded = false;
+    _sleepTimer?.cancel();
     await _player.stop();
     await super.stop();
     _broadcastState();
@@ -229,6 +247,16 @@ class ValoTuneAudioHandler extends BaseAudioHandler with SeekHandler {
     _shuffle = enabled;
     _buildOrder();
     _broadcastState();
+  }
+
+  void setSleepTimer(Duration? duration) {
+    _sleepTimer?.cancel();
+    _sleepTimer = null;
+    if (duration != null) {
+      _sleepTimer = Timer(duration, () {
+        unawaited(stop());
+      });
+    }
   }
 
   Future<void> cycleRepeatMode() async {

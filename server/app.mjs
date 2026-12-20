@@ -312,7 +312,8 @@ app.get('/api/stream', async (req, res) => {
 
       const format = info.chooseFormat({
         type: 'audio',
-        quality: quality === 'data' ? 'worst' : 'best'
+        format: 'any',
+        quality: quality === 'data' ? 'bestefficiency' : 'best'
       });
       if (!format || typeof format.decipher !== 'function') {
         throw new Error('No supported audio-only format was returned for this track.');

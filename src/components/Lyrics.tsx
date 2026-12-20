@@ -92,8 +92,8 @@ async function fromZarz(song: Song, signal: AbortSignal): Promise<Rec | null> {
     const text = words.reduce((result, word, index) => {
       if (!index) return word.text;
       const previous = words[index - 1].text;
-      const needsSpace = !/\\s$/u.test(previous) && !/^\\s/u.test(word.text)
-        && !/^[,.;:!?%)\\]}…’'”]/u.test(word.text)
+      const needsSpace = !/\s$/u.test(previous) && !/^\s/u.test(word.text)
+        && !/^[,.;:!?%)\]}…’'”]/u.test(word.text)
         && !/[([{“‘]$/u.test(previous);
       return result + (needsSpace ? ' ' : '') + word.text;
     }, '').trim();

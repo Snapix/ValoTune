@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import '../models/song.dart';
+import 'native_audio_resolver.dart';
 
 const apiBase = String.fromEnvironment(
   'VALOTUNE_API',
@@ -11,6 +12,7 @@ const apiBase = String.fromEnvironment(
 
 class ValoApi {
   static final http.Client _client = http.Client();
+  static const NativeAudioResolver _nativeResolver = NativeAudioResolver();
 
   static Future<List<Song>> search(String query) async {
     final uri = Uri.parse(apiBase + '/api/search')
@@ -47,6 +49,15 @@ class ValoApi {
     if (song.streamUrl != null && song.streamUrl!.startsWith('https://')) {
       return {'url': song.streamUrl, 'headers': <String, String>{}};
     }
+    // Android prefers the ArchiveTune-derived native youtubei resolver.
+    // Keep the API resolver as a fallback for other platforms and devices
+    // where the native bridge is not installed or cannot resolve the track.
+    final native = await _nativeResolver.resolveStream(
+      videoId: song.videoId,
+      quality: quality,
+    );
+    if (native != null) return native;
+
     final uri = Uri.parse(apiBase + '/api/stream').replace(
       queryParameters: {
         'videoId': song.videoId,

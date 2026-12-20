@@ -308,17 +308,7 @@ app.get('/api/stream', async (req, res) => {
   try {
     const result = await cached('stream:' + videoId + ':' + quality, 45_000, async () => {
       const youtube = await getInnerTubeClient();
-      let info;
-      let lastError;
-      for (const client of ['YTMUSIC_ANDROID', 'WEB']) {
-        try {
-          info = await youtube.getBasicInfo(videoId, client);
-          if (info) break;
-        } catch (error) {
-          lastError = error;
-        }
-      }
-      if (!info) throw lastError || new Error('The provider returned no track information.');
+      const info = await youtube.getBasicInfo(videoId);
 
       const format = info.chooseFormat({
         type: 'audio',
@@ -328,7 +318,7 @@ app.get('/api/stream', async (req, res) => {
         throw new Error('No supported audio-only format was returned for this track.');
       }
 
-      const streamUrl = format.decipher(youtube.session.player);
+      const streamUrl = await format.decipher(youtube.session.player);
       if (typeof streamUrl !== 'string' || !streamUrl.startsWith('https://')) {
         throw new Error('The provider did not return a valid audio stream URL.');
       }

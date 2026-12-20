@@ -58,6 +58,7 @@ void main() {
       ),
     ));
 
+    await tester.ensureVisible(find.text('Clear listening history'));
     await tester.tap(find.text('Clear listening history'));
     await tester.pumpAndSettle();
     expect(cleared, isTrue);

@@ -2,9 +2,10 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { apiBase } from '../shared';
 import type { Settings, Song } from '../types';
 import { detectIndicScript, transliterateIndic } from '../indic';
+import KineticLyrics from './KineticLyrics';
 
-type Word = { text: string; start: number; end: number };
-type Line = { time: number | null; text: string; words?: Word[] };
+export type Word = { text: string; start: number; end: number };
+export type Line = { time: number | null; text: string; words?: Word[] };
 type Rec = { lines: Line[]; synced: boolean; instrumental?: boolean; source: string };
 type Lrc = { trackName?: string; name?: string; artistName?: string; duration?: number; plainLyrics?: string | null; syncedLyrics?: string | null; instrumental?: boolean };
 
@@ -159,7 +160,7 @@ async function fromYtm(song: Song, signal: AbortSignal): Promise<Rec | null> {
   return text.trim() ? { lines: plain(text), synced: false, source: 'YouTube Music' } : null;
 }
 
-export default function LyricsPanel({ song, time, provider, onSeek, className = '', autoScroll = true, syncOffset = 0, fontSize = 'medium', alignment = 'left' }: { song: Song; time: number; provider: Settings['lyricsProvider']; onSeek: (s: number) => void; className?: string; autoScroll?: boolean; syncOffset?: number; fontSize?: 'small' | 'medium' | 'large'; alignment?: 'left' | 'center' }) {
+export default function LyricsPanel({ song, time, provider, onSeek, className = '', autoScroll = true, syncOffset = 0, fontSize = 'medium', alignment = 'left', mode = 'standard' }: { mode?: 'standard' | 'kinetic'; song: Song; time: number; provider: Settings['lyricsProvider']; onSeek: (s: number) => void; className?: string; autoScroll?: boolean; syncOffset?: number; fontSize?: 'small' | 'medium' | 'large'; alignment?: 'left' | 'center' }) {
   const [state, setState] = useState<{ status: 'loading' | 'ready' | 'empty' | 'error'; rec: Rec | null }>({ status: 'loading', rec: null });
   const [retry, setRetry] = useState(0);
   const scroller = useRef<HTMLDivElement>(null);
@@ -223,10 +224,12 @@ export default function LyricsPanel({ song, time, provider, onSeek, className = 
     {state.status === 'error' && <div className="lyrics-state"><p>Lyrics couldn’t be loaded right now.</p><button className="lyrics-retry" onClick={() => setRetry(v => v + 1)}>Try again</button></div>}
     {state.status === 'empty' && <div className="lyrics-state">No lyrics found for this track.</div>}
     {state.status === 'ready' && state.rec?.instrumental && <div className="lyrics-state">This track is instrumental ♪</div>}
-    {state.status === 'ready' && !state.rec?.instrumental && <div ref={scroller} className={`lyrics-scroll${synced ? '' : ' is-plain'}`} data-font-size={fontSize} data-alignment={alignment} onWheel={hold} onTouchMove={hold} onPointerDown={hold} style={{ paddingTop: synced ? pad : 8, paddingBottom: synced ? pad : 24 }}>
-      {lines.map((line, i) => <button key={i} ref={el => { lineEls.current[i] = el; }} disabled={line.time === null} onClick={() => { if (line.time !== null) { holdUntil.current = 0; onSeek(line.time); } }}
-        className={'lyrics-line' + (i === current ? ' is-current' : i < current ? ' is-past' : '')}><span className="lyrics-original">{line.words?.length ? line.words.map((word, wi) => <span key={wi} className={'lyrics-word' + (i === current && wi === activeWord ? ' is-word-current' : i === current && activeWord >= 0 && wi < activeWord ? ' is-word-past' : '')}>{wi > 0 && wordSeparator(line.words![wi - 1].text, word.text) ? ' ' : ''}{word.text}</span>) : line.text}</span>{detectIndicScript(line.text) && <span className="lyrics-romanized" lang="en">{transliterateIndic(line.text)}</span>}</button>)}
-    </div>}
+    {state.status === 'ready' && !state.rec?.instrumental && (mode === 'kinetic'
+      ? <KineticLyrics lines={lines} time={time} syncOffset={syncOffset} onSeek={onSeek} />
+      : <div ref={scroller} className={`lyrics-scroll${synced ? '' : ' is-plain'}`} data-font-size={fontSize} data-alignment={alignment} onWheel={hold} onTouchMove={hold} onPointerDown={hold} style={{ paddingTop: synced ? pad : 8, paddingBottom: synced ? pad : 24 }}>
+          {lines.map((line, i) => <button key={i} ref={el => { lineEls.current[i] = el; }} disabled={line.time === null} onClick={() => { if (line.time !== null) { holdUntil.current = 0; onSeek(line.time); } }}
+            className={'lyrics-line' + (i === current ? ' is-current' : i < current ? ' is-past' : '')}><span className="lyrics-original">{line.words?.length ? line.words.map((word, wi) => <span key={wi} className={'lyrics-word' + (i === current && wi === activeWord ? ' is-word-current' : i === current && activeWord >= 0 && wi < activeWord ? ' is-word-past' : '')}>{wi > 0 && wordSeparator(line.words![wi - 1].text, word.text) ? ' ' : ''}{word.text}</span>) : line.text}</span>{detectIndicScript(line.text) && <span className="lyrics-romanized" lang="en">{transliterateIndic(line.text)}</span>}</button>)}
+        </div>)}
 
   </section>;
 }

@@ -12,7 +12,7 @@ type Playlist = { id: string; name: string; songs: Song[]; createdAt: string; up
 export default function FullscreenPlayer({ player, song, liked, onLike, playlists, onAddToPlaylist, onCreatePlaylist, volume, onVolume, provider, onClose, lyricsAutoScroll = true, lyricsSyncOffset = 0, lyricsFontSize = 'medium', lyricsAlignment = 'left' }: {
   player: P; song: Song; liked: boolean; onLike: () => void; playlists: Playlist[]; onAddToPlaylist: (playlistId: string) => void; onCreatePlaylist: (name: string) => void; volume: number; onVolume: (v: number) => void; provider: Settings['lyricsProvider']; onClose: () => void; lyricsAutoScroll?: boolean; lyricsSyncOffset?: number; lyricsFontSize?: 'small' | 'medium' | 'large'; lyricsAlignment?: 'left' | 'center';
 }) {
-  const [view, setView] = useState<'player' | 'lyrics'>('player');
+  const [view, setView] = useState<'player' | 'lyrics' | 'kinetic'>('player');
   const [playlistPicker, setPlaylistPicker] = useState(false);
   const [newPlaylistName, setNewPlaylistName] = useState('');
   const closeBtn = useRef<HTMLButtonElement>(null);
@@ -42,6 +42,7 @@ export default function FullscreenPlayer({ player, song, liked, onLike, playlist
       <div className="fs-tabs" role="tablist" aria-label="Player view">
         <button role="tab" aria-selected={view === 'player'} className={view === 'player' ? 'active' : ''} onClick={() => setView('player')}>Player</button>
         <button role="tab" aria-selected={view === 'lyrics'} className={view === 'lyrics' ? 'active' : ''} onClick={() => setView('lyrics')}>Lyrics</button>
+        <button role="tab" aria-selected={view === 'kinetic'} className={view === 'kinetic' ? 'active' : ''} onClick={() => setView('kinetic')}>3D Lyrics</button>
       </div>
     </header>
     <div className="fs-body">
@@ -54,7 +55,7 @@ export default function FullscreenPlayer({ player, song, liked, onLike, playlist
         <button className="fs-icon" onClick={player.next} aria-label="Next track"><NextIcon size={30} /></button>
       </div>
       <div className="fs-volume"><VolumeIcon size={20} aria-hidden="true" /><ElasticSlider value={volume} onChange={onVolume} ariaLabel="Playback volume" /></div>
-      <LyricsPanel className="fs-lyrics" song={song} time={player.time} provider={provider} onSeek={player.seek} autoScroll={lyricsAutoScroll} syncOffset={lyricsSyncOffset} fontSize={lyricsFontSize} alignment={lyricsAlignment} />
+      <LyricsPanel className="fs-lyrics" song={song} time={player.time} provider={provider} onSeek={player.seek} autoScroll={lyricsAutoScroll} syncOffset={lyricsSyncOffset} fontSize={lyricsFontSize} alignment={lyricsAlignment} mode={view === 'kinetic' ? 'kinetic' : 'standard'} />
     </div>
     
     {playlistPicker && <div className="playlist-picker-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setPlaylistPicker(false); }}><section className="playlist-picker" role="dialog" aria-modal="true" aria-labelledby="playlist-picker-title"><header><div><small className="eyebrow">SAVE THIS SONG</small><h2 id="playlist-picker-title">Add to playlist</h2><p>{song.name}</p></div><button className="btn" onClick={() => setPlaylistPicker(false)} aria-label="Close">✕</button></header><div className="playlist-picker-list">{playlists.length ? playlists.map(playlist => { const exists = playlist.songs.some(track => track.videoId === song.videoId); return <button key={playlist.id} disabled={exists} onClick={() => { onAddToPlaylist(playlist.id); setPlaylistPicker(false); }}><span className="playlist-picker-icon">♫</span><span><b>{playlist.name}</b><small>{playlist.songs.length} songs</small></span><strong>{exists ? 'Added' : '＋'}</strong></button>; }) : <p className="playlist-picker-empty">You haven’t created a playlist yet. Create one below.</p>}</div><form className="playlist-picker-create" onSubmit={event => { event.preventDefault(); if (!newPlaylistName.trim()) return; onCreatePlaylist(newPlaylistName); setNewPlaylistName(''); setPlaylistPicker(false); }}><input value={newPlaylistName} onChange={event => setNewPlaylistName(event.target.value)} maxLength={48} placeholder="Create a new playlist" aria-label="New playlist name" /><button className="btn sync-primary" type="submit" disabled={!newPlaylistName.trim()}>Create & add</button></form></section></div>}

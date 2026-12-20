@@ -32,6 +32,7 @@ class ValoStorage {
   List<Song> get liked => _readSongs('valotune.liked');
   List<Song> get recent => _readSongs('valotune.recent');
   List<Song> get downloads => _readSongs('valotune.downloads');
+  List<Song> get queue => _readSongs('valotune.queue');
 
   Future<void> saveLiked(List<Song> songs) =>
       _writeSongs('valotune.liked', songs);
@@ -39,6 +40,8 @@ class ValoStorage {
       _writeSongs('valotune.recent', songs);
   Future<void> saveDownloads(List<Song> songs) =>
       _writeSongs('valotune.downloads', songs);
+  Future<void> saveQueue(List<Song> songs) =>
+      _writeSongs('valotune.queue', songs);
 
   Map<String, List<Song>> get playlists {
     final raw = _prefs.getString('valotune.playlists');

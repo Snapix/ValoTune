@@ -52,6 +52,49 @@ async function fromLrclib(song: Song, signal: AbortSignal): Promise<Rec | null> 
   }
   return null;
 }
+
+type ZarzDetail = { text?: string; part?: boolean; timestamp?: number; endtime?: number };
+type ZarzPayload = { type?: string; content?: Array<{ timestamp?: number; text?: ZarzDetail[]; background?: boolean; backgroundText?: ZarzDetail[] }> ; plain?: string };
+async function fromZarz(song: Song, signal: AbortSignal): Promise<Rec | null> {
+  const params = new URLSearchParams({
+    title: cleanTitle(song.name),
+    artist: firstArtist(song.artist),
+    duration: String(Math.max(0, Math.round(song.duration))),
+  });
+  const res = await fetch(`${apiBase}/api/zarz-lyrics?${params}`, { signal });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error('Zarz-LRC lyrics unavailable');
+  const data = await res.json() as ZarzPayload;
+  const kind = String(data.type || '').toLowerCase();
+  if (kind === 'unsynced' && data.plain?.trim()) return { lines: plain(data.plain), synced: false, source: 'Zarz-LRC' };
+  if (!Array.isArray(data.content)) return null;
+  const lines: Line[] = data.content.map(line => {
+    const details = Array.isArray(line.text) ? line.text : [];
+    const words: Word[] = [];
+    for (const detail of details) {
+      const text = String(detail.text || '');
+      if (!text) continue;
+      const start = Math.max(0, Number(detail.timestamp ?? line.timestamp ?? 0) / 1000);
+      const end = Math.max(start, Number(detail.endtime ?? detail.timestamp ?? line.timestamp ?? 0) / 1000);
+      if (detail.part && words.length) {
+        const previous = words[words.length - 1];
+        previous.text += text;
+        previous.end = Math.max(previous.end, end);
+      } else {
+        words.push({ text, start, end });
+      }
+    }
+    const text = details.map(detail => String(detail.text || '') + (detail.part ? '' : ' ')).join('').trim();
+    return {
+      time: Math.max(0, Number(line.timestamp || 0) / 1000),
+      text,
+      ...(words.length ? { words } : {}),
+    };
+  }).filter(line => line.text);
+  if (lines.length) return { lines, synced: kind !== 'unsynced', source: 'Zarz-LRC' };
+  return data.plain?.trim() ? { lines: plain(data.plain), synced: false, source: 'Zarz-LRC' } : null;
+}
+
 async function fromLiriQo(song: Song, signal: AbortSignal): Promise<Rec | null> {
   // Keep one stable client ID per ValoTune installation; the server forwards it to LiriQo.
   let clientId = localStorage.getItem('vt:liriqo-client-id');
@@ -117,7 +160,7 @@ export default function LyricsPanel({ song, time, provider, onSeek, className = 
     setState({ status: 'loading', rec: null });
     scroller.current?.scrollTo({ top: 0 });
     (async () => {
-      const providers = { lrclib: [fromLrclib, fromLiriQo, fromYtm], liriqo: [fromLiriQo, fromLrclib, fromYtm], ytmusic: [fromYtm, fromLiriQo, fromLrclib] } as const;
+      const providers = { zarz: [fromZarz, fromLiriQo, fromLrclib, fromYtm], lrclib: [fromLrclib, fromZarz, fromLiriQo, fromYtm], liriqo: [fromLiriQo, fromZarz, fromLrclib, fromYtm], ytmusic: [fromYtm, fromZarz, fromLiriQo, fromLrclib] } as const;
       const order = providers[provider];
       let failed = 0;
       for (const source of order) {
@@ -170,7 +213,7 @@ export default function LyricsPanel({ song, time, provider, onSeek, className = 
     {state.status === 'ready' && state.rec?.instrumental && <div className="lyrics-state">This track is instrumental ♪</div>}
     {state.status === 'ready' && !state.rec?.instrumental && <div ref={scroller} className={`lyrics-scroll${synced ? '' : ' is-plain'}`} data-font-size={fontSize} data-alignment={alignment} onWheel={hold} onTouchMove={hold} onPointerDown={hold} style={{ paddingTop: synced ? pad : 8, paddingBottom: synced ? pad : 24 }}>
       {lines.map((line, i) => <button key={i} ref={el => { lineEls.current[i] = el; }} disabled={line.time === null} onClick={() => { if (line.time !== null) { holdUntil.current = 0; onSeek(line.time); } }}
-        className={'lyrics-line' + (i === current ? ' is-current' : i < current ? ' is-past' : '')}><span className="lyrics-original">{line.words?.length ? line.words.map((word, wi) => <span key={wi} className={'lyrics-word' + (i === current && wi === activeWord ? ' is-word-current' : i === current && activeWord >= 0 && wi < activeWord ? ' is-word-past' : '')}>{word.text}</span>) : line.text}</span>{detectIndicScript(line.text) && <span className="lyrics-romanized" lang="en">{transliterateIndic(line.text)}</span>}</button>)}
+        className={'lyrics-line' + (i === current ? ' is-current' : i < current ? ' is-past' : '')}><span className="lyrics-original">{line.words?.length ? line.words.map((word, wi) => <span key={wi} className={'lyrics-word' + (i === current && wi === activeWord ? ' is-word-current' : i === current && activeWord >= 0 && wi < activeWord ? ' is-word-past' : '')}>{wi > 0 ? ' ' : ''}{word.text}</span>) : line.text}</span>{detectIndicScript(line.text) && <span className="lyrics-romanized" lang="en">{transliterateIndic(line.text)}</span>}</button>)}
     </div>}
 
   </section>;

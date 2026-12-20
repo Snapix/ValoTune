@@ -42,7 +42,6 @@ export default function KineticLyrics({ lines, time, syncOffset = 0, onSeek }: {
   onSeek: (seconds: number) => void;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const stageRef = useRef<HTMLDivElement>(null);
   const wordRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const words = useMemo(() => buildWords(lines), [lines]);
   const currentTime = time + syncOffset / 1000;
@@ -69,6 +68,8 @@ export default function KineticLyrics({ lines, time, syncOffset = 0, onSeek }: {
     const context = canvas?.getContext('2d');
     if (!canvas || !context) return;
     const media = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const app = document.querySelector('.app');
+    const reduced = () => media.matches || app?.getAttribute('data-reduce-motion') === 'true';
     let width = 0, height = 0, frame = 0, lastDraw = 0;
     const particles = Array.from({ length: 34 }, (_, index) => ({
       x: seeded(index + 1), y: seeded(index + 81), speed: 0.018 + seeded(index + 141) * 0.035,
@@ -82,9 +83,14 @@ export default function KineticLyrics({ lines, time, syncOffset = 0, onSeek }: {
       canvas.height = Math.max(1, Math.round(height * dpr));
       context.setTransform(dpr, 0, 0, dpr, 0, 0);
     };
+    const stop = () => {
+      if (frame) cancelAnimationFrame(frame);
+      frame = 0;
+    };
     const draw = (now: number) => {
+      if (reduced() || document.visibilityState !== 'visible') { frame = 0; return; }
       frame = requestAnimationFrame(draw);
-      if (media.matches || document.visibilityState !== 'visible' || now - lastDraw < 40) return;
+      if (now - lastDraw < 40) return;
       lastDraw = now;
       context.clearRect(0, 0, width, height);
       for (const particle of particles) {
@@ -98,17 +104,29 @@ export default function KineticLyrics({ lines, time, syncOffset = 0, onSeek }: {
       }
       context.globalAlpha = 1;
     };
+    const start = () => {
+      if (!frame && !reduced() && document.visibilityState === 'visible') frame = requestAnimationFrame(draw);
+    };
+    const onPreferenceChange = () => { if (reduced()) stop(); else start(); };
+    const onVisibilityChange = () => { if (document.visibilityState === 'visible') start(); else stop(); };
     resize();
     const observer = new ResizeObserver(resize);
     observer.observe(canvas);
-    frame = requestAnimationFrame(draw);
-    return () => { cancelAnimationFrame(frame); observer.disconnect(); };
+    const appObserver = app ? new MutationObserver(onPreferenceChange) : null;
+    appObserver?.observe(app!, { attributes: true, attributeFilter: ['data-reduce-motion'] });
+    media.addEventListener('change', onPreferenceChange);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    start();
+    return () => {
+      stop();
+      observer.disconnect();
+      appObserver?.disconnect();
+      media.removeEventListener('change', onPreferenceChange);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
   }, []);
 
   useEffect(() => {
-    const stage = stageRef.current;
-    if (!stage) return;
-    stage.style.setProperty('--kinetic-progress', String(hasTiming ? Math.min(1, Math.max(0, currentTime / Math.max(1, words[words.length - 1]?.end || currentTime))) : 0));
     wordRefs.current.forEach((element, index) => {
       if (!element) return;
       const word = visible[index];
@@ -138,7 +156,7 @@ export default function KineticLyrics({ lines, time, syncOffset = 0, onSeek }: {
     <div className="kinetic-ambient" aria-hidden="true" />
     <div className="kinetic-topline"><span>VALOTUNE / KINETIC</span><span>{hasTiming ? 'SYNCED MOTION' : 'UNSYNCED LYRICS'}</span></div>
     <div className="kinetic-viewport">
-      <div className="kinetic-word-field" ref={stageRef}>
+      <div className="kinetic-word-field">
         {visible.map((word, index) => {
           const distance = word.index - activeIndex;
           const color = PALETTE[word.index % PALETTE.length];

@@ -21,6 +21,19 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v4
 
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install and verify ValoTune API dependencies
+        run: |
+          npm install --no-audit --no-fund
+          node --check server/app.mjs
+          node --input-type=module -e "import('youtubei.js').then(m => { if (!m.Innertube || !m.Platform || !m.UniversalCache) process.exit(1); console.log('YouTube.js stream resolver exports verified'); })"
+          npm run build
+
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:

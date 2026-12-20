@@ -1,8 +1,6 @@
 #!/usr/bin/env python3
 """Install the ArchiveTune-derived Android resolver into Flutter's generated Android project."""
-
 from __future__ import annotations
-
 import re
 import shutil
 from pathlib import Path
@@ -12,7 +10,6 @@ NATIVE_ROOT = MOBILE_ROOT / "native" / "android"
 ANDROID_ROOT = MOBILE_ROOT / "android"
 APP_ROOT = ANDROID_ROOT / "app"
 MAIN_ROOT = APP_ROOT / "src" / "main"
-
 DEPENDENCIES = [
     'implementation("io.github.dokar3:quickjs-kt:1.0.18")',
     'implementation("com.squareup.okhttp3:okhttp:5.5.1")',
@@ -24,21 +21,17 @@ GROOVY_DEPENDENCIES = [
     "implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0'",
 ]
 
-
 def fail(message: str) -> None:
     raise SystemExit(f"[install_android_native_resolver] {message}")
-
 
 def copy_tree(source: Path, destination: Path) -> None:
     if not source.exists():
         fail(f"missing native source directory: {source}")
     shutil.copytree(source, destination, dirs_exist_ok=True)
 
-
 def package_name(main_activity: Path) -> str:
     match = re.search(r"^package\s+([\w.]+)", main_activity.read_text(), re.MULTILINE)
     return match.group(1) if match else "com.snapix.valotune"
-
 
 def install_main_activity(main_activity: Path) -> None:
     package = package_name(main_activity)
@@ -70,7 +63,6 @@ class MainActivity : AudioServiceActivity() {{
 """
     )
 
-
 def patch_manifest(manifest: Path) -> None:
     text = manifest.read_text()
     permission = '    <uses-permission android:name="android.permission.INTERNET" />\n'
@@ -79,7 +71,6 @@ def patch_manifest(manifest: Path) -> None:
             fail("AndroidManifest.xml does not contain an application element")
         text = text.replace("    <application", permission + "    <application", 1)
     manifest.write_text(text)
-
 
 def dependency_coordinate(declaration: str) -> str:
     match = re.search(r"""["']([^"']+)["']""", declaration)
@@ -90,7 +81,6 @@ def dependency_coordinate(declaration: str) -> str:
         fail(f"invalid Gradle dependency coordinate: {declaration}")
     return ":".join(parts[:2])
 
-
 def patch_build_gradle(path: Path, groovy: bool) -> None:
     text = path.read_text()
     text = re.sub(r"minSdk\s*=\s*(?:\d+|flutter\.minSdkVersion)", "minSdk = 26", text)
@@ -99,7 +89,6 @@ def patch_build_gradle(path: Path, groovy: bool) -> None:
         "minSdkVersion 26",
         text,
     )
-
     declarations = GROOVY_DEPENDENCIES if groovy else DEPENDENCIES
     missing = [
         declaration
@@ -110,15 +99,28 @@ def patch_build_gradle(path: Path, groovy: bool) -> None:
     if missing:
         lines = text.splitlines()
         block_index = next(
-            (index for index, line in enumerate(lines)
-             if re.match(r"^\s*dependencies\s*\{\s*$", line)),
+            (
+                index
+                for index, line in enumerate(lines)
+                if re.match(r"^\s*dependencies\s*\{\s*$", line)
+            ),
             None,
         )
         if block_index is None:
-            fail(f"dependencies block not found in {path}")
-        indent = lines[block_index][: len(lines[block_index]) - len(lines[block_index].lstrip())] + "    "
-        lines[block_index + 1:block_index + 1] = [indent + item for item in missing]
-        text = "\n".join(lines) + ("\n" if text.endswith("\n") else "")
+            # Flutter's generated app templates can omit a dependencies block.
+            block = ["dependencies {", *["    " + item for item in missing], "}"]
+            text = text.rstrip() + "\n\n" + "\n".join(block) + "\n"
+        else:
+            indent = (
+                lines[block_index][
+                    : len(lines[block_index]) - len(lines[block_index].lstrip())
+                ]
+                + "    "
+            )
+            lines[block_index + 1 : block_index + 1] = [
+                indent + item for item in missing
+            ]
+            text = "\n".join(lines) + ("\n" if text.endswith("\n") else "")
 
     still_missing = [
         dependency_coordinate(declaration)
@@ -126,27 +128,27 @@ def patch_build_gradle(path: Path, groovy: bool) -> None:
         if f"{dependency_coordinate(declaration)}:" not in text
     ]
     if still_missing:
-        fail("failed to add required Android dependencies: " + ", ".join(still_missing))
+        fail(
+            "failed to add required Android dependencies: "
+            + ", ".join(still_missing)
+        )
     if not re.search(r"minSdk\s*=\s*26|minSdkVersion\s+26", text):
         fail("could not set Android minSdk to 26 for the ArchiveTune resolver")
 
     path.write_text(text)
 
-
 def main() -> None:
     if not APP_ROOT.exists():
         fail(
-            "generated Android project not found. Run "
-            "`flutter create --platforms=android --org com.snapix.valotune .` first."
+            "generated Android project not found. Run flutter create "
+            "--platforms=android --org com.snapix.valotune . first."
         )
-
     copy_tree(NATIVE_ROOT / "kotlin", MAIN_ROOT / "kotlin")
     copy_tree(NATIVE_ROOT / "assets", MAIN_ROOT / "assets")
-
-    main_activities = list((MAIN_ROOT / "kotlin").rglob("MainActivity.kt"))
-    if not main_activities:
+    activities = list((MAIN_ROOT / "kotlin").rglob("MainActivity.kt"))
+    if not activities:
         fail("MainActivity.kt not found in generated Android project")
-    install_main_activity(main_activities[0])
+    install_main_activity(activities[0])
     patch_manifest(MAIN_ROOT / "AndroidManifest.xml")
 
     gradle_kts = APP_ROOT / "build.gradle.kts"
@@ -157,9 +159,10 @@ def main() -> None:
         patch_build_gradle(gradle_groovy, groovy=True)
     else:
         fail("app/build.gradle.kts or app/build.gradle not found")
-
-    print("[install_android_native_resolver] installed ArchiveTune sources and verified all Android dependencies")
-
+    print(
+        "[install_android_native_resolver] installed ArchiveTune sources "
+        "and verified all Android dependencies"
+    )
 
 if __name__ == "__main__":
     main()

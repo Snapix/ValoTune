@@ -18,28 +18,18 @@ The Flutter application lives in `mobile/`. It uses the ValoTune API for discove
 
 ## Playback path
 
-1. The Flutter client searches through `/api/search`, which supplies track metadata and the YouTube video ID.
-2. Before online playback, the app calls `/api/stream`.
-3. The server uses YouTube.js / InnerTube to request and decipher an audio-only format, then returns a short-lived Google Video URL.
-4. The Android player streams the resolved URL through ExoPlayer. Local and downloaded files use the same player instance.
+1. Flutter searches through `/api/search`, which supplies track metadata and the YouTube video ID.
+2. On Android, `ValoApi.resolveStream` calls the ArchiveTune-derived native resolver through a Flutter method channel. The native resolver uses its bundled youtubei.js runtime, QuickJS and OkHttp to obtain the direct audio URL and required request headers.
+3. If the native resolver is unavailable or cannot resolve a track, ValoTune falls back to `/api/stream`. Other platforms use the API resolver directly.
+4. The direct URL and headers are handed to the existing `just_audio` player, which uses ExoPlayer on Android. Local and downloaded files use the same player instance.
 
-**Known limitation:** the server-side InnerTube route is currently experimental and is not yet a verified online playback source. The preview deployment was tested against multiple public video IDs and returned HTTP 502 because the upstream responses did not include a usable decipherable audio URL. ArchiveTune handles additional device-bound playback authentication and proof-of-origin tokens; this server-side prototype does not. Therefore, online YouTube playback must be treated as unavailable/unverified until a supported resolver is implemented and tested end-to-end. Local imported audio and downloaded files use the same ExoPlayer-backed player. This resolver is not an official YouTube API and is not affiliated with YouTube.
+**Verification boundary:** the native resolver is now connected to the Flutter playback path and its Android build integration is checked in CI. A successful APK build does not by itself prove online playback on a physical device; end-to-end device playback still needs testing. YouTube may also change its player scripts or authentication requirements. This resolver is not an official YouTube API and is not affiliated with YouTube or Google.
 
-## Android online audio resolution
+## Android native resolver
 
-On Android, online tracks are resolved first by the ArchiveTune-derived
-youtubei implementation included in `ValoTune-ArchiveTune-Android-source.zip`.
-The build workflow extracts its Kotlin and JavaScript runtime sources, installs
-the method-channel bridge, and adds the QuickJS, OkHttp, and coroutine runtime
-dependencies to the generated Android project. The resolved direct audio URL
-and required request headers are then passed to the Media3/ExoPlayer-backed
-`just_audio` player. If the native resolver is unavailable, the app falls back
-to the ValoTune `/api/stream` endpoint.
+The native Kotlin implementation and JavaScript runtime are extracted from `ValoTune-ArchiveTune-Android-source.zip` during the Android build. The checked-in integration script at `mobile/scripts/install_android_native_resolver.py` installs the method-channel bridge, adds the required QuickJS, OkHttp and coroutine dependencies, and sets the Android minimum SDK required by the resolver.
 
-The resolver uses YouTube InnerTube/player-script behavior and is not an
-official YouTube API. Availability can still change when YouTube changes its
-player or authentication requirements. ArchiveTune-derived files retain their
-GPL-3.0 notices; see the repository's `THIRD_PARTY_NOTICES.md`.
+The build workflow verifies that the native sources, runtime bundle, method channel and all three Gradle dependencies are present before compiling the APK. ArchiveTune-derived source files retain their GPL-3.0 notices; see `THIRD_PARTY_NOTICES.md` and `THIRD_PARTY_LICENSES/ArchiveTune-GPLv3.txt`.
 
 ## Android background service
 
@@ -56,8 +46,8 @@ flutter test
 flutter build apk --debug --dart-define=VALOTUNE_API=https://valotune.vercel.app
 ```
 
-The GitHub Actions workflow also checks the Node API dependencies and stream-resolver exports, validates the generated APK as a ZIP/APK, and verifies the downloaded artifact checksum.
+The GitHub Actions workflow checks the Node API dependencies, validates the generated native Android project, runs Dart analysis and tests, checks the APK archive/metadata, uploads it, and verifies the downloaded artifact checksum.
 
 ## Reference and implementation boundary
 
-ArchiveTune was used as an architectural and UI reference for stream resolution, persistent playback, queue/media-session behavior and settings organization. Its source files were not copied into ValoTune. The Flutter playback integration is implemented independently with Flutter plugins and the existing ValoTune API.
+ArchiveTune's Android youtubei resolver and runtime are included in the checked-in reference archive and installed into the generated Android project at build time. ValoTune retains its Flutter UI, audio handler and API fallback. The derived Android source is distributed with the required GPL-3.0 notices and license.

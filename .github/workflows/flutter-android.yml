@@ -11,6 +11,7 @@ on:
       - "api/**"
       - "package.json"
       - "package-lock.json"
+      - "ValoTune-ArchiveTune-Android-source.zip"
       - ".github/workflows/flutter-android.yml"
 
 permissions:
@@ -54,6 +55,7 @@ jobs:
         run: |
           python3 - <<'PY'
           from pathlib import Path
+
           path = Path("android/app/src/main/AndroidManifest.xml")
           manifest = path.read_text()
           permissions = """    <uses-permission android:name="android.permission.INTERNET" />
@@ -63,7 +65,10 @@ jobs:
               <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
           """
           if "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" not in manifest:
+              if "<application" not in manifest:
+                  raise SystemExit("AndroidManifest.xml has no application element")
               manifest = manifest.replace("    <application", permissions + "    <application", 1)
+
           service = """        <service
                       android:name="com.ryanheise.audioservice.AudioService"
                       android:foregroundServiceType="mediaPlayback"
@@ -81,18 +86,10 @@ jobs:
                   </receiver>
           """
           if "com.ryanheise.audioservice.AudioService" not in manifest:
+              if "</application>" not in manifest:
+                  raise SystemExit("AndroidManifest.xml has no closing application element")
               manifest = manifest.replace("    </application>", service + "    </application>", 1)
           path.write_text(manifest)
-
-          # audio_service requires its activity base class to share the media-service engine.
-          main_activity = next(Path("android/app/src/main/kotlin").rglob("MainActivity.kt"))
-          activity = main_activity.read_text()
-          activity = activity.replace(
-              "import io.flutter.embedding.android.FlutterActivity",
-              "import com.ryanheise.audioservice.AudioServiceActivity",
-          )
-          activity = activity.replace(": FlutterActivity()", ": AudioServiceActivity()")
-          main_activity.write_text(activity)
           PY
 
       - name: Extract ArchiveTune resolver sources from the checked-in reference archive
@@ -110,16 +107,14 @@ jobs:
               selected = [
                   name for name in source.namelist()
                   if name.startswith(prefix + "native/")
-                  or name in {
-                      prefix + "scripts/install_android_native_resolver.py",
-                      prefix + "lib/services/native_audio_resolver.dart",
-                  }
+                  or name == prefix + "lib/services/native_audio_resolver.dart"
               ]
               required = {
-                  prefix + "scripts/install_android_native_resolver.py",
                   prefix + "lib/services/native_audio_resolver.dart",
                   prefix + "native/android/kotlin/com/snapix/valotune/audio/ArchiveTuneAudioResolver.kt",
+                  prefix + "native/android/kotlin/com/snapix/valotune/archivetune/morideobfuscator/youtubei/YoutubeiResolver.kt",
                   prefix + "native/android/assets/youtubei/youtubei.bundle.js",
+                  prefix + "native/android/assets/youtubei/runtime-polyfills.js",
               }
               missing = required.difference(selected)
               if missing:
@@ -131,12 +126,51 @@ jobs:
                   destination = Path("mobile") / relative
                   destination.parent.mkdir(parents=True, exist_ok=True)
                   destination.write_bytes(source.read(name))
-          print(f"Extracted {len(selected)} ArchiveTune resolver files")
+          print(f"Extracted {len(selected)} ArchiveTune resolver source and runtime files")
           PY
 
       - name: Install ArchiveTune native Android resolver
         working-directory: mobile
         run: python3 scripts/install_android_native_resolver.py
+
+      - name: Verify ArchiveTune native installation
+        run: |
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+
+          app = Path("mobile/android/app")
+          gradle = next((path for path in (app / "build.gradle.kts", app / "build.gradle") if path.is_file()), None)
+          if gradle is None:
+              raise SystemExit("Generated Android app Gradle file is missing")
+          gradle_text = gradle.read_text()
+          required_dependencies = (
+              "io.github.dokar3:quickjs-kt:1.0.18",
+              "com.squareup.okhttp3:okhttp:5.5.1",
+              "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0",
+          )
+          missing = [dependency for dependency in required_dependencies if dependency not in gradle_text]
+          if missing:
+              raise SystemExit("Missing native resolver Gradle dependencies: " + ", ".join(missing))
+          if not re.search(r"minSdk\s*=\s*26|minSdkVersion\s+26", gradle_text):
+              raise SystemExit("ArchiveTune Android resolver requires minSdk 26")
+          sources = app / "src/main/kotlin"
+          required_sources = (
+              "com/snapix/valotune/audio/ArchiveTuneAudioResolver.kt",
+              "com/snapix/valotune/archivetune/morideobfuscator/youtubei/YoutubeiResolver.kt",
+              "com/snapix/valotune/archivetune/morideobfuscator/youtubei/YoutubeiQuickJsWorker.kt",
+          )
+          missing_sources = [path for path in required_sources if not (sources / path).is_file()]
+          if missing_sources:
+              raise SystemExit("Missing ArchiveTune Kotlin sources: " + ", ".join(missing_sources))
+          asset = app / "src/main/assets/youtubei/youtubei.bundle.js"
+          if not asset.is_file() or asset.stat().st_size == 0:
+              raise SystemExit("ArchiveTune youtubei.js runtime bundle is missing or empty")
+          activities = list(sources.rglob("MainActivity.kt"))
+          if not activities or "com.snapix.valotune/audio_resolver" not in activities[0].read_text():
+              raise SystemExit("ArchiveTune Flutter method channel was not installed in MainActivity")
+          print("ArchiveTune source tree, method channel, QuickJS, OkHttp, coroutines and minSdk verified")
+          PY
 
       - name: Clean previous build outputs
         working-directory: mobile
@@ -166,10 +200,11 @@ jobs:
           test -s "$APK"
           echo "APK size: $(stat -c%s "$APK") bytes"
           file "$APK"
-          unzip -t "$APK"
+          unzip -tq "$APK"
           AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
           test -n "$AAPT"
-          "$AAPT" dump badging "$APK" | head -n 1
+          "$AAPT" dump badging "$APK" > /tmp/valotune-apk-badging.txt
+          head -n 1 /tmp/valotune-apk-badging.txt
           mkdir -p mobile/dist
           cp "$APK" mobile/dist/ValoTune-debug.apk
           (
@@ -198,5 +233,5 @@ jobs:
           set -euo pipefail
           cd /tmp/valotune-artifact-check
           test -s ValoTune-debug.apk
-          unzip -t ValoTune-debug.apk
+          unzip -tq ValoTune-debug.apk
           sha256sum -c SHA256SUMS.txt

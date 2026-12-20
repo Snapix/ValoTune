@@ -23,7 +23,7 @@ function buildWords(lines: KineticLine[]): KineticWord[] {
     const tokens = line.text.trim().split(/\s+/u).filter(Boolean);
     if (!tokens.length) return;
     const nextTime = lines.slice(lineIndex + 1).find(item => item.time !== null)?.time;
-    const duration = line.time === null ? null : Math.max(1.2, Math.min(7, (nextTime ?? line.time + 3.2) - line.time));
+    const duration = line.time === null ? null : Math.max(0.25, Math.min(7, (nextTime ?? line.time + 3.2) - line.time));
     const step = duration === null ? null : duration / tokens.length;
     tokens.forEach((text, index) => result.push({
       text,
@@ -99,6 +99,7 @@ export default function KineticLyrics({ lines, time, syncOffset = 0, onSeek }: {
       const y = distance === 0 ? 0 : point.y;
       const z = distance === 0 ? 0 : point.z;
       element.style.transitionDuration = motionMs + 'ms';
+      if (distance === 0) element.style.animationDuration = motionMs + 'ms';
       element.style.transform = 'translate(-50%,-50%) translate3d(' + x + 'px, ' + y + 'px, ' + z + 'px) rotateX(' + rotateX + 'deg) rotateY(' + rotateY + 'deg)';
       element.style.opacity = String(distance === 0 ? 1 : Math.max(.12, .72 - Math.abs(distance) * .055));
       element.style.zIndex = String(100 - Math.abs(distance));

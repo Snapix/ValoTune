@@ -90,7 +90,7 @@ export default function KineticLyrics({ lines, time, syncOffset = 0, onSeek }: {
     });
 
     const target = pointFor(activeIndex);
-    field.style.transform = `translate3d(${-target.x}px, ${-target.y}px, ${-target.z}px) scale(1.9)`;
+    field.style.transform = `translate3d(${-target.x * 1.9}px, ${-target.y * 1.9}px, ${-target.z * 1.9}px) scale(1.9)`;
   }, [visible, activeIndex, hasTiming, currentTime, words]);
 
   if (!words.length) {

@@ -23,6 +23,7 @@ const cleanTitle = (t: string) => t
   .replace(/[([][^)\]]*(official|video|audio|lyric|remaster|visuali[sz]er|hd|4k|feat|ft\.?|prod|from)[^)\]]*[)\]]/gi, '')
   .replace(/\s+-\s+(official|lyric|audio|video|remaster).*$/i, '').replace(/\s{2,}/g, ' ').trim() || t;
 const firstArtist = (a: string) => a.split(/,|&| x | feat\.? | ft\.? /i)[0].trim();
+const wordSeparator = (previous: string, next: string) => !/^[,.;:!?%)\]}…’'”]/u.test(next) && !/[([{“‘]$/u.test(previous);
 
 function toRec(item: Lrc): Rec {
   if (item.instrumental) return { lines: [], synced: false, instrumental: true, source: 'LRCLIB' };
@@ -213,7 +214,7 @@ export default function LyricsPanel({ song, time, provider, onSeek, className = 
     {state.status === 'ready' && state.rec?.instrumental && <div className="lyrics-state">This track is instrumental ♪</div>}
     {state.status === 'ready' && !state.rec?.instrumental && <div ref={scroller} className={`lyrics-scroll${synced ? '' : ' is-plain'}`} data-font-size={fontSize} data-alignment={alignment} onWheel={hold} onTouchMove={hold} onPointerDown={hold} style={{ paddingTop: synced ? pad : 8, paddingBottom: synced ? pad : 24 }}>
       {lines.map((line, i) => <button key={i} ref={el => { lineEls.current[i] = el; }} disabled={line.time === null} onClick={() => { if (line.time !== null) { holdUntil.current = 0; onSeek(line.time); } }}
-        className={'lyrics-line' + (i === current ? ' is-current' : i < current ? ' is-past' : '')}><span className="lyrics-original">{line.words?.length ? line.words.map((word, wi) => <span key={wi} className={'lyrics-word' + (i === current && wi === activeWord ? ' is-word-current' : i === current && activeWord >= 0 && wi < activeWord ? ' is-word-past' : '')}>{wi > 0 ? ' ' : ''}{word.text}</span>) : line.text}</span>{detectIndicScript(line.text) && <span className="lyrics-romanized" lang="en">{transliterateIndic(line.text)}</span>}</button>)}
+        className={'lyrics-line' + (i === current ? ' is-current' : i < current ? ' is-past' : '')}><span className="lyrics-original">{line.words?.length ? line.words.map((word, wi) => <span key={wi} className={'lyrics-word' + (i === current && wi === activeWord ? ' is-word-current' : i === current && activeWord >= 0 && wi < activeWord ? ' is-word-past' : '')}>{wi > 0 && wordSeparator(line.words![wi - 1].text, word.text) ? ' ' : ''}{word.text}</span>) : line.text}</span>{detectIndicScript(line.text) && <span className="lyrics-romanized" lang="en">{transliterateIndic(line.text)}</span>}</button>)}
     </div>}
 
   </section>;

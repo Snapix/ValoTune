@@ -122,7 +122,7 @@ class ValoTuneAudioHandler extends BaseAudioHandler with SeekHandler {
       await _player.setAudioSource(
         AudioSource.uri(source, headers: headers, tag: _toMediaItem(song)),
       );
-      if (autoPlay) unawaited(_player.play());
+      if (autoPlay) unawaited(_startPlayback());
       _broadcastState();
     } catch (error) {
       if (requestId != _generation) return;
@@ -130,6 +130,18 @@ class ValoTuneAudioHandler extends BaseAudioHandler with SeekHandler {
         processingState: AudioProcessingState.error,
         playing: false,
         errorMessage: error.toString().replaceFirst('Exception: ', ''),
+      ));
+    }
+  }
+
+  Future<void> _startPlayback() async {
+    try {
+      await _player.play();
+    } catch (error) {
+      playbackState.add(playbackState.value.copyWith(
+        processingState: AudioProcessingState.error,
+        playing: false,
+        errorMessage: error.toString(),
       ));
     }
   }
@@ -155,7 +167,10 @@ class ValoTuneAudioHandler extends BaseAudioHandler with SeekHandler {
       await _loadCurrent(autoPlay: true);
       return;
     }
-    unawaited(_player.play());
+    if (_player.processingState == ProcessingState.completed) {
+      await _player.seek(Duration.zero);
+    }
+    unawaited(_startPlayback());
   }
 
   @override
@@ -235,9 +250,9 @@ class ValoTuneAudioHandler extends BaseAudioHandler with SeekHandler {
       ProcessingState.completed => AudioProcessingState.completed,
     };
     playbackState.add(PlaybackState(
-      controls: const [
+      controls: [
         MediaControl.skipToPrevious,
-        MediaControl.pause,
+        _player.playing ? MediaControl.pause : MediaControl.play,
         MediaControl.skipToNext,
       ],
       systemActions: const {MediaAction.seek},

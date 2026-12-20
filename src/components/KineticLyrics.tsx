@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, type CSSProperties } from 'react';
 
 export type KineticWord = { text: string; start: number | null; end: number | null; lineIndex: number };
 export type KineticLine = { time: number | null; text: string; words?: Array<{ text: string; start: number; end: number }> };
@@ -8,10 +8,6 @@ const seeded = (n: number) => {
   const x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
   return x - Math.floor(x);
 };
-const needsSpace = (left: string, right: string) =>
-  !/\s$/u.test(left) && !/^\s/u.test(right) &&
-  !/^[,.;:!?%)\]}…’'”]/u.test(right) && !/[([{“‘]$/u.test(left);
-
 function buildWords(lines: KineticLine[]): KineticWord[] {
   const result: KineticWord[] = [];
   lines.forEach((line, lineIndex) => {
@@ -122,7 +118,7 @@ export default function KineticLyrics({ lines, time, syncOffset = 0, onSeek }: {
       const y = distance === 0 ? 0 : Math.cos(word.index * 0.83) * Math.min(76, Math.abs(distance) * 9);
       const z = -Math.abs(distance) * 190;
       const rotate = distance === 0 ? 0 : Math.sign(distance) * (7 + seeded(word.index + 17) * 10);
-      element.style.transform = `translate3d(${x}px, ${y}px, ${z}px) rotateY(${rotate}deg) scale(${distance === 0 ? 1 : Math.max(.42, 1 - Math.abs(distance) * .035)})`;
+      element.style.transform = `translate(-50%,-50%) translate3d(${x}px, ${y}px, ${z}px) rotateY(${rotate}deg) scale(${distance === 0 ? 1 : Math.max(.42, 1 - Math.abs(distance) * .035)})`;
       element.style.opacity = String(distance === 0 ? 1 : Math.max(.08, .72 - Math.abs(distance) * .07));
       element.style.zIndex = String(100 - Math.abs(distance));
     });
@@ -133,6 +129,8 @@ export default function KineticLyrics({ lines, time, syncOffset = 0, onSeek }: {
   }
 
   const active = words[activeIndex];
+  const finalEnd = words[words.length - 1]?.end ?? null;
+  const progress = hasTiming && finalEnd !== null && finalEnd > 0 ? Math.min(1, Math.max(0, currentTime / finalEnd)) : 0;
   const activeLine = lines[active?.lineIndex ?? 0];
 
   return <section className="kinetic-stage" aria-label="3D kinetic lyrics">
@@ -149,7 +147,7 @@ export default function KineticLyrics({ lines, time, syncOffset = 0, onSeek }: {
             ref={element => { wordRefs.current[index] = element; }}
             type="button"
             className={`kinetic-word${distance === 0 ? ' is-active' : ''}`}
-            style={{ '--word-color': color } as React.CSSProperties}
+            style={{ '--word-color': color } as CSSProperties}
             onClick={() => { if (word.start !== null) onSeek(word.start); }}
             disabled={word.start === null}
             aria-label={word.start === null ? word.text : `Seek to ${word.text}`}
@@ -162,6 +160,6 @@ export default function KineticLyrics({ lines, time, syncOffset = 0, onSeek }: {
       <p>{activeLine?.text || active?.text || ''}</p>
       <small>{hasTiming ? 'Tap a word to jump to that moment' : 'Word timing is not available for this track'}</small>
     </div>
-    <div className="kinetic-progress" aria-hidden="true"><i style={{ width: `${Math.round(Number(stageRef.current?.style.getPropertyValue('--kinetic-progress') || 0) * 100)}%` }} /></div>
+    <div className="kinetic-progress" aria-hidden="true"><i style={{ width: `${Math.round(progress * 100)}%` }} /></div>
   </section>;
 }

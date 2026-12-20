@@ -17,7 +17,10 @@ jobs:
           cache: true
       - name: Generate Android platform project
         working-directory: mobile
-        run: flutter create --platforms=android --org com.snapix.valotune .
+        run: |
+          flutter create --platforms=android --org com.snapix.valotune .
+          # The generated starter test targets Flutter's template app, not ValoTune.
+          rm -rf test
       - name: Resolve packages
         working-directory: mobile
         run: flutter pub get

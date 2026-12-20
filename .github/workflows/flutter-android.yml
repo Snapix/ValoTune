@@ -31,6 +31,43 @@ jobs:
         working-directory: mobile
         run: flutter create --platforms=android --org com.snapix.valotune .
 
+      - name: Configure Android media playback service
+        working-directory: mobile
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path("android/app/src/main/AndroidManifest.xml")
+          manifest = path.read_text()
+          permissions = """    <uses-permission android:name="android.permission.INTERNET" />
+              <uses-permission android:name="android.permission.WAKE_LOCK" />
+              <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+              <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+              <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+          """
+          if "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" not in manifest:
+              manifest = manifest.replace("    <application", permissions + "    <application", 1)
+          service = """        <service
+                      android:name="com.ryanheise.audioservice.AudioService"
+                      android:foregroundServiceType="mediaPlayback"
+                      android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.media.browse.MediaBrowserService" />
+                      </intent-filter>
+                  </service>
+                  <receiver
+                      android:name="com.ryanheise.audioservice.MediaButtonReceiver"
+                      android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MEDIA_BUTTON" />
+                      </intent-filter>
+                  </receiver>
+          """
+          if "com.ryanheise.audioservice.AudioService" not in manifest:
+              manifest = manifest.replace("    </application>", service + "    </application>", 1)
+          path.write_text(manifest)
+          PY
+
       - name: Clean previous build outputs
         working-directory: mobile
         run: flutter clean

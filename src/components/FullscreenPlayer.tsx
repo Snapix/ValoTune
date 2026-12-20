@@ -42,7 +42,7 @@ export default function FullscreenPlayer({ player, song, liked, onLike, playlist
       if (length > 150 * 1024 * 1024) throw new Error('Files larger than 150 MB are not supported.');
       if (!response.body) throw new Error('This browser cannot read the download stream.');
       const reader = response.body.getReader();
-      const chunks: Uint8Array[] = [];
+      const chunks: BlobPart[] = [];
       let received = 0;
       while (true) {
         const { done, value } = await reader.read();
@@ -50,7 +50,7 @@ export default function FullscreenPlayer({ player, song, liked, onLike, playlist
         if (value) {
           received += value.length;
           if (received > 150 * 1024 * 1024) { await reader.cancel(); throw new Error('Files larger than 150 MB are not supported.'); }
-          chunks.push(value);
+          chunks.push(new Uint8Array(value).buffer as ArrayBuffer);
           if (length) setDownloadProgress(Math.min(99, Math.round(received / length * 100)));
         }
       }

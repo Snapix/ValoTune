@@ -51,6 +51,7 @@ export default function KineticLyrics({ lines, time, syncOffset = 0, onSeek }: {
   syncOffset?: number;
   onSeek: (seconds: number) => void;
 }) {
+  const fieldRef = useRef<HTMLDivElement>(null);
   const wordRefs = useRef(new Map<number, HTMLButtonElement>());
   const words = useMemo(() => buildWords(lines), [lines]);
   const currentTime = Math.max(0, time + syncOffset / 1000);
@@ -77,31 +78,43 @@ export default function KineticLyrics({ lines, time, syncOffset = 0, onSeek }: {
   }, [words, activeIndex]);
 
   useEffect(() => {
+    const field = fieldRef.current;
+    if (!field) return;
+
     const active = words[activeIndex];
     const duration = active && active.start !== null && active.end !== null
       ? Math.max(0.08, active.end - active.start)
       : 0.3;
-    // Fast transitions keep up with rapid vocals without making slower words feel abrupt.
+    // The camera follows the lyric at a tempo-aware rate; the lyric coordinates never change.
     const motionMs = Math.round(Math.max(65, Math.min(145, duration * 260)));
+    const viewport = field.parentElement;
+    const bounds = viewport?.getBoundingClientRect();
+    const spreadX = Math.max(240, (bounds?.width ?? 900) * 0.72);
+    const spreadY = Math.max(130, (bounds?.height ?? 420) * 0.62);
+    const pointFor = (index: number) => ({
+      x: (seeded(index + 41) * 2 - 1) * spreadX,
+      y: (seeded(index + 97) * 2 - 1) * spreadY,
+      z: -index * 155,
+    });
 
+    // Fixed world-space positions: these values depend only on the word index.
     visible.forEach(word => {
       const element = wordRefs.current.get(word.index);
       if (!element) return;
-      const distance = word.index - activeIndex;
-      const spreadX = Math.min(340, Math.max(150, window.innerWidth * 0.25));
-      const spreadY = Math.min(210, Math.max(90, window.innerHeight * 0.18));
-      const x = distance === 0 ? 0 : (seeded(word.index + 41) * 2 - 1) * spreadX;
-      const y = distance === 0 ? 0 : (seeded(word.index + 97) * 2 - 1) * spreadY;
-      const z = distance === 0 ? 0 : -Math.abs(distance) * 155;
-      const rotateY = distance === 0 ? 0 : (seeded(word.index + 17) * 2 - 1) * 24;
-      const rotateX = distance === 0 ? 0 : (seeded(word.index + 53) * 2 - 1) * 16;
-
-      element.style.transitionDuration = motionMs + 'ms';
-      element.style.transform = 'translate(-50%,-50%) translate3d(' + x + 'px,' + y + 'px,' + z + 'px) rotateX(' + rotateX + 'deg) rotateY(' + rotateY + 'deg) scale(' + (distance === 0 ? 1 : Math.max(.58, 1 - Math.abs(distance) * .035)) + ')';
-      element.style.opacity = String(distance === 0 ? 1 : Math.max(.08, .68 - Math.abs(distance) * .065));
-      element.style.zIndex = String(100 - Math.abs(distance));
-      element.style.pointerEvents = Math.abs(distance) > 5 ? 'none' : 'auto';
+      const point = pointFor(word.index);
+      const rotateY = (seeded(word.index + 17) * 2 - 1) * 24;
+      const rotateX = (seeded(word.index + 53) * 2 - 1) * 16;
+      element.style.transitionDuration = '0ms';
+      element.style.transform = 'translate(-50%,-50%) translate3d(' + point.x + 'px,' + point.y + 'px,' + point.z + 'px) rotateX(' + rotateX + 'deg) rotateY(' + rotateY + 'deg) scale(' + Math.max(.58, 1 - Math.abs(word.index - activeIndex) * .035) + ')';
+      element.style.opacity = String(Math.max(.08, .68 - Math.abs(word.index - activeIndex) * .065));
+      element.style.zIndex = String(100 - Math.abs(word.index - activeIndex));
+      element.style.pointerEvents = Math.abs(word.index - activeIndex) > 5 ? 'none' : 'auto';
     });
+
+    // Move the camera rig, not the text, so the selected word arrives at screen centre.
+    const target = pointFor(activeIndex);
+    field.style.transitionDuration = motionMs + 'ms';
+    field.style.transform = 'translate3d(' + (-target.x) + 'px,' + (-target.y) + 'px,' + (activeIndex * 155) + 'px)';
   }, [visible, activeIndex, words]);
 
   if (!words.length) {
@@ -114,7 +127,7 @@ export default function KineticLyrics({ lines, time, syncOffset = 0, onSeek }: {
   return <section className="kinetic-stage" aria-label="3D kinetic lyrics">
     <div className="kinetic-ambient" aria-hidden="true" />
     <div className="kinetic-viewport">
-      <div className="kinetic-word-field">
+      <div ref={fieldRef} className="kinetic-word-field">
         {visible.map(word => {
           const distance = word.index - activeIndex;
           const color = PALETTE[word.index % PALETTE.length];

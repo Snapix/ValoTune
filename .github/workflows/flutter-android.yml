@@ -95,6 +95,49 @@ jobs:
           main_activity.write_text(activity)
           PY
 
+      - name: Extract ArchiveTune resolver sources from the checked-in reference archive
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+
+          archive = Path("ValoTune-ArchiveTune-Android-source.zip")
+          if not archive.is_file():
+              raise SystemExit("ArchiveTune reference archive is missing")
+
+          prefix = "ValoTune/mobile/"
+          with ZipFile(archive) as source:
+              selected = [
+                  name for name in source.namelist()
+                  if name.startswith(prefix + "native/")
+                  or name in {
+                      prefix + "scripts/install_android_native_resolver.py",
+                      prefix + "lib/services/native_audio_resolver.dart",
+                  }
+              ]
+              required = {
+                  prefix + "scripts/install_android_native_resolver.py",
+                  prefix + "lib/services/native_audio_resolver.dart",
+                  prefix + "native/android/kotlin/com/snapix/valotune/audio/ArchiveTuneAudioResolver.kt",
+                  prefix + "native/android/assets/youtubei/youtubei.bundle.js",
+              }
+              missing = required.difference(selected)
+              if missing:
+                  raise SystemExit("ArchiveTune archive is incomplete: " + ", ".join(sorted(missing)))
+              for name in selected:
+                  if name.endswith("/"):
+                      continue
+                  relative = Path(name[len(prefix):])
+                  destination = Path("mobile") / relative
+                  destination.parent.mkdir(parents=True, exist_ok=True)
+                  destination.write_bytes(source.read(name))
+          print(f"Extracted {len(selected)} ArchiveTune resolver files")
+          PY
+
+      - name: Install ArchiveTune native Android resolver
+        working-directory: mobile
+        run: python3 scripts/install_android_native_resolver.py
+
       - name: Clean previous build outputs
         working-directory: mobile
         run: flutter clean

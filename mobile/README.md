@@ -1,16 +1,47 @@
 # ValoTune Flutter
 
-Native Android workspace using Flutter and Material 3.
+The Flutter application lives in `mobile/`. It uses the ValoTune API for discovery and lyrics, and a persistent audio handler for playback.
 
-## First milestone
-- Material 3 dark interface and bottom navigation.
-- ValoTune API integration for recommendations, search, and Zarz lyrics.
-- Local liked songs and recently played history.
-- Embedded YouTube playback surface.
-- GitHub Actions analysis and debug APK artifact workflow.
+## Implemented in this branch
 
-API defaults to `https://valotune.vercel.app`; override with `--dart-define=VALOTUNE_API=https://your-api.example`.
+- Material 3 adaptive dark/light interface with Home, Search, Library and Settings.
+- Song search and recommendation shelves from the ValoTune API.
+- Native audio playback using `just_audio` (Android uses ExoPlayer/Media3).
+- `audio_service` background service for the media notification, lock-screen controls and headset/media buttons.
+- Queue, previous/next, seek, shuffle, repeat and a sleep timer.
+- Liked songs, listening history, playlists and queue persistence using local preferences.
+- Add/remove songs in playlists and delete playlists.
+- Offline downloads of resolved online tracks, plus importing local audio files.
+- Zarz and LiriQo lyrics selection; timestamped LRC lines follow the player clock.
+- Persistent mini-player and full player backed by the same audio handler.
+- Artwork loading placeholders and error states.
 
-Build from this directory with `flutter pub get`, `flutter analyze`, and `flutter build apk --debug`.
+## Playback path
 
-This is the first native port milestone, not full web feature parity. Playlist CRUD, queue management, background playback/media notifications, downloads, device sync, and the advanced synchronized/3D lyrics player remain to be ported.
+1. The Flutter client searches through `/api/search`, which supplies track metadata and the YouTube video ID.
+2. Before online playback, the app calls `/api/stream`.
+3. The server uses YouTube.js / InnerTube to request and decipher an audio-only format, then returns a short-lived Google Video URL.
+4. The Android player streams the resolved URL through ExoPlayer. Local and downloaded files use the same player instance.
+
+Stream URLs are temporary and resolution can fail when the upstream provider changes its client requirements, restricts a track, or denies a request. The app must surface those failures and never treat search metadata as a playable URL. This resolver is not an official YouTube API and is not affiliated with YouTube.
+
+## Android background service
+
+The CI workflow generates the Android platform project and injects the required `audio_service` foreground-service and media-button declarations into `AndroidManifest.xml`. The app requires Android's media playback foreground-service permission. Notifications may also require the user to grant notification permission on Android 13 and later.
+
+## Build and validation
+
+From `mobile/`:
+
+```sh
+flutter pub get
+flutter analyze
+flutter test
+flutter build apk --debug --dart-define=VALOTUNE_API=https://valotune.vercel.app
+```
+
+The GitHub Actions workflow also checks the Node API dependencies and stream-resolver exports, validates the generated APK as a ZIP/APK, and verifies the downloaded artifact checksum.
+
+## Reference and implementation boundary
+
+ArchiveTune was used as an architectural and UI reference for stream resolution, persistent playback, queue/media-session behavior and settings organization. Its source files were not copied into ValoTune. The Flutter playback integration is implemented independently with Flutter plugins and the existing ValoTune API.

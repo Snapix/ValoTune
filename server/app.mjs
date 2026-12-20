@@ -270,3 +270,88 @@ app.get('/api/home', async (req, res) => {
 
 
 export default app;
+
+
+// The stream resolver is kept separate from search metadata. Search results are
+// not playable until a current provider URL has been resolved for the device.
+let innerTubePromise;
+async function getInnerTubeClient() {
+  if (!innerTubePromise) {
+    innerTubePromise = (async () => {
+      const { Innertube, Platform, UniversalCache } = await import('youtubei.js');
+
+      // YouTube.js requires a JS interpreter to decipher signed stream formats.
+      // This is the interpreter hook documented by the YouTube.js project.
+      Platform.shim.eval = async (script) => new Function(script.output)();
+
+      const client = await Innertube.create({
+        lang: 'en',
+        location: 'IN',
+        cache: new UniversalCache(false)
+      });
+      return client;
+    })().catch((error) => {
+      innerTubePromise = undefined;
+      throw error;
+    });
+  }
+  return innerTubePromise;
+}
+
+app.get('/api/stream', async (req, res) => {
+  const videoId = String(req.query.videoId || '').trim();
+  const quality = String(req.query.quality || 'best').toLowerCase();
+  if (!/^[A-Za-z0-9_-]{11}$/.test(videoId)) {
+    return res.status(400).json({ error: 'A valid YouTube video ID is required.' });
+  }
+
+  try {
+    const result = await cached('stream:' + videoId + ':' + quality, 45_000, async () => {
+      const youtube = await getInnerTubeClient();
+      let info;
+      let lastError;
+      for (const client of ['YTMUSIC_ANDROID', 'WEB']) {
+        try {
+          info = await youtube.getBasicInfo(videoId, client);
+          if (info) break;
+        } catch (error) {
+          lastError = error;
+        }
+      }
+      if (!info) throw lastError || new Error('The provider returned no track information.');
+
+      const format = info.chooseFormat({
+        type: 'audio',
+        quality: quality === 'data' ? 'worst' : 'best'
+      });
+      if (!format || typeof format.decipher !== 'function') {
+        throw new Error('No supported audio-only format was returned for this track.');
+      }
+
+      const streamUrl = format.decipher(youtube.session.player);
+      if (typeof streamUrl !== 'string' || !streamUrl.startsWith('https://')) {
+        throw new Error('The provider did not return a valid audio stream URL.');
+      }
+      const parsedUrl = new URL(streamUrl);
+      if (!parsedUrl.hostname.endsWith('googlevideo.com')) {
+        throw new Error('The provider returned an unexpected stream host.');
+      }
+
+      return {
+        videoId,
+        url: streamUrl,
+        mimeType: format.mime_type || format.mimeType || 'audio/mp4',
+        bitrate: Number(format.bitrate || 0),
+        expiresAt: Number(parsedUrl.searchParams.get('expire') || 0) * 1000 || null
+      };
+    });
+
+    res.set('Cache-Control', 'private, no-store, max-age=0');
+    return res.json(result);
+  } catch (error) {
+    console.error('Audio stream resolution failed:', videoId, error?.message || error);
+    return res.status(502).json({
+      error: 'This track could not be streamed right now. Try another result or play a local audio file.'
+    });
+  }
+});

@@ -1682,7 +1682,7 @@ class _ErrorState extends StatelessWidget {
         title: 'Could not load music',
         message: message,
         action: FilledButton.icon(
-          onPressed: onRetry,
+          onPressed: () => onRetry(),
           icon: const Icon(Icons.refresh_rounded),
           label: const Text('Retry'),
         ),

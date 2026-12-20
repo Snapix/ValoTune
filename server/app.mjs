@@ -65,7 +65,7 @@ async function getAppleMusicToken() {
   appleTokenCache = { token, expiresAt: Date.now() + 45 * 60_000 };
   return token;
 }
-const normalizeLyricsMatch = value => String(value || '').toLowerCase().replace(/[^\\p{L}\\p{N}]+/gu, '');
+const normalizeLyricsMatch = value => String(value || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 async function fetchZarzLyrics(title, artist, duration) {
   const query = `${title} ${artist}`.trim();
   if (!query) return null;

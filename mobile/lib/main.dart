@@ -277,7 +277,6 @@ class _MainShellState extends State<MainShell> {
 
   Future<void> _importLocalFiles() async {
     final result = await FilePicker.pickFiles(
-      allowMultiple: true,
       type: FileType.custom,
       allowedExtensions: [
         'mp3',
@@ -289,8 +288,8 @@ class _MainShellState extends State<MainShell> {
         'opus',
       ],
     );
-    if (result == null) return;
-    final imported = result.files.where((file) => file.path != null).map((file) {
+    if (result.isEmpty) return;
+    final imported = result.where((file) => file.path != null).map((file) {
       final name = file.name.replaceAll(RegExp(r'\.[^.]+$'), '');
       return Song(
         videoId: 'local-' + file.path.hashCode.toString(),

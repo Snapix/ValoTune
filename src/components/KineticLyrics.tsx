@@ -68,12 +68,12 @@ export default function KineticLyrics({ lines, time, syncOffset = 0, onSeek }: {
     if (!field) return;
     const viewport = field.closest('.kinetic-viewport');
     const bounds = viewport?.getBoundingClientRect();
-    const spreadX = (bounds?.width ?? 900) * 1.35;
-    const spreadY = (bounds?.height ?? 420) * 1.2;
+    const spreadX = Math.max(260, (bounds?.width ?? 900) * 0.9);
+    const spreadY = Math.max(150, (bounds?.height ?? 420) * 0.85);
     const pointFor = (index: number) => ({
       x: (seeded(index + 41) * 2 - 1) * spreadX,
       y: (seeded(index + 97) * 2 - 1) * spreadY,
-      z: -index * 260,
+      z: -index * 180,
     });
 
     wordRefs.current.forEach((element, index) => {
@@ -82,15 +82,15 @@ export default function KineticLyrics({ lines, time, syncOffset = 0, onSeek }: {
       if (!word) return;
       const point = pointFor(word.index);
       const distance = word.index - activeIndex;
-      const rotateY = (seeded(word.index + 17) * 2 - 1) * 48;
-      const rotateX = (seeded(word.index + 53) * 2 - 1) * 32;
-      element.style.transform = `translate(-50%,-50%) translate3d(${point.x}px, ${point.y}px, ${point.z}px) rotateX(${rotateX}deg) rotateY(${rotateY}deg)`;
-      element.style.opacity = String(distance === 0 ? 1 : Math.max(.16, .78 - Math.abs(distance) * .035));
+      const rotateY = distance === 0 ? 0 : (seeded(word.index + 17) * 2 - 1) * 30;
+      const rotateX = distance === 0 ? 0 : (seeded(word.index + 53) * 2 - 1) * 20;
+      element.style.transform = 'translate(-50%,-50%) translate3d(' + point.x + 'px, ' + point.y + 'px, ' + point.z + 'px) rotateX(' + rotateX + 'deg) rotateY(' + rotateY + 'deg)';
+      element.style.opacity = String(distance === 0 ? 1 : Math.max(.12, .72 - Math.abs(distance) * .055));
       element.style.zIndex = String(100 - Math.abs(distance));
     });
 
     const target = pointFor(activeIndex);
-    field.style.transform = `translate3d(${-target.x * 1.9}px, ${-target.y * 1.9}px, ${-target.z * 1.9}px) scale(1.9)`;
+    field.style.transform = 'translate3d(' + (-target.x) + 'px, ' + (-target.y) + 'px, ' + (activeIndex * 180) + 'px) scale(1.55)';
   }, [visible, activeIndex, hasTiming, currentTime, words]);
 
   if (!words.length) {
@@ -100,11 +100,9 @@ export default function KineticLyrics({ lines, time, syncOffset = 0, onSeek }: {
   const active = words[activeIndex];
   const finalEnd = words[words.length - 1]?.end ?? null;
   const progress = hasTiming && finalEnd !== null && finalEnd > 0 ? Math.min(1, Math.max(0, currentTime / finalEnd)) : 0;
-  const activeLine = lines[active?.lineIndex ?? 0];
 
   return <section className="kinetic-stage" aria-label="3D kinetic lyrics">
     <div className="kinetic-ambient" aria-hidden="true" />
-    <div className="kinetic-topline"><span>VALOTUNE / KINETIC</span><span>{hasTiming ? 'SYNCED MOTION' : 'UNSYNCED LYRICS'}</span></div>
     <div className="kinetic-viewport">
       <div ref={fieldRef} className="kinetic-word-field">
         {visible.map((word, index) => {
@@ -122,11 +120,6 @@ export default function KineticLyrics({ lines, time, syncOffset = 0, onSeek }: {
           >{word.text}</button>;
         })}
       </div>
-    </div>
-    <div className="kinetic-caption">
-      <span className="kinetic-caption-label">CURRENT LINE</span>
-      <p>{activeLine?.text || active?.text || ''}</p>
-      <small>{hasTiming ? 'Tap a word to jump to that moment' : 'Word timing is not available for this track'}</small>
     </div>
     <div className="kinetic-progress" aria-hidden="true"><i style={{ width: `${Math.round(progress * 100)}%` }} /></div>
   </section>;

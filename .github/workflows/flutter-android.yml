@@ -79,6 +79,16 @@ jobs:
           if "com.ryanheise.audioservice.AudioService" not in manifest:
               manifest = manifest.replace("    </application>", service + "    </application>", 1)
           path.write_text(manifest)
+
+          # audio_service requires its activity base class to share the media-service engine.
+          main_activity = next(Path("android/app/src/main/kotlin").rglob("MainActivity.kt"))
+          activity = main_activity.read_text()
+          activity = activity.replace(
+              "import io.flutter.embedding.android.FlutterActivity",
+              "import com.ryanheise.audioservice.AudioServiceActivity",
+          )
+          activity = activity.replace(": FlutterActivity()", ": AudioServiceActivity()")
+          main_activity.write_text(activity)
           PY
 
       - name: Clean previous build outputs

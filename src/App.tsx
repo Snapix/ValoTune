@@ -35,8 +35,8 @@ export default function App() {
     scheme.addEventListener?.('change', onScheme);
     return () => scheme.removeEventListener?.('change', onScheme);
   }, []);
-  const [settings, setSettings] = useLocal<Settings>('vt:settings', { accent: ACCENTS[0], volume: 70, autoplay: true, theme: 'dark', compactPlayer: false, reduceMotion: false, ambientBackground: true, showHomeShelves: true, showGenres: true, showNavLabels: true, lyricsProvider: 'lrclib', sleepTimer: 'off', skipUnavailable: true, keyboardShortcuts: true, lyricsAutoScroll: true, lyricsSyncOffset: 0, saveListeningHistory: true, keepScreenAwake: false, showRecentlyPlayed: true, lyricsFontSize: 'medium', lyricsAlignment: 'left', amoledBlack: false, highContrast: false, saveSearchHistory: true, resumeQueue: true, buddyEnabled: false });
-  const [liked, setLiked] = useLocal<Song[]>('vt:liked', []);
+  const [settings, setSettings] = useLocal<Settings>('vt:settings', { accent: ACCENTS[0], volume: 70, autoplay: true, theme: 'dark', compactPlayer: false, reduceMotion: false, ambientBackground: true, showHomeShelves: true, showGenres: true, showNavLabels: true, lyricsProvider: 'zarz', sleepTimer: 'off', skipUnavailable: true, keyboardShortcuts: true, lyricsAutoScroll: true, lyricsSyncOffset: 0, saveListeningHistory: true, keepScreenAwake: false, showRecentlyPlayed: true, lyricsFontSize: 'medium', lyricsAlignment: 'left', amoledBlack: false, highContrast: false, saveSearchHistory: true, resumeQueue: true, buddyEnabled: false });
+  useEffect(() => {\n    if (settings.lyricsProvider === 'lrclib' && localStorage.getItem('vt:lyrics-provider-choice') !== 'custom') {\n      setPreference('lyricsProvider', 'zarz');\n      localStorage.setItem('vt:lyrics-provider-choice', 'custom');\n    }\n  }, []);\n  const [liked, setLiked] = useLocal<Song[]>('vt:liked', []);
   const [recent, setRecent] = useLocal<Song[]>('vt:recent', []);
   const [playlists, setPlaylists] = useLocal<Playlist[]>('vt:playlists', []);
   const [toast, setToast] = useState('');
@@ -455,7 +455,7 @@ function SettingsView({ settings, setPreference, clear, notifySettingsCleared, n
     setPreference('accent', ACCENTS[0]); setPreference('volume', 70); setPreference('autoplay', true);
     setPreference('theme', 'dark'); setPreference('compactPlayer', false); setPreference('reduceMotion', false);
     setPreference('ambientBackground', true); setPreference('showHomeShelves', true); setPreference('showGenres', true);
-    setPreference('showNavLabels', true); setPreference('lyricsProvider', 'lrclib');
+    setPreference('showNavLabels', true); setPreference('lyricsProvider', 'zarz');
     setPreference('sleepTimer', 'off'); setPreference('skipUnavailable', true); setPreference('keyboardShortcuts', true);
     setPreference('lyricsAutoScroll', true); setPreference('lyricsSyncOffset', 0); setPreference('saveListeningHistory', true); setPreference('keepScreenAwake', false); setPreference('showRecentlyPlayed', true); setPreference('lyricsFontSize', 'medium'); setPreference('lyricsAlignment', 'left'); setPreference('amoledBlack', false); setPreference('highContrast', false); setPreference('saveSearchHistory', true); setPreference('resumeQueue', true); setPreference('buddyEnabled', false);
   };
@@ -477,7 +477,7 @@ function SettingsView({ settings, setPreference, clear, notifySettingsCleared, n
       {toggle('Skip unavailable tracks', 'Automatically move past tracks that YouTube cannot play.', 'skipUnavailable')}
     </>,
     lyrics: <>
-      {row('Lyrics source', 'Choose the preferred lyrics provider. ValoTune automatically falls back to the other providers when a source has no match.', <select className="settings-select" value={settings.lyricsProvider} onChange={event => setPreference('lyricsProvider', event.target.value as Settings['lyricsProvider'])} aria-label="Lyrics source"><option value="lrclib">LRCLIB (recommended)</option><option value="liriqo">LiriQo (karaoke timing)</option><option value="ytmusic">YouTube Music</option></select>)}
+      {row('Lyrics source', 'Choose the preferred lyrics provider. ValoTune automatically falls back to the other providers when a source has no match.', <select className="settings-select" value={settings.lyricsProvider} onChange={event => { localStorage.setItem('vt:lyrics-provider-choice', 'custom'); setPreference('lyricsProvider', event.target.value as Settings['lyricsProvider']); }} aria-label="Lyrics source"><option value="zarz">Zarz-LRC (word-by-word)</option><option value="lrclib">LRCLIB</option><option value="liriqo">LiriQo (karaoke timing)</option><option value="ytmusic">YouTube Music</option></select>)}
       {toggle('Auto-scroll lyrics', 'Keep the currently sung line centred while playing.', 'lyricsAutoScroll')}
       {row('Lyrics sync offset', (settings.lyricsSyncOffset > 0 ? '+' : '') + settings.lyricsSyncOffset + ' ms', <div className="settings-stepper"><button type="button" aria-label="Decrease lyrics offset" onClick={() => setPreference('lyricsSyncOffset', Math.max(-5000, settings.lyricsSyncOffset - 100))}>−</button><button type="button" aria-label="Increase lyrics offset" onClick={() => setPreference('lyricsSyncOffset', Math.min(5000, settings.lyricsSyncOffset + 100))}>+</button></div>)}
       {row('Lyrics text size', 'Adjust the size of lyric lines.', <select className="settings-select" value={settings.lyricsFontSize} onChange={event => setPreference('lyricsFontSize', event.target.value as Settings['lyricsFontSize'])} aria-label="Lyrics text size"><option value="small">Small</option><option value="medium">Medium</option><option value="large">Large</option></select>)}

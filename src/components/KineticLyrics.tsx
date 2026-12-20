@@ -66,15 +66,24 @@ export default function KineticLyrics({ lines, time, syncOffset = 0, onSeek }: {
   useEffect(() => {
     const field = fieldRef.current;
     if (!field) return;
+
     const viewport = field.closest('.kinetic-viewport');
     const bounds = viewport?.getBoundingClientRect();
-    const spreadX = Math.max(260, (bounds?.width ?? 900) * 0.9);
-    const spreadY = Math.max(150, (bounds?.height ?? 420) * 0.85);
+    const spreadX = Math.max(180, (bounds?.width ?? 900) * 0.72);
+    const spreadY = Math.max(100, (bounds?.height ?? 420) * 0.62);
     const pointFor = (index: number) => ({
       x: (seeded(index + 41) * 2 - 1) * spreadX,
       y: (seeded(index + 97) * 2 - 1) * spreadY,
-      z: -index * 180,
+      z: -index * 150,
     });
+
+    const activeWord = words[activeIndex];
+    const wordDuration = activeWord?.start !== null && activeWord?.end !== null
+      ? Math.max(0.08, activeWord.end - activeWord.start)
+      : 0.32;
+    // Motion must finish well before the next word on rapid vocals.
+    const motionMs = Math.round(Math.max(55, Math.min(170, wordDuration * 300)));
+    field.style.transitionDuration = motionMs + 'ms';
 
     wordRefs.current.forEach((element, index) => {
       if (!element) return;
@@ -84,13 +93,19 @@ export default function KineticLyrics({ lines, time, syncOffset = 0, onSeek }: {
       const distance = word.index - activeIndex;
       const rotateY = distance === 0 ? 0 : (seeded(word.index + 17) * 2 - 1) * 30;
       const rotateX = distance === 0 ? 0 : (seeded(word.index + 53) * 2 - 1) * 20;
-      element.style.transform = 'translate(-50%,-50%) translate3d(' + point.x + 'px, ' + point.y + 'px, ' + point.z + 'px) rotateX(' + rotateX + 'deg) rotateY(' + rotateY + 'deg)';
+
+      // Keep the active lyric on the camera's optical centre.
+      const x = distance === 0 ? 0 : point.x;
+      const y = distance === 0 ? 0 : point.y;
+      const z = distance === 0 ? 0 : point.z;
+      element.style.transitionDuration = motionMs + 'ms';
+      element.style.transform = 'translate(-50%,-50%) translate3d(' + x + 'px, ' + y + 'px, ' + z + 'px) rotateX(' + rotateX + 'deg) rotateY(' + rotateY + 'deg)';
       element.style.opacity = String(distance === 0 ? 1 : Math.max(.12, .72 - Math.abs(distance) * .055));
       element.style.zIndex = String(100 - Math.abs(distance));
     });
 
     const target = pointFor(activeIndex);
-    field.style.transform = 'translate3d(' + (-target.x) + 'px, ' + (-target.y) + 'px, ' + (activeIndex * 180) + 'px) scale(1.55)';
+    field.style.transform = 'translate3d(' + (-target.x) + 'px, ' + (-target.y) + 'px, ' + (activeIndex * 150) + 'px) scale(1.25)';
   }, [visible, activeIndex, hasTiming, currentTime, words]);
 
   if (!words.length) {

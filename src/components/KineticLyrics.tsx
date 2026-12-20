@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, type CSSProperties } from 'react';
 
-export type KineticWord = { text: string; start: number | null; end: number | null; lineIndex: number };
+type KineticWord = { text: string; start: number | null; end: number | null; lineIndex: number };
 export type KineticLine = { time: number | null; text: string; words?: Array<{ text: string; start: number; end: number }> };
 
 const PALETTE = ['#a78bfa', '#38bdf8', '#f472b6', '#34d399', '#fbbf24', '#fb7185', '#22d3ee'];
@@ -147,7 +147,7 @@ export default function KineticLyrics({ lines, time, syncOffset = 0, onSeek }: {
             ref={element => { wordRefs.current[index] = element; }}
             type="button"
             className={`kinetic-word${distance === 0 ? ' is-active' : ''}`}
-            style={{ '--word-color': color } as CSSProperties}
+            style={{ color, '--word-color': color } as CSSProperties}
             onClick={() => { if (word.start !== null) onSeek(word.start); }}
             disabled={word.start === null}
             aria-label={word.start === null ? word.text : `Seek to ${word.text}`}

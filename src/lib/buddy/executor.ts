@@ -306,17 +306,17 @@ function formatInspectResponse(
 
   if (target === 'model') {
     const modelLine = isBuddyAILoaded()
-      ? `I’m Valo, running locally in your browser via ${BUDDY_AI_MODEL} on WebGPU.`
+      ? `I’m Valo, running locally in your browser via ${getBuddyAIModelLabel()} on WebGPU.`
       : aiState.status === 'downloading'
-        ? `I’m Valo — currently downloading ${BUDDY_AI_MODEL} (${Math.round(aiState.progress * 100)}%) for WebGPU.`
+        ? `I’m Valo — currently downloading ${getBuddyAIModelLabel()} (${Math.round(aiState.progress * 100)}%) for WebGPU.`
         : aiState.status === 'unsupported'
           ? `I’m Valo running via the Built-in Agent Engine (${aiState.error || 'WebGPU hardware is unavailable in this browser'}).`
-          : `I’m Valo. Local model ${BUDDY_AI_MODEL} is ${aiState.cached ? 'cached and ready to activate' : 'idle — click “Connect AI Model” above to load it on WebGPU'}. Right now the Built-in Agent Engine is handling your commands.`;
+          : `I’m Valo. Local model ${getBuddyAIModelLabel()} is ${aiState.cached ? 'cached and ready to activate' : 'idle — click “Connect AI Model” above to load it on WebGPU'}. Right now the Built-in Agent Engine is handling your commands.`;
 
     return {
       feedback: `${modelLine} Connected tools: Discover search, Queue editor, Playlist builder, UI navigation, Playback, and Appearance / 3D Lyrics settings.`,
       toolSteps: [
-        { tool: 'agent.runtime', detail: isBuddyAILoaded() ? `${BUDDY_AI_MODEL} (WebGPU)` : `Status: ${aiState.status}`, status: 'info' },
+        { tool: 'agent.runtime', detail: isBuddyAILoaded() ? `${getBuddyAIModelLabel()} (WebGPU)` : `Status: ${aiState.status}`, status: 'info' },
         { tool: 'agent.tools', detail: 'discover, queue, playlists, playback, ui, settings', status: 'ok' },
       ],
     };

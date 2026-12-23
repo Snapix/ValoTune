@@ -97,7 +97,6 @@ export async function unloadBuddyAI(): Promise<void> {
   loadedEngine = null;
   activeModelId = null;
   enginePromise = null;
-  activeModelId = null;
   try {
     await engine?.unload?.();
   } catch {

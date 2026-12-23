@@ -8,8 +8,20 @@ import {
   extractWakeCommand,
   isInstantCommand,
   parseBuddyCommand,
+  parseFastBuddyCommand,
+  type BuddyAction,
   type BuddyCommandCategory,
 } from '../utils/buddyCommands';
+import {
+  cancelBuddyAILoad,
+  interpretWithBuddyAI,
+  isBuddyAICached,
+  isBuddyAILoaded,
+  isWebGPUAvailable,
+  loadBuddyAI,
+  unloadBuddyAI,
+  type BuddyAIStatus,
+} from '../lib/buddy/local-ai';
 import './Buddy.css';
 import Persona from './Persona';
 
@@ -33,6 +45,7 @@ type Props = {
   onToggleEnabled: (enabled: boolean) => void;
   onSearch: (query: string, mode: 'play' | 'queue') => Promise<Song[]>;
   onDiscoverSearch: (query: string) => void;
+  onFindSimilar: (song: Song | null) => Promise<Song[] | void> | void;
   onPause: () => void;
   onResume: () => void;
   onNext: () => void;
@@ -41,11 +54,13 @@ type Props = {
   onSeekBy: (seconds: number) => void;
   onSeekTo: (seconds: number | 'halfway') => void;
   onSetShuffle: (value: boolean | 'toggle') => boolean;
+  onSetRepeat: (value: boolean | 'toggle') => boolean;
   onVolume: (delta: number) => void;
   onSetVolume: (value: number) => void;
   onMuteToggle: (muted: boolean) => void;
   onLike: (value: boolean | 'toggle') => void;
   onNavigate: (target: BuddyNavTarget) => void;
+  onGoBack: () => void;
   onRefreshHome: () => void;
   onSetTheme: (value: 'dark' | 'light' | 'system') => void;
   onSetAmoled: (value: boolean | 'toggle') => void;
@@ -53,8 +68,10 @@ type Props = {
   onSetAmbient: (value: boolean | 'toggle') => void;
   onSetSleepTimer: (value: 'off' | '15' | '30' | '60' | 'end') => void;
   current?: Song | null;
+  queue?: Song[];
   playing: boolean;
   shuffled: boolean;
+  repeat: 'off' | 'one';
   volume: number;
   time: number;
   duration: number;
@@ -64,6 +81,33 @@ type Props = {
 type SpeechAlternative = { transcript?: string; confidence?: number };
 type RecognitionResult = { isFinal: boolean; length: number; [index: number]: SpeechAlternative };
 type RecognitionEvent = { resultIndex: number; results: ArrayLike<RecognitionResult> };
+
+function playWakeChime() {
+  if (typeof window === 'undefined') return;
+  try {
+    const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!Ctx) return;
+    const ctx = new Ctx();
+    const now = ctx.currentTime;
+    const notes = [523.25, 659.25];
+    notes.forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now + idx * 0.075);
+      gain.gain.setValueAtTime(0.0001, now + idx * 0.075);
+      gain.gain.exponentialRampToValueAtTime(0.045, now + idx * 0.075 + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.075 + 0.14);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + idx * 0.075);
+      osc.stop(now + idx * 0.075 + 0.16);
+    });
+    window.setTimeout(() => void ctx.close().catch(() => undefined), 500);
+  } catch {
+    /* ignore Web Audio restrictions */
+  }
+}
 
 function MicGlyph({ muted = false }: { muted?: boolean }) {
   return muted ? (
@@ -107,6 +151,7 @@ export default function Buddy({
   onToggleEnabled,
   onSearch,
   onDiscoverSearch,
+  onFindSimilar,
   onPause,
   onResume,
   onNext,
@@ -115,11 +160,13 @@ export default function Buddy({
   onSeekBy,
   onSeekTo,
   onSetShuffle,
+  onSetRepeat,
   onVolume,
   onSetVolume,
   onMuteToggle,
   onLike,
   onNavigate,
+  onGoBack,
   onRefreshHome,
   onSetTheme,
   onSetAmoled,
@@ -127,14 +174,17 @@ export default function Buddy({
   onSetAmbient,
   onSetSleepTimer,
   current,
+  queue = [],
   playing,
   shuffled,
+  repeat,
   volume,
   time,
   duration,
   isLiked,
 }: Props) {
   const [wakeVisible, setWakeVisible] = useState(false);
+  const [wakeActiveUI, setWakeActiveUI] = useState(false);
   const [status, setStatus] = useState('Listening for “Hey Buddy”');
   const [heard, setHeard] = useState('');
   const [feedback, setFeedback] = useState('');
@@ -147,11 +197,23 @@ export default function Buddy({
   const [filterText, setFilterText] = useState('');
   const [manualInput, setManualInput] = useState('');
 
+  // Local WebLLM + Qwen2.5 0.5B Instruct state
+  const webGpuSupported = useMemo(() => isWebGPUAvailable(), []);
+  const [aiStatus, setAiStatus] = useState<BuddyAIStatus>(() =>
+    !webGpuSupported ? 'unsupported' : isBuddyAILoaded() ? 'ready' : 'idle'
+  );
+  const [aiProgress, setAiProgress] = useState(() => (isBuddyAILoaded() ? 1 : 0));
+  const [aiProgressText, setAiProgressText] = useState('Preparing your music assistant…');
+  const [aiCached, setAiCached] = useState(false);
+  const [aiError, setAiError] = useState('');
+
   const recognition = useRef<any>(null);
   const activeUntil = useRef(0);
   const active = useRef(false);
   const openRef = useRef(open);
   openRef.current = open;
+  const aiStatusRef = useRef(aiStatus);
+  aiStatusRef.current = aiStatus;
   const restart = useRef(false);
   const restartTimer = useRef<number | undefined>(undefined);
   const hideTimer = useRef<number | undefined>(undefined);
@@ -161,8 +223,75 @@ export default function Buddy({
   const busyRef = useRef(false);
   const commandBuffer = useRef('');
   const commandTimer = useRef<number | undefined>(undefined);
+  const autoLoadStarted = useRef(false);
 
   const visible = open || wakeVisible;
+
+  const nextQueuedSong = useMemo(() => {
+    if (!queue.length) return null;
+    if (!current) return queue[0] ?? null;
+    const idx = queue.findIndex((item) => item.videoId === current.videoId);
+    if (idx === -1) return queue[0] ?? null;
+    if (idx + 1 < queue.length) return queue[idx + 1];
+    return queue.length > 1 ? queue[0] : null;
+  }, [current, queue]);
+
+  const startLoadBuddyAI = useCallback(async () => {
+    if (!webGpuSupported) {
+      setAiStatus('unsupported');
+      return;
+    }
+    setAiError('');
+    setAiStatus('downloading');
+    setAiProgress(0.02);
+    setAiProgressText('Preparing your music assistant…');
+    try {
+      await loadBuddyAI((progress, message) => {
+        setAiProgress(progress);
+        setAiProgressText(message || 'Preparing your music assistant…');
+      });
+      setAiProgress(1);
+      setAiCached(true);
+      setAiStatus('ready');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Could not load local AI.';
+      if (/cancelled/i.test(msg)) {
+        setAiStatus('cancelled');
+      } else {
+        setAiError(msg);
+        setAiStatus('error');
+      }
+    }
+  }, [webGpuSupported]);
+
+  const handleCancelLoadAI = useCallback(() => {
+    cancelBuddyAILoad();
+    setAiProgress(0);
+    setAiStatus('cancelled');
+  }, []);
+
+  const handleUnloadAI = useCallback(async () => {
+    await unloadBuddyAI();
+    setAiProgress(0);
+    setAiStatus(webGpuSupported ? 'idle' : 'unsupported');
+  }, [webGpuSupported]);
+
+  // Check browser cache for Qwen2.5 0.5B and reuse automatically when already downloaded
+  useEffect(() => {
+    if (!webGpuSupported || isBuddyAILoaded()) return;
+    let cancelled = false;
+    void isBuddyAICached().then((cached) => {
+      if (cancelled) return;
+      setAiCached(cached);
+      if (cached && visible && !autoLoadStarted.current) {
+        autoLoadStarted.current = true;
+        void startLoadBuddyAI();
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [webGpuSupported, visible, startLoadBuddyAI]);
 
   const scheduleAutoHide = useCallback((ms: number) => {
     activeUntil.current = Date.now() + ms;
@@ -170,233 +299,256 @@ export default function Buddy({
     hideTimer.current = window.setTimeout(() => {
       if (!busyRef.current && Date.now() >= activeUntil.current) {
         active.current = false;
+        setWakeActiveUI(false);
         setWakeVisible(false);
         if (!openRef.current) {
           setHeard('');
           setFeedback('');
-          setStatus('Listening for “Hey Buddy”');
         }
+        setStatus('Listening for “Hey Buddy”');
       }
     }, ms + 250);
   }, []);
 
   const showWakeWindow = useCallback(
-    (transcript = '', nextStatus = 'Listening') => {
+    (transcript = '', nextStatus = 'Listening… Say your command', chime = false) => {
+      const newlyWoken = !active.current;
       active.current = true;
+      setWakeActiveUI(true);
       setWakeVisible(true);
       setStatus(nextStatus);
       if (transcript) setHeard(transcript);
-      scheduleAutoHide(9500);
+      if (chime && newlyWoken) playWakeChime();
+      scheduleAutoHide(10000);
     },
     [scheduleAutoHide]
   );
 
-  const execute = useCallback(
-    async (raw: string) => {
-      const text = cleanSpeechText(raw);
-      if (!text || processing.current) return;
-
-      const lowerKey = text.toLowerCase();
-      const now = Date.now();
-      if (lastCommand.current.value === lowerKey && now - lastCommand.current.at < 1100) {
-        return;
-      }
-      lastCommand.current = { value: lowerKey, at: now };
-
-      const action = parseBuddyCommand(text);
-      if (action.type === 'empty') {
-        setStatus('Say a command or song');
-        setFeedback('Try “Pause”, “Next song”, or “Open 3D lyrics”.');
-        return;
-      }
-
-      processing.current = true;
-      busyRef.current = true;
-      setHeard(text);
-      setBusy(true);
-      setStatus('Running command');
-
-      try {
-        switch (action.type) {
-          case 'pause':
-            onPause();
-            setFeedback(playing ? 'Playback paused.' : 'Already paused.');
-            break;
-          case 'resume':
-            onResume();
-            setFeedback(current ? `Playing ${current.name}.` : 'Resumed playback.');
-            break;
-          case 'next':
-            onNext();
-            setFeedback('Skipped to next track.');
-            break;
-          case 'previous':
-            onPrevious();
-            setFeedback('Went to previous track.');
-            break;
-          case 'restart':
-            onRestartTrack();
-            setFeedback('Restarted current track.');
-            break;
-          case 'shuffle': {
-            const nextState = onSetShuffle(action.value);
-            setFeedback(nextState ? 'Shuffle enabled.' : 'Shuffle turned off.');
-            break;
-          }
-          case 'seekBy':
-            if (!current) {
-              setFeedback('Start playing a track first.');
-            } else {
-              onSeekBy(action.seconds);
-              setFeedback(action.seconds >= 0 ? `Skipped ahead ${action.seconds}s.` : `Rewound ${Math.abs(action.seconds)}s.`);
-            }
-            break;
-          case 'seekTo':
-            if (!current) {
-              setFeedback('Start playing a track first.');
-            } else {
-              onSeekTo(action.seconds);
-              setFeedback(action.seconds === 'halfway' ? 'Jumped to halfway.' : `Jumped to ${fmt(action.seconds)}.`);
-            }
-            break;
-          case 'volumeDelta': {
-            onVolume(action.delta);
-            const est = Math.max(0, Math.min(100, volume + action.delta));
-            setFeedback(`Volume ${action.delta > 0 ? 'up' : 'down'} (${est}%).`);
-            break;
-          }
-          case 'volumeSet':
-            onSetVolume(action.value);
-            setFeedback(`Volume set to ${action.value}%.`);
-            break;
-          case 'mute':
-            onMuteToggle(action.muted === 'toggle' ? volume > 0 : action.muted);
-            setFeedback(action.muted ? 'Audio muted.' : 'Audio unmuted.');
-            break;
-          case 'like':
-            if (!current) {
-              setFeedback('No track is currently playing.');
-            } else {
-              onLike(action.value);
-              const target = action.value === 'toggle' ? !isLiked : action.value;
-              setFeedback(target ? `Saved “${current.name}” to Liked Songs.` : `Removed “${current.name}” from Liked Songs.`);
-            }
-            break;
-          case 'nowPlaying':
-            setFeedback(current ? `${current.name} — ${current.artist}` : 'Nothing is playing right now.');
-            break;
-          case 'timeRemaining':
-            if (!current) {
-              setFeedback('Nothing is playing right now.');
-            } else {
-              const left = Math.max(0, (duration || current.duration || 0) - time);
-              setFeedback(`${fmt(time)} elapsed · ${fmt(left)} remaining`);
-            }
-            break;
-          case 'navigate': {
-            onNavigate(action.target);
-            const labels: Record<BuddyNavTarget, string> = {
-              home: 'Opened Home.',
-              library: 'Opened Library.',
-              playlists: 'Opened Playlists.',
-              liked: 'Opened Liked Songs.',
-              recent: 'Opened Recently played.',
-              discover: 'Opened Discover.',
-              settings: 'Opened Settings.',
-              player: current ? 'Expanded fullscreen player.' : 'Play a track to open fullscreen player.',
-              minimize: 'Minimized fullscreen player.',
-              lyrics: current ? 'Opened synced lyrics.' : 'Play a track to view lyrics.',
-              lyrics3d: current ? 'Launched 3D Lyrics.' : 'Play a track to launch 3D Lyrics.',
-            };
-            setFeedback(labels[action.target]);
-            break;
-          }
-          case 'refreshHome':
-            onRefreshHome();
-            setFeedback('Loading fresh Home recommendations.');
-            break;
-          case 'theme':
-            onSetTheme(action.value);
-            setFeedback(`Switched theme to ${action.value}.`);
-            break;
-          case 'amoled':
-            onSetAmoled(action.value);
-            setFeedback(action.value ? 'AMOLED black enabled.' : 'AMOLED black disabled.');
-            break;
-          case 'compactPlayer':
-            onSetCompactPlayer(action.value);
-            setFeedback(action.value ? 'Compact player enabled.' : 'Default player bar restored.');
-            break;
-          case 'ambient':
-            onSetAmbient(action.value);
-            setFeedback(action.value ? 'Ambient background enabled.' : 'Ambient background disabled.');
-            break;
-          case 'sleepTimer':
-            onSetSleepTimer(action.value);
+  const dispatchAction = useCallback(
+    async (action: BuddyAction, aiResponse?: string) => {
+      switch (action.type) {
+        case 'pause':
+          onPause();
+          setFeedback(aiResponse || (playing ? 'Playback paused.' : 'Already paused.'));
+          break;
+        case 'resume':
+          onResume();
+          setFeedback(aiResponse || (current ? `Playing ${current.name}.` : 'Resumed playback.'));
+          break;
+        case 'next':
+          onNext();
+          setFeedback(aiResponse || 'Skipped to next track.');
+          break;
+        case 'previous':
+          onPrevious();
+          setFeedback(aiResponse || 'Went to previous track.');
+          break;
+        case 'restart':
+          onRestartTrack();
+          setFeedback(aiResponse || (current ? `Restarted ${current.name}.` : 'Restarted current track.'));
+          break;
+        case 'shuffle': {
+          const nextState = onSetShuffle(action.value);
+          setFeedback(aiResponse || (nextState ? 'Shuffle enabled.' : 'Shuffle turned off.'));
+          break;
+        }
+        case 'repeat': {
+          const nextRepeat = onSetRepeat(action.value);
+          setFeedback(aiResponse || (nextRepeat ? 'Repeating current song.' : 'Repeat turned off.'));
+          break;
+        }
+        case 'seekBy':
+          if (!current) {
+            setFeedback('Start playing a track first.');
+          } else {
+            onSeekBy(action.seconds);
             setFeedback(
-              action.value === 'off'
+              aiResponse ||
+                (action.seconds >= 0 ? `Skipped ahead ${action.seconds}s.` : `Rewound ${Math.abs(action.seconds)}s.`)
+            );
+          }
+          break;
+        case 'seekTo':
+          if (!current) {
+            setFeedback('Start playing a track first.');
+          } else {
+            onSeekTo(action.seconds);
+            setFeedback(
+              aiResponse || (action.seconds === 'halfway' ? 'Jumped to halfway.' : `Jumped to ${fmt(action.seconds)}.`)
+            );
+          }
+          break;
+        case 'volumeDelta': {
+          onVolume(action.delta);
+          const est = Math.max(0, Math.min(100, volume + action.delta));
+          setFeedback(aiResponse || `Volume ${action.delta > 0 ? 'up' : 'down'} (${est}%).`);
+          break;
+        }
+        case 'volumeSet':
+          onSetVolume(action.value);
+          setFeedback(aiResponse || `Volume set to ${action.value}%.`);
+          break;
+        case 'mute': {
+          const targetMute = action.muted === 'toggle' ? volume > 0 : action.muted;
+          onMuteToggle(targetMute);
+          setFeedback(aiResponse || (targetMute ? 'Audio muted.' : 'Audio unmuted.'));
+          break;
+        }
+        case 'like':
+          if (!current) {
+            setFeedback('No track is currently playing.');
+          } else {
+            onLike(action.value);
+            const target = action.value === 'toggle' ? !isLiked : action.value;
+            setFeedback(
+              aiResponse || (target ? `Saved “${current.name}” to Liked Songs.` : `Removed “${current.name}” from Liked Songs.`)
+            );
+          }
+          break;
+        case 'nowPlaying':
+          setFeedback(current ? `${current.name} — ${current.artist}` : 'Nothing is playing right now.');
+          break;
+        case 'whatsNext':
+          if (nextQueuedSong) {
+            setFeedback(`Up next: “${nextQueuedSong.name}” by ${nextQueuedSong.artist}.`);
+          } else if (repeat === 'one' && current) {
+            setFeedback(`Up next: repeating “${current.name}”.`);
+          } else {
+            setFeedback('Nothing else queued after the current track.');
+          }
+          break;
+        case 'timeRemaining':
+          if (!current) {
+            setFeedback('Nothing is playing right now.');
+          } else {
+            const left = Math.max(0, (duration || current.duration || 0) - time);
+            setFeedback(`${fmt(time)} elapsed · ${fmt(left)} remaining`);
+          }
+          break;
+        case 'similarMusic': {
+          const found = await onFindSimilar(current ?? null);
+          if (Array.isArray(found) && found.length) {
+            setFeedback(
+              aiResponse ||
+                (current
+                  ? `Found ${found.length} tracks similar to ${current.name} in Discover.`
+                  : 'Loaded fresh similar tracks in Discover.')
+            );
+          } else {
+            setFeedback(
+              aiResponse ||
+                (current
+                  ? `Searching Discover for songs like “${current.name}”.`
+                  : 'Opened Discover for music recommendations.')
+            );
+          }
+          break;
+        }
+        case 'goBack':
+          onGoBack();
+          setFeedback(aiResponse || 'Went back.');
+          break;
+        case 'navigate': {
+          onNavigate(action.target);
+          const labels: Record<BuddyNavTarget, string> = {
+            home: 'Opened Home.',
+            library: 'Opened Library.',
+            playlists: 'Opened Playlists.',
+            liked: 'Opened Liked Songs.',
+            recent: 'Opened Recently played.',
+            discover: 'Opened Discover.',
+            settings: 'Opened Settings.',
+            player: current ? 'Expanded fullscreen player.' : 'Play a track to open fullscreen player.',
+            minimize: 'Minimized fullscreen player.',
+            lyrics: current ? 'Opened normal synced lyrics.' : 'Play a track to view lyrics.',
+            lyrics3d: current ? 'Launched 3D Lyrics.' : 'Play a track to launch 3D Lyrics.',
+          };
+          setFeedback(aiResponse || labels[action.target]);
+          break;
+        }
+        case 'refreshHome':
+          onRefreshHome();
+          setFeedback(aiResponse || 'Loading fresh Home recommendations.');
+          break;
+        case 'theme':
+          onSetTheme(action.value);
+          setFeedback(aiResponse || `Switched theme to ${action.value}.`);
+          break;
+        case 'amoled':
+          onSetAmoled(action.value);
+          setFeedback(aiResponse || (action.value ? 'AMOLED black enabled.' : 'AMOLED black disabled.'));
+          break;
+        case 'compactPlayer':
+          onSetCompactPlayer(action.value);
+          setFeedback(aiResponse || (action.value ? 'Compact player enabled.' : 'Default player bar restored.'));
+          break;
+        case 'ambient':
+          onSetAmbient(action.value);
+          setFeedback(aiResponse || (action.value ? 'Ambient background enabled.' : 'Ambient background disabled.'));
+          break;
+        case 'sleepTimer':
+          onSetSleepTimer(action.value);
+          setFeedback(
+            aiResponse ||
+              (action.value === 'off'
                 ? 'Sleep timer cancelled.'
                 : action.value === 'end'
                   ? 'Sleep timer set for end of song.'
-                  : `Sleep timer set for ${action.value} minutes.`
+                  : `Sleep timer set for ${action.value} minutes.`)
+          );
+          break;
+        case 'discoverSearch':
+          onDiscoverSearch(action.query);
+          setFeedback(aiResponse || `Searching Discover for “${action.query}”.`);
+          break;
+        case 'searchPlay': {
+          const results = await onSearch(action.query, action.mode);
+          if (results.length) {
+            setFeedback(
+              action.mode === 'queue'
+                ? `Added “${results[0].name}” to queue.`
+                : `Playing “${results[0].name}” by ${results[0].artist}.`
             );
-            break;
-          case 'discoverSearch':
-            onDiscoverSearch(action.query);
-            setFeedback(`Searching Discover for “${action.query}”.`);
-            break;
-          case 'searchPlay': {
-            const results = await onSearch(action.query, action.mode);
-            if (results.length) {
-              setFeedback(
-                action.mode === 'queue'
-                  ? `Added “${results[0].name}” to queue.`
-                  : `Playing “${results[0].name}” by ${results[0].artist}.`
-              );
-            } else {
-              setFeedback(`No matches found for “${action.query}”.`);
-            }
-            break;
+          } else {
+            setFeedback(`No matches found for “${action.query}”.`);
           }
-          case 'showCommands':
-            setShowCommands(true);
-            onOpenChange(true);
-            setFeedback(`${BUDDY_COMMAND_CATALOG.length} pre-made commands ready.`);
-            break;
-          case 'closeBuddy':
-            setWakeVisible(false);
-            onOpenChange(false);
-            setFeedback('');
-            break;
-          case 'stopBuddy':
-            setWakeVisible(false);
-            onOpenChange(false);
-            onToggleEnabled(false);
-            setFeedback('Buddy microphone turned off.');
-            break;
+          break;
         }
-      } catch {
-        setStatus('Could not complete command');
-        setFeedback('Please try again.');
-      } finally {
-        processing.current = false;
-        busyRef.current = false;
-        setBusy(false);
-        setSpeechActive(false);
-        setStatus(enabled ? (openRef.current ? 'Ready · Listening directly' : 'Listening for “Hey Buddy”') : 'Microphone paused');
-        window.clearTimeout(commandTimer.current);
-        commandBuffer.current = '';
-        if (!openRef.current) {
-          scheduleAutoHide(5500);
-        }
+        case 'showCommands':
+          setShowCommands(true);
+          onOpenChange(true);
+          setFeedback(`${BUDDY_COMMAND_CATALOG.length} pre-made commands ready.`);
+          break;
+        case 'closeBuddy':
+          active.current = false;
+          setWakeActiveUI(false);
+          setWakeVisible(false);
+          onOpenChange(false);
+          setFeedback('');
+          break;
+        case 'stopBuddy':
+          active.current = false;
+          setWakeActiveUI(false);
+          setWakeVisible(false);
+          onOpenChange(false);
+          onToggleEnabled(false);
+          setFeedback('Buddy microphone turned off.');
+          break;
+        case 'unknown':
+          setFeedback(action.response || "I didn't understand that command.");
+          break;
+        case 'empty':
+          break;
       }
     },
     [
       current,
       duration,
-      enabled,
       isLiked,
+      nextQueuedSong,
       onDiscoverSearch,
+      onFindSimilar,
+      onGoBack,
       onLike,
       onMuteToggle,
       onNavigate,
@@ -412,6 +564,7 @@ export default function Buddy({
       onSetAmbient,
       onSetAmoled,
       onSetCompactPlayer,
+      onSetRepeat,
       onSetShuffle,
       onSetSleepTimer,
       onSetTheme,
@@ -419,10 +572,80 @@ export default function Buddy({
       onToggleEnabled,
       onVolume,
       playing,
-      scheduleAutoHide,
+      repeat,
       time,
       volume,
     ]
+  );
+
+  const execute = useCallback(
+    async (raw: string) => {
+      const text = cleanSpeechText(raw);
+      if (!text || processing.current) return;
+
+      const lowerKey = text.toLowerCase();
+      const now = Date.now();
+      if (lastCommand.current.value === lowerKey && now - lastCommand.current.at < 1100) {
+        return;
+      }
+      lastCommand.current = { value: lowerKey, at: now };
+
+      const fastAction = parseFastBuddyCommand(text);
+      if (fastAction?.type === 'empty') {
+        setStatus('Say a command or song');
+        setFeedback('Try “Pause”, “Open 3D lyrics”, or “What’s next?”.');
+        return;
+      }
+
+      processing.current = true;
+      busyRef.current = true;
+      setHeard(text);
+      setBusy(true);
+
+      try {
+        if (fastAction) {
+          setStatus('Running command');
+          await dispatchAction(fastAction);
+        } else if (aiStatusRef.current === 'ready') {
+          setStatus('Thinking locally…');
+          const contextText = [
+            current ? `Current song: "${current.name}" by ${current.artist}` : 'Current song: none',
+            nextQueuedSong ? `Next in queue: "${nextQueuedSong.name}" by ${nextQueuedSong.artist}` : 'Next in queue: none',
+            `Playing: ${playing}`,
+            `Volume: ${volume}%`,
+            `Shuffle: ${shuffled ? 'on' : 'off'}`,
+            `Repeat: ${repeat}`,
+          ].join(' | ');
+
+          const aiResult = await interpretWithBuddyAI(text, contextText, { currentTrack: current ?? null });
+          if (aiResult) {
+            await dispatchAction(aiResult.action, aiResult.response);
+          } else {
+            await dispatchAction(parseBuddyCommand(text));
+          }
+        } else {
+          setStatus('Running command');
+          await dispatchAction(parseBuddyCommand(text));
+        }
+      } catch {
+        setStatus('Could not complete command');
+        setFeedback('Please try again.');
+      } finally {
+        processing.current = false;
+        busyRef.current = false;
+        setBusy(false);
+        setSpeechActive(false);
+        active.current = false;
+        setWakeActiveUI(false);
+        setStatus(enabled ? 'Listening for “Hey Buddy”' : 'Microphone paused');
+        window.clearTimeout(commandTimer.current);
+        commandBuffer.current = '';
+        if (!openRef.current) {
+          scheduleAutoHide(5500);
+        }
+      }
+    },
+    [current, dispatchAction, enabled, nextQueuedSong, playing, repeat, scheduleAutoHide, shuffled, volume]
   );
 
   executeRef.current = execute;
@@ -441,6 +664,7 @@ export default function Buddy({
       }
       recognition.current = null;
       active.current = false;
+      setWakeActiveUI(false);
       setWakeVisible(false);
       setListening(false);
       setSpeechActive(false);
@@ -464,15 +688,14 @@ export default function Buddy({
     instance.continuous = true;
     instance.interimResults = true;
     instance.maxAlternatives = 5;
-    // Always recognize English, independent of browser UI locale.
     instance.lang = 'en-US';
 
     const queueBufferExecution = (rawCommand: string) => {
       const cmd = cleanSpeechText(rawCommand);
       commandBuffer.current = cmd;
       if (!cmd) return;
-      const parsed = parseBuddyCommand(cmd);
-      const delay = isInstantCommand(parsed) ? 240 : 850;
+      const parsedFast = parseFastBuddyCommand(cmd);
+      const delay = isInstantCommand(parsedFast) ? 240 : 850;
       window.clearTimeout(commandTimer.current);
       commandTimer.current = window.setTimeout(() => {
         const complete = commandBuffer.current.trim();
@@ -484,13 +707,13 @@ export default function Buddy({
     instance.onstart = () => {
       restartDelay = 400;
       setListening(true);
-      setStatus(openRef.current ? 'Ready · Listening directly' : 'Listening for “Hey Buddy”');
+      setStatus(active.current ? 'Listening… Say your command' : 'Listening for “Hey Buddy”');
     };
     instance.onaudiostart = () => setListening(true);
     instance.onspeechstart = () => {
-      if (active.current || openRef.current) {
+      if (active.current) {
         setSpeechActive(true);
-        setStatus('Hearing speech…');
+        setStatus('Hearing command…');
       }
     };
     instance.onspeechend = () => {
@@ -507,7 +730,7 @@ export default function Buddy({
 
         if (!alternatives.length) continue;
 
-        // Prefer any alternative containing a wake phrase or direct non-search command
+        // Strictly check for "Hey Buddy" wake phrase
         const wakeHit = alternatives
           .map((alt) => ({ alt, wake: extractWakeCommand(alt) }))
           .find((item) => item.wake.matched);
@@ -516,21 +739,20 @@ export default function Buddy({
 
         if (!result.isFinal) {
           if (wakeHit) {
-            showWakeWindow(wakeHit.wake.command || 'Listening…', 'Hearing command…');
-          } else if (openRef.current || active.current) {
+            showWakeWindow(wakeHit.wake.command || 'Listening…', 'Hearing command…', true);
+          } else if (active.current && Date.now() < activeUntil.current) {
             setHeard(primary);
             setSpeechActive(true);
-            setStatus('Hearing speech…');
+            setStatus('Hearing command…');
           }
           continue;
         }
 
-        // Final result handling
         setSpeechActive(false);
 
         if (wakeHit) {
           const cmd = wakeHit.wake.command;
-          showWakeWindow(cmd || 'Listening…', cmd ? 'Preparing command…' : 'Listening');
+          showWakeWindow(cmd || 'Listening…', cmd ? 'Preparing command…' : 'Listening… Say your command', true);
           window.clearTimeout(commandTimer.current);
           if (cmd) {
             queueBufferExecution(cmd);
@@ -540,20 +762,15 @@ export default function Buddy({
           continue;
         }
 
-        // Direct execution when HUD is pinned open or within active wake window
-        const inDirectSession = openRef.current || (active.current && Date.now() < activeUntil.current);
-        if (!inDirectSession) continue;
+        // Only accept follow-up commands if "Hey Buddy" (or Wake button) activated the listening window
+        const inWakeWindow = active.current && Date.now() < activeUntil.current;
+        if (!inWakeWindow) continue;
 
-        // Choose first alternative that maps to a direct built-in control if available
         const bestAlt =
-          alternatives.find((alt) => isInstantCommand(parseBuddyCommand(alt))) || primary;
+          alternatives.find((alt) => isInstantCommand(parseFastBuddyCommand(alt))) || primary;
 
         const combined = cleanSpeechText([commandBuffer.current, bestAlt].filter(Boolean).join(' '));
-        if (openRef.current) {
-          setHeard(combined);
-        } else {
-          showWakeWindow(combined, 'Listening');
-        }
+        showWakeWindow(combined, 'Preparing command…', false);
         queueBufferExecution(combined);
       }
     };
@@ -570,8 +787,8 @@ export default function Buddy({
         setFeedback('No microphone detected — you can type or tap commands below.');
       } else if (event.error === 'network') {
         setStatus('Reconnecting…');
-      } else if (event.error === 'no-speech' && (active.current || openRef.current)) {
-        setStatus(openRef.current ? 'Ready' : 'Listening for “Hey Buddy”');
+      } else if (event.error === 'no-speech') {
+        setStatus(active.current ? 'Listening… Say your command' : 'Listening for “Hey Buddy”');
       }
     };
 
@@ -657,13 +874,15 @@ export default function Buddy({
     ? 'thinking'
     : !enabled || !supported
       ? 'asleep'
-      : speechActive || listening
+      : wakeActiveUI || speechActive
         ? 'listening'
         : 'idle';
 
+  const progressPct = Math.max(1, Math.min(100, Math.round(aiProgress * 100)));
+
   return (
     <section
-      className={`buddy-hud${open ? ' is-pinned' : ' is-wake'}${busy ? ' is-busy' : ''}${speechActive ? ' is-hearing' : ''}`}
+      className={`buddy-hud${open ? ' is-pinned' : ' is-wake'}${busy ? ' is-busy' : ''}${wakeActiveUI || speechActive ? ' is-hearing' : ''}`}
       role={open ? 'dialog' : 'status'}
       aria-label="Buddy voice assistant"
       aria-live={open ? undefined : 'polite'}
@@ -684,20 +903,22 @@ export default function Buddy({
               <span className="buddy-mode-sep" aria-hidden="true">·</span>
               <span className="buddy-hud-status">
                 {busy
-                  ? 'Running command'
+                  ? status
                   : !enabled
                     ? 'Mic off'
                     : !supported
                       ? 'Text & tap mode'
-                      : status}
+                      : wakeActiveUI
+                        ? 'Awake · Listening'
+                        : status}
               </span>
             </div>
             <p className="buddy-hud-sub">
               {enabled
-                ? open
-                  ? 'Speak directly or “Hey Buddy”'
-                  : 'Listening for voice commands'
-                : 'Tap any command below or turn on mic'}
+                ? wakeActiveUI
+                  ? 'Speak your music command now…'
+                  : 'Say “Hey Buddy” to wake'
+                : 'Turn on mic for “Hey Buddy” or type below'}
             </p>
           </div>
         </div>
@@ -709,7 +930,7 @@ export default function Buddy({
             onClick={() => onToggleEnabled(!enabled)}
             aria-label={enabled ? 'Pause Buddy microphone' : 'Enable Buddy microphone'}
             aria-pressed={enabled}
-            title={enabled ? 'Pause microphone' : 'Turn microphone on'}
+            title={enabled ? 'Pause microphone' : 'Enable “Hey Buddy” mic'}
           >
             <MicGlyph muted={!enabled} />
           </button>
@@ -729,6 +950,8 @@ export default function Buddy({
             type="button"
             className="buddy-icon-btn"
             onClick={() => {
+              active.current = false;
+              setWakeActiveUI(false);
               setWakeVisible(false);
               onOpenChange(false);
             }}
@@ -740,10 +963,77 @@ export default function Buddy({
         </div>
       </header>
 
+      {/* Local WebLLM + Qwen2.5 0.5B Instruct + WebGPU Loading & Status Interface */}
+      <div className={`buddy-ai-panel is-${aiStatus}`} aria-live="polite">
+        {aiStatus === 'downloading' ? (
+          <div className="buddy-ai-loading">
+            <div className="buddy-ai-top">
+              <div className="buddy-ai-titles">
+                <strong>Buddy AI</strong>
+                <span aria-hidden="true">·</span>
+                <span>Downloading local intelligence…</span>
+              </div>
+              <span className="buddy-ai-pct">{progressPct}%</span>
+            </div>
+            <div
+              className="buddy-ai-progress-track"
+              role="progressbar"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={progressPct}
+              aria-label="Buddy AI model download progress"
+            >
+              <div className="buddy-ai-progress-fill" style={{ width: `${progressPct}%` }} />
+            </div>
+            <div className="buddy-ai-foot">
+              <span className="buddy-ai-hint" title={aiProgressText}>
+                Preparing your music assistant…
+              </span>
+              <button type="button" className="buddy-ai-action" onClick={handleCancelLoadAI}>
+                Cancel
+              </button>
+            </div>
+          </div>
+        ) : aiStatus === 'ready' ? (
+          <div className="buddy-ai-row">
+            <div className="buddy-ai-copy">
+              <strong>Buddy Ready</strong>
+              <span>Qwen2.5 0.5B local intelligence active on WebGPU</span>
+            </div>
+            <button type="button" className="buddy-ai-action subtle" onClick={() => void handleUnloadAI()}>
+              Unload
+            </button>
+          </div>
+        ) : aiStatus === 'unsupported' ? (
+          <div className="buddy-ai-row">
+            <div className="buddy-ai-copy">
+              <strong>Fast Command Mode</strong>
+              <span>WebGPU is unavailable on this browser · Instant commands & search active</span>
+            </div>
+          </div>
+        ) : (
+          <div className="buddy-ai-row">
+            <div className="buddy-ai-copy">
+              <strong>Buddy AI · Qwen2.5 0.5B</strong>
+              <span>
+                {aiStatus === 'error'
+                  ? aiError || 'Download interrupted · Retry anytime'
+                  : aiCached
+                    ? 'Cached locally in browser · Activate without re-downloading'
+                    : 'Private in-browser AI via WebGPU · Fast commands stay instant'}
+              </span>
+            </div>
+            <button type="button" className="buddy-ai-action" onClick={() => void startLoadBuddyAI()}>
+              {aiStatus === 'error' ? 'Retry' : aiCached ? 'Activate' : 'Load AI'}
+            </button>
+          </div>
+        )}
+      </div>
+
       {/* Live Speech Transcript / Deterministic Feedback Stage */}
       <div className="buddy-stage-box">
         <div className="buddy-stage-row">
-          <div className={`buddy-wave${listening && enabled ? ' is-active' : ''}${speechActive ? ' is-speaking' : ''}`} aria-hidden="true">
+          <div className={`buddy-wave${listening && enabled ? ' is-active' : ''}${wakeActiveUI || speechActive ? ' is-speaking' : ''}`} aria-hidden="true">
             <i /><i /><i /><i />
           </div>
           <div className="buddy-stage-copy">
@@ -752,12 +1042,22 @@ export default function Buddy({
             ) : (
               <span className="buddy-prompt-line">
                 {enabled && supported
-                  ? 'Try “Play chill lofi”, “Open 3D lyrics”, or “Volume 50%”'
-                  : 'Use a preset command or type any track below'}
+                  ? 'Say “Hey Buddy, play 3D by Jungkook” or “Open 3D lyrics”'
+                  : 'Use a quick command or type a request below'}
               </span>
             )}
             {feedback && <span className="buddy-feedback-line">{feedback}</span>}
           </div>
+          {enabled && supported && !wakeActiveUI && (
+            <button
+              type="button"
+              className="buddy-wake-btn"
+              onClick={() => showWakeWindow('', 'Listening… Say your command', true)}
+              title="Wake Buddy without saying Hey Buddy"
+            >
+              Wake
+            </button>
+          )}
         </div>
         {current && (
           <div className="buddy-now-meta">
@@ -767,14 +1067,20 @@ export default function Buddy({
             {shuffled && (
               <>
                 <span aria-hidden="true">·</span>
-                <span>Shuffle on</span>
+                <span>Shuffle</span>
+              </>
+            )}
+            {repeat === 'one' && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span>Repeat</span>
               </>
             )}
           </div>
         )}
       </div>
 
-      {/* Command Input Bar (works offline / without microphone) */}
+      {/* Command Input Bar */}
       <form
         className="buddy-cmd-form"
         onSubmit={(e) => {
@@ -785,7 +1091,7 @@ export default function Buddy({
         <input
           value={manualInput}
           onChange={(e) => setManualInput(e.target.value)}
-          placeholder="Type a command or song (e.g. Forward 15 seconds)…"
+          placeholder="Ask Buddy (e.g. Play something peaceful, Make lyrics immersive)…"
           aria-label="Run a Buddy command"
         />
         <button type="submit" disabled={!manualInput.trim() || busy}>
@@ -807,7 +1113,7 @@ export default function Buddy({
         ))}
       </div>
 
-      {/* Full Searchable Categorized Pre-Made Commands Drawer */}
+      {/* Searchable Categorized Pre-Made Commands Drawer */}
       {showCommands && (
         <div className="buddy-catalog">
           <div className="buddy-catalog-toolbar">

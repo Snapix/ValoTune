@@ -21,6 +21,7 @@ export type BuddyAction =
   | { type: 'previous' }
   | { type: 'restart' }
   | { type: 'shuffle'; value: boolean | 'toggle' }
+  | { type: 'repeat'; value: boolean | 'toggle' }
   | { type: 'seekBy'; seconds: number }
   | { type: 'seekTo'; seconds: number | 'halfway' }
   | { type: 'volumeDelta'; delta: number }
@@ -28,7 +29,10 @@ export type BuddyAction =
   | { type: 'mute'; muted: boolean | 'toggle' }
   | { type: 'like'; value: boolean | 'toggle' }
   | { type: 'nowPlaying' }
+  | { type: 'whatsNext' }
   | { type: 'timeRemaining' }
+  | { type: 'similarMusic' }
+  | { type: 'goBack' }
   | {
       type: 'navigate';
       target:
@@ -55,6 +59,7 @@ export type BuddyAction =
   | { type: 'showCommands' }
   | { type: 'closeBuddy' }
   | { type: 'stopBuddy' }
+  | { type: 'unknown'; response: string }
   | { type: 'empty' };
 
 export const BUDDY_CATEGORY_LABELS: Array<{ id: 'all' | BuddyCommandCategory; label: string }> = [
@@ -69,13 +74,13 @@ export const BUDDY_CATEGORY_LABELS: Array<{ id: 'all' | BuddyCommandCategory; la
 ];
 
 export const BUDDY_QUICK_COMMANDS: string[] = [
-  "What's playing",
+  "What's next?",
   'Next track',
-  'Shuffle on',
-  'Like this song',
   'Open 3D lyrics',
-  'Volume 50%',
-  'Play chill lofi',
+  'Show lyrics',
+  'Find songs like this',
+  'Turn it down a little',
+  'Play something peaceful',
 ];
 
 export const BUDDY_COMMAND_CATALOG: BuddyCatalogEntry[] = [
@@ -84,7 +89,9 @@ export const BUDDY_COMMAND_CATALOG: BuddyCatalogEntry[] = [
   { id: 'resume', phrase: 'Resume', summary: 'Resume or start playback', category: 'playback' },
   { id: 'next', phrase: 'Next song', summary: 'Skip to the next track', category: 'playback' },
   { id: 'previous', phrase: 'Previous song', summary: 'Go back to the previous track', category: 'playback' },
-  { id: 'restart', phrase: 'Restart song', summary: 'Jump back to 0:00', category: 'playback' },
+  { id: 'restart', phrase: 'Play that again', summary: 'Restart the current track from 0:00', category: 'playback' },
+  { id: 'repeat-on', phrase: 'Repeat song', summary: 'Loop the current track', category: 'playback' },
+  { id: 'repeat-off', phrase: 'Repeat off', summary: 'Turn off single-track repeat', category: 'playback' },
   { id: 'shuffle-on', phrase: 'Shuffle on', summary: 'Enable shuffle mode', category: 'playback' },
   { id: 'shuffle-off', phrase: 'Shuffle off', summary: 'Disable shuffle mode', category: 'playback' },
   { id: 'surprise-me', phrase: 'Surprise me', summary: 'Play a random discovery mix', category: 'playback' },
@@ -98,7 +105,7 @@ export const BUDDY_COMMAND_CATALOG: BuddyCatalogEntry[] = [
   { id: 'jump-time', phrase: 'Jump to 1:30', summary: 'Seek to an exact timestamp', category: 'seek_volume' },
   { id: 'time-left', phrase: 'Time remaining', summary: 'Show elapsed & remaining time', category: 'seek_volume' },
   { id: 'vol-up', phrase: 'Volume up', summary: 'Increase volume by 10%', category: 'seek_volume' },
-  { id: 'vol-down', phrase: 'Volume down', summary: 'Decrease volume by 10%', category: 'seek_volume' },
+  { id: 'vol-down', phrase: 'Turn it down a little', summary: 'Decrease volume by 10%', category: 'seek_volume' },
   { id: 'vol-25', phrase: 'Volume 25%', summary: 'Set volume to 25%', category: 'seek_volume' },
   { id: 'vol-50', phrase: 'Volume 50%', summary: 'Set volume to 50%', category: 'seek_volume' },
   { id: 'vol-80', phrase: 'Volume 80%', summary: 'Set volume to 80%', category: 'seek_volume' },
@@ -108,6 +115,7 @@ export const BUDDY_COMMAND_CATALOG: BuddyCatalogEntry[] = [
 
   // Navigation
   { id: 'nav-home', phrase: 'Go Home', summary: 'Switch to Home screen', category: 'navigation' },
+  { id: 'nav-back', phrase: 'Go back', summary: 'Exit fullscreen or return to Home', category: 'navigation' },
   { id: 'nav-refresh', phrase: 'Refresh Home', summary: 'Load fresh Home recommendations', category: 'navigation' },
   { id: 'nav-discover', phrase: 'Open Discover', summary: 'Switch to Discover & Search', category: 'navigation' },
   { id: 'nav-library', phrase: 'Open Library', summary: 'Switch to Library', category: 'navigation' },
@@ -117,13 +125,16 @@ export const BUDDY_COMMAND_CATALOG: BuddyCatalogEntry[] = [
   { id: 'nav-settings', phrase: 'Open Settings', summary: 'Open app preferences', category: 'navigation' },
   { id: 'nav-player', phrase: 'Open Player', summary: 'Expand fullscreen player', category: 'navigation' },
   { id: 'nav-minimize', phrase: 'Minimize Player', summary: 'Return to mini-player', category: 'navigation' },
-  { id: 'nav-lyrics', phrase: 'Open Lyrics', summary: 'Open synced lyrics view', category: 'navigation' },
+  { id: 'nav-lyrics', phrase: 'Show lyrics', summary: 'Open normal synced lyrics view', category: 'navigation' },
   { id: 'nav-lyrics3d', phrase: 'Open 3D lyrics', summary: 'Launch immersive 3D lyrics space', category: 'navigation' },
+  { id: 'nav-immersive', phrase: 'Make lyrics immersive', summary: 'Switch to 3D immersive lyrics', category: 'navigation' },
 
-  // Likes & Info
+  // Likes & Queue
   { id: 'now-playing', phrase: "What's playing", summary: 'Show current track & artist', category: 'library' },
+  { id: 'whats-next', phrase: "What's next?", summary: 'Show the next queued track', category: 'library' },
   { id: 'like', phrase: 'Like this song', summary: 'Save current track to Liked Songs', category: 'library' },
   { id: 'unlike', phrase: 'Unlike this song', summary: 'Remove current track from Liked', category: 'library' },
+  { id: 'similar', phrase: 'Find songs like this', summary: 'Discover similar tracks', category: 'library' },
   { id: 'queue-example', phrase: 'Queue Save Your Tears', summary: 'Add a song to the up-next queue', category: 'library' },
 
   // Theme & Timer
@@ -141,6 +152,7 @@ export const BUDDY_COMMAND_CATALOG: BuddyCatalogEntry[] = [
   { id: 'sleep-off', phrase: 'Cancel sleep timer', summary: 'Turn off active sleep timer', category: 'theme_timer' },
 
   // Moods & Radio
+  { id: 'mood-peaceful', phrase: 'Play something peaceful', summary: 'Play calming ambient & chill tracks', category: 'moods' },
   { id: 'mood-lofi', phrase: 'Play chill lofi', summary: 'Start lofi chill beats', category: 'moods' },
   { id: 'mood-focus', phrase: 'Play focus music', summary: 'Start instrumental study music', category: 'moods' },
   { id: 'mood-workout', phrase: 'Play workout music', summary: 'Start upbeat energy tracks', category: 'moods' },
@@ -151,13 +163,15 @@ export const BUDDY_COMMAND_CATALOG: BuddyCatalogEntry[] = [
   { id: 'mood-kpop', phrase: 'Play K-pop', summary: 'Start K-pop favorites', category: 'moods' },
 
   // Search & Buddy controls
+  { id: 'search-3d', phrase: 'Play 3D by Jungkook', summary: 'Search and play 3D by Jungkook', category: 'search' },
   { id: 'search-song', phrase: 'Play Blinding Lights', summary: 'Search and play any track immediately', category: 'search' },
   { id: 'search-discover', phrase: 'Search for A.R. Rahman', summary: 'Show search results in Discover', category: 'search' },
   { id: 'help', phrase: 'Show commands', summary: 'Open this Buddy command list', category: 'search' },
   { id: 'stop-buddy', phrase: 'Stop listening', summary: 'Disable Buddy microphone', category: 'search' },
 ];
 
-const WAKE_REGEX = /\b(?:hey|hi|hello|okay|ok|yo|a)\s+(?:buddy|body|badi|baddie|bobby|paddy)\b/i;
+// Strictly matches "Hey Buddy" (and phonetic ASR transcriptions of "Hey Buddy")
+const WAKE_REGEX = /\b(?:hey|a|hey,|hay|hi)\s+(?:buddy|body|badi|baddie|bobby|paddy)\b/i;
 
 const WORD_NUMBERS: Record<string, number> = {
   zero: 0,
@@ -190,6 +204,10 @@ const WORD_NUMBERS: Record<string, number> = {
 };
 
 const MOOD_QUERY_MAP: Array<{ pattern: RegExp; query: string }> = [
+  {
+    pattern: /^(?:play\s+)?(?:something\s+(?:peaceful|calm|relaxing|chill|quiet|soft)|peaceful\s+music|relaxing\s+music|chill\s+music)$/i,
+    query: 'peaceful relaxing ambient music',
+  },
   { pattern: /^(?:play\s+)?(?:chill\s+lofi|lofi|lo-fi|lofi beats|chill beats|study beats)$/i, query: 'chill lofi beats' },
   { pattern: /^(?:play\s+)?(?:focus music|study music|deep focus|concentration music)$/i, query: 'deep focus instrumental study music' },
   { pattern: /^(?:play\s+)?(?:workout music|gym music|workout beats|pump up music|fitness mix)$/i, query: 'high energy workout gym songs' },
@@ -249,6 +267,10 @@ export function parseTimestampSeconds(raw: string): number | null {
   return null;
 }
 
+/**
+ * Detects "Hey Buddy" wake phrase (like Google Assistant / Alexa / Siri).
+ * Casual conversation containing "buddy" without "hey" will NOT wake the assistant.
+ */
 export function extractWakeCommand(transcript: string): { matched: boolean; command: string } {
   const cleaned = cleanSpeechText(transcript);
   if (!cleaned) return { matched: false, command: '' };
@@ -259,22 +281,19 @@ export function extractWakeCommand(transcript: string): { matched: boolean; comm
       command: cleanSpeechText(cleaned.slice(wake.index + wake[0].length)),
     };
   }
-  if (/^buddy$/i.test(cleaned)) {
-    return { matched: true, command: '' };
-  }
-  const bareBuddy = cleaned.match(/^buddy\s+(.+)$/i);
-  if (bareBuddy) {
-    return { matched: true, command: cleanSpeechText(bareBuddy[1]) };
-  }
   return { matched: false, command: '' };
 }
 
-export function parseBuddyCommand(raw: string): BuddyAction {
+/**
+ * Fast, deterministic parser for known explicit commands (<1ms).
+ * Returns `null` when an utterance is conversational/natural-language so Local Qwen AI
+ * can interpret it when active (or fall back to heuristic/search if offline).
+ */
+export function parseFastBuddyCommand(raw: string): BuddyAction | null {
   const text = cleanSpeechText(raw);
   if (!text) return { type: 'empty' };
   const lower = text.toLowerCase();
 
-  // Strip polite prefixes/suffixes without breaking search text
   const stripped = lower
     .replace(/^(?:please|can you|could you|would you|buddy)\s+/i, '')
     .replace(/\s+(?:please|thanks|thank you)$/i, '')
@@ -293,9 +312,12 @@ export function parseBuddyCommand(raw: string): BuddyAction {
     return { type: 'stopBuddy' };
   }
 
-  // 2. Navigation & Player views
+  // 2. Navigation & Player views (strict distinction: "open 3D lyrics" vs "play 3D")
   if (/^(?:go\s+home|open\s+home|show\s+home|home\s+screen|home)$/i.test(stripped)) {
     return { type: 'navigate', target: 'home' };
+  }
+  if (/^(?:go\s+back|back\s+out|return\s+back)$/i.test(stripped)) {
+    return { type: 'goBack' };
   }
   if (/^(?:refresh\s+home|refresh\s+recommendations|new\s+recommendations|fresh\s+feed|reload\s+home)$/i.test(stripped)) {
     return { type: 'refreshHome' };
@@ -318,16 +340,20 @@ export function parseBuddyCommand(raw: string): BuddyAction {
   if (/^(?:open\s+settings|go\s+to\s+settings|show\s+settings|settings|preferences)$/i.test(stripped)) {
     return { type: 'navigate', target: 'settings' };
   }
-  if (/^(?:open\s+(?:3d|immersive|kinetic)\s+lyrics|show\s+(?:3d|immersive|kinetic)\s+lyrics|3d\s+lyrics|immersive\s+lyrics|kinetic\s+lyrics)$/i.test(stripped)) {
+  if (
+    /^(?:(?:open|show|view|enable|turn\s+on|switch\s+to|make(?:\s+the)?)\s+(?:lyrics\s+immersive|(?:3d|immersive|kinetic)\s+lyrics)|(?:3d|immersive|kinetic)\s+lyrics)$/i.test(
+      stripped
+    )
+  ) {
     return { type: 'navigate', target: 'lyrics3d' };
   }
-  if (/^(?:open\s+lyrics|show\s+lyrics|view\s+lyrics|lyrics)$/i.test(stripped)) {
+  if (/^(?:(?:open|show|view|switch\s+to|normal|standard)\s+lyrics|lyrics|make\s+lyrics\s+normal)$/i.test(stripped)) {
     return { type: 'navigate', target: 'lyrics' };
   }
   if (/^(?:open\s+player|fullscreen\s+player|expand\s+player|big\s+player|full\s+screen\s+player|fullscreen)$/i.test(stripped)) {
     return { type: 'navigate', target: 'player' };
   }
-  if (/^(?:minimize\s+player|close\s+player|exit\s+fullscreen|mini\s+player|collapse\s+player)$/i.test(stripped)) {
+  if (/^(?:minimize\s+player|close\s+player|exit\s+fullscreen|mini\s+player|collapse\s+player|close\s+lyrics|hide\s+lyrics)$/i.test(stripped)) {
     return { type: 'navigate', target: 'minimize' };
   }
 
@@ -375,20 +401,29 @@ export function parseBuddyCommand(raw: string): BuddyAction {
   }
 
   // 4. Transport Controls
-  if (/^(?:pause|pause\s+music|pause\s+song|stop\s+music|stop\s+playing|hold\s+on|stop)$/i.test(stripped)) {
+  if (/^(?:pause|pause(?:\s+the)?\s+music|pause(?:\s+the)?\s+song|stop(?:\s+the)?\s+music|stop\s+playing|hold\s+on|stop)$/i.test(stripped)) {
     return { type: 'pause' };
   }
-  if (/^(?:play|resume|continue|play\s+music|unpause|start\s+music|resume\s+music)$/i.test(stripped)) {
+  if (/^(?:play|resume|continue|play(?:\s+the)?\s+music|unpause|start(?:\s+the)?\s+music|resume(?:\s+the)?\s+music)$/i.test(stripped)) {
     return { type: 'resume' };
   }
   if (/^(?:next|next\s+song|next\s+track|skip|skip\s+song|skip\s+this|skip\s+track|skip\s+ahead)$/i.test(stripped)) {
     return { type: 'next' };
   }
-  if (/^(?:previous|previous\s+song|previous\s+track|prev|go\s+back|last\s+song|back)$/i.test(stripped)) {
+  if (/^(?:previous|previous\s+song|previous\s+track|prev|last\s+song|back)$/i.test(stripped)) {
     return { type: 'previous' };
   }
-  if (/^(?:restart(?:\s+song|\s+track)?|replay(?:\s+song)?|play\s+again|start\s+over|from\s+the\s+top)$/i.test(stripped)) {
+  if (/^(?:restart(?:\s+song|\s+track)?|replay(?:\s+song|\s+this)?|play(?:\s+that|\s+this)?\s+again|start\s+over|from\s+the\s+top)$/i.test(stripped)) {
     return { type: 'restart' };
+  }
+  if (/^(?:repeat\s+on|enable\s+repeat|loop(?:\s+this)?(?:\s+song)?|repeat\s+song|repeat\s+track)$/i.test(stripped)) {
+    return { type: 'repeat', value: true };
+  }
+  if (/^(?:repeat\s+off|turn\s+off\s+repeat|disable\s+repeat|stop\s+repeating)$/i.test(stripped)) {
+    return { type: 'repeat', value: false };
+  }
+  if (/^(?:repeat|toggle\s+repeat)$/i.test(stripped)) {
+    return { type: 'repeat', value: 'toggle' };
   }
   if (/^(?:shuffle\s+on|turn\s+on\s+shuffle|enable\s+shuffle|start\s+shuffle)$/i.test(stripped)) {
     return { type: 'shuffle', value: true };
@@ -407,11 +442,21 @@ export function parseBuddyCommand(raw: string): BuddyAction {
   if (/^(?:how\s+long\s+is\s+left|time\s+remaining|how\s+much\s+time\s+left|song\s+progress)$/i.test(stripped)) {
     return { type: 'timeRemaining' };
   }
-  if (/^(?:fast\s+forward|skip\s+forward|forward|seek\s+forward)(?:\s+(?:by\s+)?(?:\d+|one|two|five|ten|fifteen|twenty|thirty|sixty)(?:\s*(?:seconds?|secs?|s))?)?$/i.test(stripped) || /^(?:forward|skip\s+ahead)\s+(?:by\s+)?(?:\d+|ten|fifteen|twenty|thirty|sixty)\s*(?:seconds?|secs?|s)?$/i.test(stripped)) {
+  if (
+    /^(?:fast\s+forward|skip\s+forward|forward|seek\s+forward)(?:\s+(?:by\s+)?(?:\d+|one|two|five|ten|fifteen|twenty|thirty|sixty)(?:\s*(?:seconds?|secs?|s))?)?$/i.test(
+      stripped
+    ) ||
+    /^(?:forward|skip\s+ahead)\s+(?:by\s+)?(?:\d+|ten|fifteen|twenty|thirty|sixty)\s*(?:seconds?|secs?|s)?$/i.test(stripped)
+  ) {
     const num = extractNumberFromSpeech(stripped) ?? 10;
     return { type: 'seekBy', seconds: Math.max(1, Math.min(180, num)) };
   }
-  if (/^(?:rewind|seek\s+back|skip\s+back|go\s+back|back)(?:\s+(?:by\s+)?(?:\d+|one|two|five|ten|fifteen|twenty|thirty|sixty)\s*(?:seconds?|secs?|s)?)?$/i.test(stripped)) {
+  if (
+    /^(?:rewind|seek\s+back|skip\s+back|go\s+back|back)\s+(?:by\s+)?(?:\d+|one|two|five|ten|fifteen|twenty|thirty|sixty)\s*(?:seconds?|secs?|s)?$/i.test(
+      stripped
+    ) ||
+    /^(?:rewind|seek\s+back|skip\s+back)$/i.test(stripped)
+  ) {
     const num = extractNumberFromSpeech(stripped) ?? 10;
     return { type: 'seekBy', seconds: -Math.max(1, Math.min(180, num)) };
   }
@@ -421,10 +466,10 @@ export function parseBuddyCommand(raw: string): BuddyAction {
   }
 
   // 6. Volume
-  if (/^(?:volume\s+up|turn\s+(?:it\s+)?up|increase\s+volume|louder|raise\s+volume)$/i.test(stripped)) {
+  if (/^(?:volume\s+up|turn\s+(?:it|the\s+volume|the\s+music)?\s*up(?:\s+a\s+little|\s+a\s+bit)?|increase\s+volume|louder|raise\s+volume|a\s+(?:little|bit)\s+louder)$/i.test(stripped)) {
     return { type: 'volumeDelta', delta: 10 };
   }
-  if (/^(?:volume\s+down|turn\s+(?:it\s+)?down|decrease\s+volume|quieter|softer|lower\s+volume)$/i.test(stripped)) {
+  if (/^(?:volume\s+down|turn\s+(?:it|the\s+volume|the\s+music)?\s*down(?:\s+a\s+little|\s+a\s+bit)?|decrease\s+volume|quieter|softer|lower\s+volume|a\s+(?:little|bit)\s+(?:quieter|softer))$/i.test(stripped)) {
     return { type: 'volumeDelta', delta: -10 };
   }
   if (/^(?:mute|mute\s+volume|silence|mute\s+audio)$/i.test(stripped)) {
@@ -444,15 +489,21 @@ export function parseBuddyCommand(raw: string): BuddyAction {
     if (num !== null) return { type: 'volumeSet', value: Math.max(0, Math.min(100, Math.round(num))) };
   }
 
-  // 7. Likes & Track Info
+  // 7. Likes, Queue Info & Similar Music
   if (/^(?:like|like\s+this|like\s+this\s+song|love\s+this|save\s+song|add\s+to\s+liked|favorite(?:\s+this)?)$/i.test(stripped)) {
     return { type: 'like', value: true };
   }
   if (/^(?:unlike|unlike\s+this(?:\s+song)?|remove\s+like|remove\s+from\s+liked|unfavorite)$/i.test(stripped)) {
     return { type: 'like', value: false };
   }
-  if (/^(?:what(?:'s|\s+is)\s+playing|what\s+song\s+is\s+this|current\s+song|now\s+playing|who\s+sings\s+this|song\s+info)$/i.test(stripped)) {
+  if (/^(?:what(?:'s|\s+s|\s+is)\s+playing|what\s+song\s+is\s+this|current\s+song|now\s+playing|who\s+sings\s+this|song\s+info)$/i.test(stripped)) {
     return { type: 'nowPlaying' };
+  }
+  if (/^(?:what(?:'s|\s+s|\s+is)\s+next|what\s+song\s+is\s+next|up\s+next|next\s+in\s+queue|next\s+up)$/i.test(stripped)) {
+    return { type: 'whatsNext' };
+  }
+  if (/^(?:find\s+(?:songs|music|tracks)\s+like\s+this|more\s+like\s+this|similar\s+(?:songs|music|tracks)|songs\s+like\s+this)$/i.test(stripped)) {
+    return { type: 'similarMusic' };
   }
 
   // 8. Pre-made Mood / Radio Presets
@@ -462,32 +513,65 @@ export function parseBuddyCommand(raw: string): BuddyAction {
     }
   }
 
-  // 9. Explicit Discover Search vs Play/Queue Song Search
+  // 9. Explicit Discover Search vs Play/Queue Song Search (explicit verb required so conversational queries can go to Qwen AI!)
   const discoverMatch = text.match(/^(?:please\s+)?search(?:\s+for)?\s+(.+)$/i);
   if (discoverMatch && discoverMatch[1]?.trim()) {
     return { type: 'discoverSearch', query: cleanSpeechText(discoverMatch[1]) };
   }
 
-  const queueMode = /^(?:please\s+)?(?:queue|add(?:\s+to\s+queue)?)\b/i.test(text);
-  const query = cleanSpeechText(
-    text
-      .replace(/^(?:please\s+)?(?:queue|add(?:\s+to\s+queue)?|play|put\s+on|listen\s+to|start|open)\s+/i, '')
-      .replace(/^album\s+/i, '')
-      .replace(/^(?:the\s+)?(?:top|best|latest|popular)\s+(?:tunes|songs|tracks)\s+(?:of|by|from)\s+/i, '')
-      .replace(/\s+(?:top|best|latest|popular)(?:\s+(?:tunes|songs|tracks))?$/i, '')
-      .replace(/\s+album$/i, '')
-      .replace(/\s+to\s+queue$/i, '')
-      .replace(/\s+please$/i, '')
-  );
+  const queueMatch = text.match(/^(?:please\s+)?(?:queue|add(?:\s+to\s+queue)?)\s+(.+)$/i);
+  if (queueMatch && queueMatch[1]?.trim()) {
+    const q = cleanSpeechText(queueMatch[1].replace(/\s+to\s+queue$/i, ''));
+    if (q) return { type: 'searchPlay', query: q, mode: 'queue' };
+  }
 
-  if (!query) return { type: 'empty' };
-  return { type: 'searchPlay', query, mode: queueMode ? 'queue' : 'play' };
+  const playMatch = text.match(/^(?:please\s+)?(?:play|put\s+on|listen\s+to)\s+(.+)$/i);
+  if (playMatch && playMatch[1]?.trim()) {
+    const rawTarget = cleanSpeechText(playMatch[1]);
+    // Do not hijack natural-language requests like "play something calm..." -> let Qwen interpret if available
+    if (!/^(?:something|anything)\b/i.test(rawTarget)) {
+      const songQuery = cleanSpeechText(
+        rawTarget
+          .replace(/^album\s+/i, '')
+          .replace(/^(?:the\s+)?(?:top|best|latest|popular)\s+(?:tunes|songs|tracks)\s+(?:of|by|from)\s+/i, '')
+          .replace(/\s+(?:top|best|latest|popular)(?:\s+(?:tunes|songs|tracks))?$/i, '')
+          .replace(/\s+album$/i, '')
+          .replace(/\b(.+?)\s+by\s+(.+)$/i, '$1 $2')
+      );
+      if (songQuery) return { type: 'searchPlay', query: songQuery, mode: 'play' };
+    }
+  }
+
+  return null;
 }
 
-export function isInstantCommand(action: BuddyAction): boolean {
+/**
+ * Fallback deterministic parser used when WebLLM / WebGPU is unavailable or skipped.
+ * Always resolves to a safe BuddyAction (explicit match, fallback play search, or empty).
+ */
+export function parseBuddyCommand(raw: string): BuddyAction {
+  const fast = parseFastBuddyCommand(raw);
+  if (fast) return fast;
+
+  const text = cleanSpeechText(raw);
+  if (!text) return { type: 'empty' };
+
+  const cleanedQuery = cleanSpeechText(
+    text
+      .replace(/^(?:please\s+)?(?:could you|can you|would you|start|open|find)\s+/i, '')
+      .replace(/\s+please$/i, '')
+  );
+  if (!cleanedQuery) return { type: 'empty' };
+  return { type: 'searchPlay', query: cleanedQuery, mode: 'play' };
+}
+
+export function isInstantCommand(action: BuddyAction | null): boolean {
   return (
+    action !== null &&
     action.type !== 'searchPlay' &&
     action.type !== 'discoverSearch' &&
-    action.type !== 'empty'
+    action.type !== 'similarMusic' &&
+    action.type !== 'empty' &&
+    action.type !== 'unknown'
   );
 }

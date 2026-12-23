@@ -312,6 +312,18 @@ export default function App() {
         setPendingSearch(query);
         setTab(2);
       }}
+      onFindSimilar={async seed => {
+        const q = seed ? `${seed.artist} ${seed.name} similar mix` : 'discover fresh music mix';
+        setFullscreenPlayer(false);
+        setPendingSearch(q);
+        setTab(2);
+        try {
+          const data = await api<SearchData>('/api/search?q=' + encodeURIComponent(q));
+          return (data.songs || []).filter(item => item.videoId);
+        } catch {
+          return [];
+        }
+      }}
       onPause={player.pause}
       onResume={() => { if (!player.playing) player.toggle(); }}
       onNext={player.next}
@@ -329,6 +341,11 @@ export default function App() {
         const target = value === 'toggle' ? !player.shuffled : value;
         if (target !== player.shuffled) player.toggleShuffle();
         return target;
+      }}
+      onSetRepeat={value => {
+        const nextRepeat = value === 'toggle' ? player.repeat !== 'one' : value;
+        player.setRepeat(nextRepeat ? 'one' : 'off');
+        return nextRepeat;
       }}
       onVolume={delta => changeVolume(Math.max(0, Math.min(100, settings.volume + delta)))}
       onSetVolume={value => changeVolume(Math.max(0, Math.min(100, value)))}
@@ -363,6 +380,10 @@ export default function App() {
           setFullscreenPlayer(true);
         }
       }}
+      onGoBack={() => {
+        if (fullscreenPlayer) setFullscreenPlayer(false);
+        else if (tab !== 0) setTab(0);
+      }}
       onRefreshHome={() => { setFullscreenPlayer(false); setTab(0); setHomeRefresh(n => n + 1); }}
       onSetTheme={value => setPreference('theme', value)}
       onSetAmoled={value => setPreference('amoledBlack', value === 'toggle' ? !settings.amoledBlack : value)}
@@ -370,8 +391,10 @@ export default function App() {
       onSetAmbient={value => setPreference('ambientBackground', value === 'toggle' ? !settings.ambientBackground : value)}
       onSetSleepTimer={value => setPreference('sleepTimer', value)}
       current={song}
+      queue={player.queue}
       playing={player.playing}
       shuffled={player.shuffled}
+      repeat={player.repeat}
       volume={settings.volume}
       time={player.time}
       duration={player.duration}
@@ -421,7 +444,7 @@ function Onboarding({ accent, setAccent, onBuddyChoice, onComplete }: { accent: 
       {step === 2 && <div><h1>Choose your <em>accent colour.</em></h1><p>Pick the colour you want to see across your player and controls.</p><div className="onboard-colours">{colours.map(colour => <button key={colour} type="button" style={{ background: colour }} className={accent.toLowerCase() === colour.toLowerCase() ? 'selected' : ''} aria-label={`Choose ${colour}`} aria-pressed={accent.toLowerCase() === colour.toLowerCase()} onClick={() => { setAccent(colour); setChoiceConfirmed(true); }} />)}</div>{choiceConfirmed && <p className="onboard-confirm">Great choice! That colour is yours.</p>}</div>}
       {step === 3 && <div><h1>What should we <em>call you?</em></h1><p>Choose a name for your ValoTune welcome. It stays on this device.</p><input className="onboard-name" value={name} maxLength={24} autoFocus placeholder="Your name" onChange={event => setName(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && name.trim()) next(); }} /></div>}
       {step === 4 && <div className="onboard-creator"><h1>A little about <em>the creator.</em></h1><p className="creator-copy">ValoTune is made by <b>Snappy / Girish</b>.</p><p className="creator-copy">I use AI to build useful websites and apps that help people escape privacy tracking and adware. I also make manual changes as I learn, experiment, and improve along the way.</p><p className="creator-signoff">Built independently, improved continuously.</p><div className="reading-timer">{secondsLeft > 0 ? `Please take a moment to read · ${secondsLeft}s` : 'Thanks for reading.'}</div></div>}
-      {step === 5 && <div className="onboard-buddy"><img src="/valotune-icon.svg" alt="Buddy mascot" /><h1>Meet <em>Buddy.</em></h1><p>A hands-free, rule-based voice assistant with no generative AI model. Say “Hey Buddy, play Save Your Tears” or ask for an artist, queue, pause, next song and more.</p><div className="onboard-buddy-actions"><button type="button" className={buddyChoice ? 'selected' : ''} onClick={() => { setBuddyChoice(true); onBuddyChoice(true); }}>Enable Buddy</button><button type="button" className={!buddyChoice ? 'selected' : ''} onClick={() => { setBuddyChoice(false); onBuddyChoice(false); }}>Not now</button></div><small>Requires microphone permission. ValoTune does not record or store microphone audio. Your browser’s speech-recognition service may process audio to transcribe it.</small></div>}
+      {step === 5 && <div className="onboard-buddy"><img src="/valotune-icon.svg" alt="Buddy mascot" /><h1>Meet <em>Buddy.</em></h1><p>A hands-free voice assistant that wakes when you say “Hey Buddy”. Instant commands run offline, with optional in-browser Qwen2.5 0.5B intelligence on WebGPU—no API keys needed.</p><div className="onboard-buddy-actions"><button type="button" className={buddyChoice ? 'selected' : ''} onClick={() => { setBuddyChoice(true); onBuddyChoice(true); }}>Enable Buddy</button><button type="button" className={!buddyChoice ? 'selected' : ''} onClick={() => { setBuddyChoice(false); onBuddyChoice(false); }}>Not now</button></div><small>Requires microphone permission. ValoTune does not record or store microphone audio. Your browser’s speech-recognition service may process audio to transcribe it.</small></div>}
       {step === 6 && <div className="onboard-welcome"><div className="onboard-ready">♫</div><h1>Welcome, <em>{name.trim() || 'listener'}</em>, to ValoTune!</h1><p>Your setup is complete. Find something worth listening to.</p></div>}
       {settingUp && <div className="onboard-loading"><span className="onboard-spinner" /><b>Setting up your profile…</b><small>This may take a few seconds.</small></div>}
     </section>
@@ -680,7 +703,7 @@ function SettingsView({ settings, setPreference, clear, notifySettingsCleared, n
       {row('Clear library', 'Remove liked songs and listening history from this browser.', <button className="btn danger-btn" onClick={() => { if (window.confirm('Clear liked songs and listening history from this browser?')) clear(); }}>Clear data</button>)}
       {row('Reset preferences', 'Restore the default appearance and playback options.', <button className="btn danger-btn" onClick={resetPreferences}>Reset settings</button>)}
     </div></>,
-    assistant: <>{toggle('Enable Buddy', 'Listen for “Hey Buddy” while this setting is on. Requires microphone permission and a browser that supports speech recognition.', 'buddyEnabled')}<div className="buddy-privacy-note"><b>Privacy and voice processing</b><p>ValoTune does not record, save, or upload microphone recordings. Voice recognition uses your browser’s speech-recognition service, which may process audio outside ValoTune. Disable Buddy here to stop listening.</p><p>Buddy is command-based and does not use an AI model. Music searches are sent to ValoTune’s existing music search API.</p></div></>,
+    assistant: <>{toggle('Enable Buddy', 'Listen strictly for “Hey Buddy” while this setting is on. Requires microphone permission and a browser that supports speech recognition.', 'buddyEnabled')}<div className="buddy-privacy-note"><b>Privacy, Wake Word, and Local AI</b><p>Buddy only wakes up when you say “Hey Buddy”, then listens for your command just like a hands-free assistant. ValoTune never records or uploads microphone audio; speech-to-text uses your browser’s speech service.</p><p>Optional local intelligence (Qwen2.5 0.5B Instruct via WebLLM & WebGPU) runs completely inside your browser and is cached locally after download—no OpenAI or Gemini API key is required.</p></div></>,
     backup: <DeviceSync notify={notify} />,
     about: <div className="settings-about"><b>ValoTune</b><p>Ad-free online music player.</p><p>ValoTune uses YouTube Music search and the YouTube player. Playback availability depends on YouTube, regional restrictions, and the track.</p><p>Settings are saved locally in this browser.</p><p>Built by Snappy / Girish.</p></div>,
   };

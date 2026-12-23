@@ -77,6 +77,9 @@ export function usePlayer(initialVolume: number, autoplay: boolean, onPlayed: (s
   const [shuffled, setShuffled] = useState(false);
   const shuffledRef = useRef(false);
   shuffledRef.current = shuffled;
+  const [repeat, setRepeat] = useState<'off' | 'one'>('off');
+  const repeatRef = useRef<'off' | 'one'>('off');
+  repeatRef.current = repeat;
   const playingRef = useRef(false);
   const actualPlayingRef = useRef(false);
   const lastTimeRef = useRef(0);
@@ -168,8 +171,11 @@ export function usePlayer(initialVolume: number, autoplay: boolean, onPlayed: (s
     persistResume(0);
   }, [load, persistResume]);
   const toggleShuffle = useCallback(() => setShuffled(prev => !prev), []);
+  const toggleRepeat = useCallback(() => setRepeat(prev => (prev === 'one' ? 'off' : 'one')), []);
   const stepRef = useRef(step);
   stepRef.current = step;
+  const loadRef = useRef(load);
+  loadRef.current = load;
 
   useEffect(() => {
     let cancelled = false;
@@ -255,8 +261,15 @@ export function usePlayer(initialVolume: number, autoplay: boolean, onPlayed: (s
             }
             if (event.data === states?.ENDED) {
               actualPlayingRef.current = false;
-              if (autoplayRef.current) stepRef.current(1);
-              else { playingRef.current = false; setPlaying(false); }
+              if (repeatRef.current === 'one' && queueRef.current[indexRef.current]) {
+                loadRef.current(queueRef.current[indexRef.current]);
+                persistResume(0);
+              } else if (autoplayRef.current) {
+                stepRef.current(1);
+              } else {
+                playingRef.current = false;
+                setPlaying(false);
+              }
             }
           },
           onError: () => {
@@ -359,5 +372,5 @@ export function usePlayer(initialVolume: number, autoplay: boolean, onPlayed: (s
     return () => { (['play', 'pause', 'stop', 'previoustrack', 'nexttrack', 'seekbackward', 'seekforward', 'seekto'] as MediaSessionAction[]).forEach(a => set(a, null)); };
   }, []);
 
-  return { host, current, queue, playing, shuffled, toggleShuffle, time, duration, volume, play, enqueue, toggle, pause, seek, getTime, setVolume, next: () => step(1), prev: () => step(-1) };
+  return { host, current, queue, playing, shuffled, toggleShuffle, repeat, setRepeat, toggleRepeat, time, duration, volume, play, enqueue, toggle, pause, seek, getTime, setVolume, next: () => step(1), prev: () => step(-1) };
 }

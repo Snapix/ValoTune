@@ -30,6 +30,8 @@ const RIPPLE_SELECTOR = [
   '.buddy-category-tabs button',
   '.buddy-catalog-item',
   '.buddy-icon-btn',
+  '.buddy-ai-action',
+  '.buddy-wake-btn',
 ].join(',');
 
 /**

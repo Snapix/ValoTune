@@ -19,6 +19,17 @@ const RIPPLE_SELECTOR = [
   '.play-btn',
   '.settings-rail > button',
   '.playlist-picker-list > button',
+  '.discover-search-submit',
+  '.discover-tonal-btn',
+  '.discover-chip-label',
+  '.discover-dropdown-row',
+  '.discover-genre-tile',
+  '.discover-artist-card',
+  '.buddy-commands-btn',
+  '.buddy-quick-btn',
+  '.buddy-category-tabs button',
+  '.buddy-catalog-item',
+  '.buddy-icon-btn',
 ].join(',');
 
 /**

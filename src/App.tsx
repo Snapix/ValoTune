@@ -3,11 +3,13 @@ import { Capacitor } from '@capacitor/core';
 import ElasticSlider from './components/ElasticSlider';
 import GooeyNav from './components/GooeyNav';
 import LikeButton from './components/LikeButton';
+import Magnet from './components/Magnet';
 import PosterImage from './components/PosterImage';
 import FullscreenPlayer from './components/FullscreenPlayer';
-import Buddy from './components/Buddy';
+import Buddy, { type BuddyNavTarget } from './components/Buddy';
 import { PlayIcon, PauseIcon, VolumeIcon, NextIcon, PreviousIcon } from './components/PlayerIcons';
 import Home from './Home';
+import Discover from './components/Discover';
 import DeviceSync from './components/DeviceSync';
 import { api, type ViewProps } from './shared';
 import { usePlayer } from './player';
@@ -23,7 +25,6 @@ import {
 import { fmt, type Artist, type Settings, type Song } from './types';
 
 const ACCENTS = ['#a3a3a3', '#8b5cf6', '#ec4899', '#22d3ee', '#34d399', '#f59e0b', '#f43f5e'];
-const GENRES = ['Pop', 'Hip hop', 'Lofi', 'Rock', 'Bollywood', 'Tamil hits', 'Electronic', 'Jazz', 'Classical', 'K-pop', 'Indie', 'Romance'];
 const TABS = ['Home', 'Library', 'Discover', 'Settings', 'App'];
 type SearchData = { songs: Song[]; artists: Artist[] };
 type Playlist = { id: string; name: string; songs: Song[]; createdAt: string; updatedAt: string };
@@ -51,6 +52,9 @@ export default function App() {
   const [toast, setToast] = useState('');
   const lastAudibleVolume = useRef(settings.volume || 70);
   const [fullscreenPlayer, setFullscreenPlayer] = useState(false);
+  const [buddyOpen, setBuddyOpen] = useState(false);
+  const [libraryModeRequest, setLibraryModeRequest] = useState<{ mode: 'playlists' | 'liked' | 'recent'; seq: number } | undefined>(undefined);
+  const [fsViewRequest, setFsViewRequest] = useState<{ view: 'player' | 'lyrics' | 'kinetic'; seq: number } | undefined>(undefined);
   const toastTimer = useRef<number | undefined>(undefined);
   const footerRef = useRef<HTMLElement>(null);
   const notify = useCallback((message: string) => {
@@ -246,19 +250,23 @@ export default function App() {
       <button className="brand" onClick={() => { if (tab === 0) setHomeRefresh(n => n + 1); else setTab(0); }} aria-label="ValoTune home"><span className="logo"><img className="logo-bloub" src="/valotune-icon.svg" alt="" aria-hidden="true" /></span><span>valo<span className="brand-light">tune</span></span></button>
       <GooeyNav items={navItems} activeIndex={tab} onChange={index => { if (index === 0 && tab === 0) setHomeRefresh(n => n + 1); else setTab(index); }} color="var(--accent)" size="md" frame particleCount={16} spread={56} animationTime={700} timeVariance={220} gooeyness={0.8} wobble={0.75} hoverEffect className="top-nav" />
       <button
-        className={`buddy-logo-toggle${settings.buddyEnabled ? ' is-on' : ''}`}
+        className={`buddy-logo-toggle${buddyOpen || settings.buddyEnabled ? ' is-on' : ''}`}
         type="button"
-        onClick={() => setPreference('buddyEnabled', !settings.buddyEnabled)}
-        aria-label={settings.buddyEnabled ? 'Turn Buddy microphone off' : 'Turn Buddy microphone on'}
-        aria-pressed={settings.buddyEnabled}
-        title={settings.buddyEnabled ? 'Buddy is on — click to turn off' : 'Buddy is off — click to turn on'}
+        onClick={() => {
+          const nextOpen = !buddyOpen;
+          setBuddyOpen(nextOpen);
+          if (nextOpen && !settings.buddyEnabled) setPreference('buddyEnabled', true);
+        }}
+        aria-label={buddyOpen ? 'Close Buddy voice assistant' : 'Open Buddy voice assistant'}
+        aria-pressed={buddyOpen}
+        title={buddyOpen ? 'Close Buddy' : 'Open Buddy voice assistant & commands'}
       >
         <img src="/valotune-icon.svg" alt="" aria-hidden="true" />
       </button>
     </header>
     <main className="content" key={tab}>
       {tab === 0 && <Home {...view} refreshToken={homeRefresh} likedList={liked} recent={recent} reduceMotion={settings.reduceMotion} showHomeShelves={settings.showHomeShelves} showGenres={settings.showGenres} showRecentlyPlayed={settings.showRecentlyPlayed} onExplore={term => { setPendingSearch(term); setTab(2); }} />}
-      {tab === 1 && <Library {...view} likedList={liked} recent={recent} playlists={playlists} setPlaylists={setPlaylists} notify={notify} />}
+      {tab === 1 && <Library {...view} likedList={liked} recent={recent} playlists={playlists} setPlaylists={setPlaylists} notify={notify} requestedMode={libraryModeRequest} />}
       {tab === 2 && <Discover {...view} notify={notify} initialQuery={pendingSearch} onConsumed={() => setPendingSearch('')} saveSearchHistory={settings.saveSearchHistory} />}
       {tab === 3 && <SettingsView settings={settings} setPreference={setPreference} clear={() => { setLiked([]); setRecent([]); notify('Library cleared.'); }} notifySettingsCleared={() => notify('Search history cleared.')} notify={notify} />}
       {tab === 4 && showAppMenu && <AppDownloads />}
@@ -275,15 +283,100 @@ export default function App() {
       <div className="controls">
         <div className="buttons">
           <button className="icon-btn player-control" onClick={player.prev} aria-label="Previous track"><PreviousIcon size={20} /></button>
-          <button className="play-btn" onClick={player.toggle} aria-label={player.playing ? 'Pause' : 'Play'}>{player.playing ? <PauseIcon size={20} /> : <PlayIcon size={20} />}</button>
+          <Magnet padding={44} magnetStrength={5.2} maxOffset={6}>
+            <button className="play-btn" onClick={player.toggle} aria-label={player.playing ? 'Pause' : 'Play'}>{player.playing ? <PauseIcon size={20} /> : <PlayIcon size={20} />}</button>
+          </Magnet>
           <button className="icon-btn player-control" onClick={player.next} aria-label="Next track"><NextIcon size={20} /></button>
         </div>
         <div className="seek"><span>{fmt(player.time)}</span><ElasticSlider value={player.time} maxValue={Math.max(1, player.duration)} onChange={player.seek} commitOnEnd wavy playing={player.playing} ariaLabel="Seek through track" /><span>{fmt(player.duration)}</span></div>
       </div>
       <div className="volume"><VolumeIcon size={20} aria-hidden="true" /><ElasticSlider value={settings.volume} onChange={changeVolume} ariaLabel="Playback volume" /></div>
     </footer>}
-    {fullscreenPlayer && song && <FullscreenPlayer player={player} song={song} liked={likedIds.has(song.videoId)} onLike={() => toggleLike(song)} playlists={playlists} onAddToPlaylist={(playlistId) => { setPlaylists(items => items.map(item => item.id === playlistId && !item.songs.some(track => track.videoId === song.videoId) ? { ...item, songs: [...item.songs, song], updatedAt: new Date().toISOString() } : item)); notify('Added to playlist.'); }} onCreatePlaylist={(name) => { const clean = name.trim().slice(0, 48); if (!clean) return; const created = { id: crypto.randomUUID(), name: clean, songs: [song], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }; setPlaylists(items => [...items, created]); notify(`Created “${clean}” and added the song.`); }} volume={settings.volume} onVolume={changeVolume} provider={settings.lyricsProvider} lyricsAutoScroll={settings.lyricsAutoScroll} lyricsSyncOffset={settings.lyricsSyncOffset} lyricsFontSize={settings.lyricsFontSize} lyricsAlignment={settings.lyricsAlignment} accentColor={activePalette.primary} themeMode={theme} amoled={settings.amoledBlack && theme === 'dark'} immersiveConfig={immersiveConfig} onClose={() => setFullscreenPlayer(false)} />}
-    <Buddy enabled={settings.buddyEnabled} onSearch={async (query, mode) => { const data = await api<SearchData>('/api/search?q=' + encodeURIComponent(query)); const songs = (data.songs || []).filter(item => item.videoId); if (songs.length) { if (mode === 'queue') player.enqueue(songs); else playWithFlight(songs[0], songs); } return songs; }} onPause={player.pause} onResume={() => { if (!player.playing) player.toggle(); }} onNext={player.next} onPrevious={player.prev} onVolume={delta => changeVolume(Math.max(0, Math.min(100, settings.volume + delta)))} current={song} />
+    {fullscreenPlayer && song && <FullscreenPlayer player={player} song={song} liked={likedIds.has(song.videoId)} onLike={() => toggleLike(song)} playlists={playlists} onAddToPlaylist={(playlistId) => { setPlaylists(items => items.map(item => item.id === playlistId && !item.songs.some(track => track.videoId === song.videoId) ? { ...item, songs: [...item.songs, song], updatedAt: new Date().toISOString() } : item)); notify('Added to playlist.'); }} onCreatePlaylist={(name) => { const clean = name.trim().slice(0, 48); if (!clean) return; const created = { id: crypto.randomUUID(), name: clean, songs: [song], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }; setPlaylists(items => [...items, created]); notify(`Created “${clean}” and added the song.`); }} volume={settings.volume} onVolume={changeVolume} provider={settings.lyricsProvider} lyricsAutoScroll={settings.lyricsAutoScroll} lyricsSyncOffset={settings.lyricsSyncOffset} lyricsFontSize={settings.lyricsFontSize} lyricsAlignment={settings.lyricsAlignment} accentColor={activePalette.primary} themeMode={theme} amoled={settings.amoledBlack && theme === 'dark'} immersiveConfig={immersiveConfig} requestedView={fsViewRequest?.view} requestedViewSeq={fsViewRequest?.seq} onClose={() => setFullscreenPlayer(false)} />}
+    <Buddy
+      enabled={settings.buddyEnabled}
+      open={buddyOpen}
+      onOpenChange={setBuddyOpen}
+      onToggleEnabled={value => setPreference('buddyEnabled', value)}
+      onSearch={async (query, mode) => {
+        const data = await api<SearchData>('/api/search?q=' + encodeURIComponent(query));
+        const songs = (data.songs || []).filter(item => item.videoId);
+        if (songs.length) {
+          if (mode === 'queue') player.enqueue(songs);
+          else playWithFlight(songs[0], songs);
+        }
+        return songs;
+      }}
+      onDiscoverSearch={query => {
+        setFullscreenPlayer(false);
+        setPendingSearch(query);
+        setTab(2);
+      }}
+      onPause={player.pause}
+      onResume={() => { if (!player.playing) player.toggle(); }}
+      onNext={player.next}
+      onPrevious={player.prev}
+      onRestartTrack={() => player.seek(0)}
+      onSeekBy={seconds => player.seek(Math.max(0, Math.min(player.duration || Infinity, player.time + seconds)))}
+      onSeekTo={target => {
+        if (target === 'halfway') {
+          if (player.duration > 0) player.seek(player.duration / 2);
+        } else {
+          player.seek(target);
+        }
+      }}
+      onSetShuffle={value => {
+        const target = value === 'toggle' ? !player.shuffled : value;
+        if (target !== player.shuffled) player.toggleShuffle();
+        return target;
+      }}
+      onVolume={delta => changeVolume(Math.max(0, Math.min(100, settings.volume + delta)))}
+      onSetVolume={value => changeVolume(Math.max(0, Math.min(100, value)))}
+      onMuteToggle={muted => {
+        if (muted) {
+          if (settings.volume > 0) lastAudibleVolume.current = settings.volume;
+          changeVolume(0);
+        } else {
+          changeVolume(lastAudibleVolume.current || 70);
+        }
+      }}
+      onLike={value => {
+        if (!song) return;
+        const currentlyLiked = likedIds.has(song.videoId);
+        if (value === 'toggle' || value !== currentlyLiked) toggleLike(song);
+      }}
+      onNavigate={(target: BuddyNavTarget) => {
+        if (target === 'home') { setFullscreenPlayer(false); setTab(0); }
+        else if (target === 'library') { setFullscreenPlayer(false); setTab(1); }
+        else if (target === 'playlists' || target === 'liked' || target === 'recent') {
+          setFullscreenPlayer(false);
+          setLibraryModeRequest(prev => ({ mode: target, seq: (prev?.seq ?? 0) + 1 }));
+          setTab(1);
+        }
+        else if (target === 'discover') { setFullscreenPlayer(false); setTab(2); }
+        else if (target === 'settings') { setFullscreenPlayer(false); setTab(3); }
+        else if (target === 'minimize') { setFullscreenPlayer(false); }
+        else if (target === 'player' || target === 'lyrics' || target === 'lyrics3d') {
+          if (!song) return;
+          const viewName = target === 'lyrics3d' ? 'kinetic' : target;
+          setFsViewRequest(prev => ({ view: viewName, seq: (prev?.seq ?? 0) + 1 }));
+          setFullscreenPlayer(true);
+        }
+      }}
+      onRefreshHome={() => { setFullscreenPlayer(false); setTab(0); setHomeRefresh(n => n + 1); }}
+      onSetTheme={value => setPreference('theme', value)}
+      onSetAmoled={value => setPreference('amoledBlack', value === 'toggle' ? !settings.amoledBlack : value)}
+      onSetCompactPlayer={value => setPreference('compactPlayer', value === 'toggle' ? !settings.compactPlayer : value)}
+      onSetAmbient={value => setPreference('ambientBackground', value === 'toggle' ? !settings.ambientBackground : value)}
+      onSetSleepTimer={value => setPreference('sleepTimer', value)}
+      current={song}
+      playing={player.playing}
+      shuffled={player.shuffled}
+      volume={settings.volume}
+      time={player.time}
+      duration={player.duration}
+      isLiked={Boolean(song && likedIds.has(song.videoId))}
+    />
     {toast && <div className="toast" role="status">{toast}</div>}
   </div>;
 }
@@ -342,65 +435,17 @@ function Onboarding({ accent, setAccent, onBuddyChoice, onComplete }: { accent: 
   </main>;
 }
 
-function Discover(v: ViewProps & { notify: (message: string) => void; initialQuery: string; onConsumed: () => void; saveSearchHistory: boolean }) {
-  const [query, setQuery] = useState('');
-  const [suggestions, setSuggestions] = useState<string[]>([]);
-  const [result, setResult] = useState<SearchData | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const [filter, setFilter] = useState<'songs' | 'artists'>('songs');
-  const [recentTerms, setRecentTerms] = useLocal<string[]>('vt:search-history', []);
-  const timer = useRef<number | undefined>(undefined);
-  const skipSuggest = useRef(false);
-  const reqId = useRef(0);
-  const run = useCallback(async (term: string) => {
-    const value = term.trim();
-    if (!value) return;
-    const id = ++reqId.current;
-    skipSuggest.current = true;
-    setQuery(value); setSuggestions([]); setBusy(true); setError('');
-    try {
-      const data = await api<SearchData>('/api/search?q=' + encodeURIComponent(value));
-      if (id !== reqId.current) return;
-      setResult({ songs: data.songs || [], artists: data.artists || [] });
-      if (v.saveSearchHistory) setRecentTerms(items => [value, ...items.filter(item => item.toLowerCase() !== value.toLowerCase())].slice(0, 8));
-    } catch (e) { setError(e instanceof Error ? e.message : 'Search failed.'); setResult(null); }
-    finally { if (id === reqId.current) setBusy(false); }
-  }, [v.saveSearchHistory, setRecentTerms]);
-  useEffect(() => {
-    if (v.initialQuery) { void run(v.initialQuery); v.onConsumed(); }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [v.initialQuery, run]);
-  useEffect(() => {
-    window.clearTimeout(timer.current);
-    if (skipSuggest.current) { skipSuggest.current = false; return; }
-    const value = query.trim();
-    if (value.length < 2) { setSuggestions([]); return; }
-    timer.current = window.setTimeout(() => { api<string[]>('/api/suggest?q=' + encodeURIComponent(value)).then(setSuggestions).catch(() => setSuggestions([])); }, 280);
-    return () => window.clearTimeout(timer.current);
-  }, [query]);
-  const songs = result?.songs || [];
-  return <section className="discover-page">
-    <form className="search" role="search" onSubmit={e => { e.preventDefault(); void run(query); }}><span>⌕</span><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Songs, artists, albums, moods…" aria-label="Search music" /><button type="submit" disabled={busy}>{busy ? 'Searching…' : 'Search'}</button></form>
-    {suggestions.length > 0 && <div className="suggestions">{suggestions.map(item => <button key={item} onClick={() => void run(item)}>⌕ <span>{item}</span> ↗</button>)}</div>}
-    {v.saveSearchHistory && recentTerms.length > 0 && <div className="recent-terms"><span>Recent searches</span>{recentTerms.map(term => <button key={term} onClick={() => void run(term)}>{term}</button>)}</div>}
-    {error && <div className="notice" role="alert">{error}<button onClick={() => void run(query)}>Retry</button></div>}
-    <div className="section-title results-heading"><div><small className="eyebrow">YOUR RESULTS</small><h2>{result ? `Results for “${query}”` : 'Start exploring'}</h2></div>{result && <span>{songs.length} songs · {result.artists.length} artists</span>}</div>
-    <div className="filter-tabs"><button className={filter === 'songs' ? 'active' : ''} onClick={() => setFilter('songs')}>Songs</button><button className={filter === 'artists' ? 'active' : ''} onClick={() => setFilter('artists')}>Artists</button></div>
-    {busy && <div className="skeleton-row">{Array.from({ length: 5 }, (_, i) => <div className="sk" key={i} />)}</div>}
-    {!busy && filter === 'songs' && songs.length > 0 && <div className="result-list">{songs.map(song => <div className="result-row" key={song.videoId}><button className="result-play" onClick={() => v.currentId === song.videoId ? v.toggle() : v.play(song, songs)} aria-label={`Play ${song.name}`}><PosterImage src={song.thumb} alt="" /><span>{v.currentId === song.videoId && v.playing ? 'Ⅱ' : '▶'}</span></button><button className="result-info" onClick={() => v.currentId === song.videoId ? v.toggle() : v.play(song, songs)}><b>{song.name}</b><span>{song.artist}</span></button><span className="result-duration">{fmt(song.duration)}</span><LikeButton liked={v.liked.has(song.videoId)} onToggle={() => v.toggleLike(song)} /></div>)}</div>}
-    {!busy && filter === 'artists' && (result?.artists.length ?? 0) > 0 && <div className="artist-grid">{result!.artists.map(artist => <button key={artist.name} onClick={() => void run(artist.name)}><PosterImage src={artist.thumb} alt="" /><b>{artist.name}</b><span>Search artist tracks ↗</span></button>)}</div>}
-    {!busy && result && (filter === 'songs' ? songs.length === 0 : result.artists.length === 0) && <div className="empty"><span>♫</span><b>No {filter} found</b><p>Try a different title, artist, or spelling.</p></div>}
-    {!result && !busy && !error && <div className="discover-empty"><span>♫</span><b>What are you in the mood for?</b><p>Search above or pick a popular genre.</p><div>{GENRES.slice(0, 6).map(genre => <button key={genre} onClick={() => void run(genre + ' songs')}>{genre}</button>)}</div></div>}
-  </section>;
-}
-
-function Library({ play, toggle, liked, toggleLike, currentId, playing, likedList, recent, playlists, setPlaylists, notify }: ViewProps & { likedList: Song[]; recent: Song[]; playlists: Playlist[]; setPlaylists: Dispatch<SetStateAction<Playlist[]>>; notify: (message: string) => void }) {
+function Library({ play, toggle, liked, toggleLike, currentId, playing, likedList, recent, playlists, setPlaylists, notify, requestedMode }: ViewProps & { likedList: Song[]; recent: Song[]; playlists: Playlist[]; setPlaylists: Dispatch<SetStateAction<Playlist[]>>; notify: (message: string) => void; requestedMode?: { mode: 'playlists' | 'liked' | 'recent'; seq: number } }) {
   const [mode, setMode] = useState<'playlists' | 'liked' | 'recent'>('playlists');
   const [activePlaylist, setActivePlaylist] = useState<string | null>(null);
   const [newName, setNewName] = useState('');
   const [renaming, setRenaming] = useState(false);
   const [renameValue, setRenameValue] = useState('');
+  useEffect(() => {
+    if (!requestedMode) return;
+    setMode(requestedMode.mode);
+    setActivePlaylist(null);
+  }, [requestedMode]);
   const selected = playlists.find(item => item.id === activePlaylist) || null;
   const songs = mode === 'liked' ? likedList : mode === 'recent' ? recent : selected?.songs || [];
   const createPlaylist = () => {
@@ -445,11 +490,11 @@ function Library({ play, toggle, liked, toggleLike, currentId, playing, likedLis
       </form>
       {playlists.length ? <div className="playlist-grid">{playlists.map(playlist => <article className="playlist-card" key={playlist.id}>
         <button className="playlist-card-main" onClick={() => setActivePlaylist(playlist.id)}><span className="playlist-cover">♫</span><b>{playlist.name}</b><small>{playlist.songs.length} {playlist.songs.length === 1 ? 'song' : 'songs'}</small></button>
-        <div className="playlist-card-actions"><button className="btn" onClick={() => playlist.songs.length ? play(playlist.songs[0], playlist.songs) : notify('Add songs to this playlist first.')}>▶ Play</button><button className="btn danger-btn" onClick={() => removePlaylist(playlist)} aria-label={`Delete ${playlist.name}`}>Delete</button></div>
+        <div className="playlist-card-actions"><Magnet padding={56} magnetStrength={4.8} maxOffset={9} disabled={!playlist.songs.length} style={{ flex: 1 }}><button className="btn" style={{ width: '100%' }} onClick={() => playlist.songs.length ? play(playlist.songs[0], playlist.songs) : notify('Add songs to this playlist first.')}>▶ Play</button></Magnet><button className="btn danger-btn" onClick={() => removePlaylist(playlist)} aria-label={`Delete ${playlist.name}`}>Delete</button></div>
       </article>)}</div> : <div className="empty"><span>♫</span><b>Create your first playlist</b><p>Make collections for every mood, moment or journey.</p></div>}
     </>}
     {mode === 'playlists' && selected && <>
-      <div className="playlist-detail-heading"><button className="btn" onClick={() => setActivePlaylist(null)}>← All playlists</button><div className="playlist-detail-copy">{renaming ? <form onSubmit={event => { event.preventDefault(); renamePlaylist(); }}><input value={renameValue} onChange={event => setRenameValue(event.target.value)} maxLength={48} aria-label="Playlist name" /><button className="btn" type="submit">Save</button><button className="btn" type="button" onClick={() => setRenaming(false)}>Cancel</button></form> : <><h2>{selected.name}</h2><span>{selected.songs.length} songs</span></>}</div><div className="playlist-detail-actions"><button className="btn" onClick={() => { setRenameValue(selected.name); setRenaming(true); }}>Rename</button><button className="btn danger-btn" onClick={() => removePlaylist(selected)}>Delete</button><button className="btn sync-primary" disabled={!selected.songs.length} onClick={() => play(selected.songs[0], selected.songs)}>▶ Play all</button></div></div>
+      <div className="playlist-detail-heading"><button className="btn" onClick={() => setActivePlaylist(null)}>← All playlists</button><div className="playlist-detail-copy">{renaming ? <form onSubmit={event => { event.preventDefault(); renamePlaylist(); }}><input value={renameValue} onChange={event => setRenameValue(event.target.value)} maxLength={48} aria-label="Playlist name" /><button className="btn" type="submit">Save</button><button className="btn" type="button" onClick={() => setRenaming(false)}>Cancel</button></form> : <><h2>{selected.name}</h2><span>{selected.songs.length} songs</span></>}</div><div className="playlist-detail-actions"><button className="btn" onClick={() => { setRenameValue(selected.name); setRenaming(true); }}>Rename</button><button className="btn danger-btn" onClick={() => removePlaylist(selected)}>Delete</button><Magnet padding={58} magnetStrength={4.8} maxOffset={9} disabled={!selected.songs.length}><button className="btn sync-primary" disabled={!selected.songs.length} onClick={() => play(selected.songs[0], selected.songs)}>▶ Play all</button></Magnet></div></div>
       {selected.songs.length ? <div className="result-list">{selected.songs.map(song => <div className="result-row" key={song.videoId}><button className="result-play" onClick={() => currentId === song.videoId ? toggle() : play(song, selected.songs)} aria-label={`Play ${song.name}`}><PosterImage src={song.thumb} alt="" /><span>{currentId === song.videoId && playing ? 'Ⅱ' : '▶'}</span></button><button className="result-info" onClick={() => currentId === song.videoId ? toggle() : play(song, selected.songs)}><b>{song.name}</b><span>{song.artist}</span></button><span className="result-duration">{fmt(song.duration)}</span><button className="btn danger-btn playlist-remove" onClick={() => removeSong(song)} aria-label={`Remove ${song.name} from playlist`}>Remove</button></div>)}</div> : <div className="empty"><span>♫</span><b>This playlist is empty</b><p>Play a song and use “Add to playlist” in the fullscreen player to add it here.</p></div>}
     </>}
     {(mode === 'liked' || mode === 'recent') && (songs.length ? <div className="result-list">{songs.map(song => <div className="result-row" key={song.videoId}><button className="result-play" onClick={() => currentId === song.videoId ? toggle() : play(song, songs)} aria-label={`Play ${song.name}`}><PosterImage src={song.thumb} alt="" /><span>{currentId === song.videoId && playing ? 'Ⅱ' : '▶'}</span></button><button className="result-info" onClick={() => currentId === song.videoId ? toggle() : play(song, songs)}><b>{song.name}</b><span>{song.artist}</span></button><span className="result-duration">{fmt(song.duration)}</span>{mode === 'liked' && <LikeButton liked label="Remove from liked songs" onToggle={() => toggleLike(song)} />}</div>)}</div> : <div className="empty"><span>♫</span><b>{mode === 'liked' ? 'Your liked songs live here' : 'Nothing played yet'}</b><p>{mode === 'liked' ? 'Save tracks with the heart button and they will appear here.' : 'Play a song and it will show up in your listening history.'}</p></div>)}

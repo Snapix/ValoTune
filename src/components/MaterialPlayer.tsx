@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import Magnet from './Magnet';
 import { formatMaterialTime, type MaterialArtType, type MaterialPalette } from './materialPalette';
 import './MaterialPlayer.css';
 
@@ -823,22 +824,24 @@ export default function MaterialPlayer({
             <SkipBackIcon />
           </M3RippleButton>
 
-          <M3RippleButton
-            onClick={onTogglePlay}
-            onPointerDown={() => setPlayPressed(true)}
-            onPointerUp={() => setPlayPressed(false)}
-            onPointerLeave={() => setPlayPressed(false)}
-            ariaLabel={isPlaying ? 'Pause' : 'Play'}
-            rippleColor="currentColor"
-            className="m3p-play-btn m3p-spring"
-            style={{
-              width: playButtonWidth,
-              borderRadius: playButtonRadius,
-              transform: playPressed ? 'scale(0.91)' : 'scale(1)',
-            }}
-          >
-            {isPlaying ? <PauseIcon /> : <PlayIcon />}
-          </M3RippleButton>
+          <Magnet padding={52} magnetStrength={5} maxOffset={8}>
+            <M3RippleButton
+              onClick={onTogglePlay}
+              onPointerDown={() => setPlayPressed(true)}
+              onPointerUp={() => setPlayPressed(false)}
+              onPointerLeave={() => setPlayPressed(false)}
+              ariaLabel={isPlaying ? 'Pause' : 'Play'}
+              rippleColor="currentColor"
+              className="m3p-play-btn m3p-spring"
+              style={{
+                width: playButtonWidth,
+                borderRadius: playButtonRadius,
+                transform: playPressed ? 'scale(0.91)' : 'scale(1)',
+              }}
+            >
+              {isPlaying ? <PauseIcon /> : <PlayIcon />}
+            </M3RippleButton>
+          </Magnet>
 
           <M3RippleButton
             onClick={handleNext}

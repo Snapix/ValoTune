@@ -152,8 +152,10 @@ export default function DepthCarousel({
     else if ((e.key === 'Enter' || e.key === ' ') && (e.target as HTMLElement).dataset.active === 'true') { e.preventDefault(); onSelect?.(activeRef.current); }
   };
 
-  const ch = Math.min(cardHeight * clamp(geo.w / 800, 0.7, 1), geo.h ? geo.h * 0.92 : cardHeight);
-  const cw = ch * 0.8;
+  const widthScale = geo.w ? clamp(geo.w / 720, 0.78, 1) : 1;
+  const rawH = Math.min(cardHeight * widthScale, geo.h ? geo.h * 0.93 : cardHeight);
+  const cw = geo.w ? Math.min(rawH * 0.88, geo.w * 0.72) : rawH * 0.88;
+  const ch = cw / 0.88;
   return (
     <div ref={rootRef} className={`depth-carousel ${className}`} role="region" aria-roledescription="carousel" aria-label="Song picker"
       onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={endDrag} onPointerCancel={endDrag}

@@ -43,6 +43,8 @@ export default function FullscreenPlayer({
   themeMode = 'dark',
   amoled = false,
   immersiveConfig,
+  requestedView,
+  requestedViewSeq,
 }: {
   player: P;
   song: Song;
@@ -63,8 +65,13 @@ export default function FullscreenPlayer({
   themeMode?: 'dark' | 'light';
   amoled?: boolean;
   immersiveConfig?: Partial<ImmersiveLyricsConfig>;
+  requestedView?: 'player' | 'lyrics' | 'kinetic';
+  requestedViewSeq?: number;
 }) {
-  const [view, setView] = useState<'player' | 'lyrics' | 'kinetic'>('player');
+  const [view, setView] = useState<'player' | 'lyrics' | 'kinetic'>(requestedView || 'player');
+  useEffect(() => {
+    if (requestedView) setView(requestedView);
+  }, [requestedView, requestedViewSeq]);
   const [playlistPicker, setPlaylistPicker] = useState(false);
   const [newPlaylistName, setNewPlaylistName] = useState('');
   const [localShuffled, setLocalShuffled] = useState(false);

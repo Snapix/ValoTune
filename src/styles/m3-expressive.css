@@ -118,7 +118,16 @@
 .buddy-logo-toggle,
 .settings-rail > button,
 .playlist-picker-list > button,
-.suggestions button {
+.suggestions button,
+.discover-search-submit,
+.discover-tonal-btn,
+.discover-text-action,
+.discover-chip-label,
+.discover-chip-remove,
+.discover-clear-input,
+.discover-dropdown-row,
+.discover-genre-tile,
+.discover-artist-card {
   position: relative;
   overflow: hidden;
   transition:
@@ -143,7 +152,12 @@
 .settings-stepper button:active,
 .lyrics-retry:active,
 .play-btn:active,
-.icon-btn:active {
+.icon-btn:active,
+.discover-search-submit:active,
+.discover-tonal-btn:active,
+.discover-chip-label:active,
+.discover-genre-tile:active,
+.discover-artist-card:active {
   transform: scale(0.95);
   border-radius: var(--m3-shape-md);
 }
@@ -164,6 +178,14 @@ body,
 .search,
 .suggestions,
 .artist-grid button,
+.discover-search-bar,
+.discover-dropdown,
+.discover-trend-card,
+.discover-genre-tile,
+.discover-top-match,
+.discover-paired-songs,
+.discover-artist-card,
+.discover-song-row,
 .sync-intro,
 .sync-device-card,
 .sync-overlay-panel,
@@ -195,7 +217,10 @@ body,
   .discover-empty button,
   .filter-tabs button,
   .settings-stepper button,
-  .settings-select {
-    min-height: 40px;
+  .settings-select,
+  .discover-tonal-btn,
+  .discover-search-submit,
+  .discover-clear-input {
+    min-height: 44px;
   }
 }

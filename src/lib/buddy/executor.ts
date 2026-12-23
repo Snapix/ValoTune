@@ -150,7 +150,7 @@ export async function interpretValoCommand(
     return { action: convo, source: 'agent' };
   }
 
-  // In chat mode with WebGPU available, auto-connect cached Qwen2.5 0.5B seamlessly without blocking on a cold download
+  // In chat mode, connect a cached 3B model (or cached 0.5B fallback) without forcing a cold download.
   if (options?.autoConnectAI && !isBuddyAILoaded()) {
     const aiState = getValoAIState();
     if (aiState.cached && (aiState.status === 'idle' || aiState.status === 'error')) {

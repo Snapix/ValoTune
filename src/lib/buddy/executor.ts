@@ -143,6 +143,14 @@ export async function interpretValoCommand(
     return { action: fast, source: 'fast' };
   }
 
+  // Resolve common conversation locally before consulting the small on-device model.
+  // Greetings, identity questions and capability questions must not depend on WebGPU,
+  // model quality, cache state, or the model's ability to emit valid JSON.
+  const convo = parseConversationalFallback(rawText);
+  if (convo) {
+    return { action: convo, source: 'agent' };
+  }
+
   // In chat mode with WebGPU available, auto-connect cached Qwen2.5 0.5B seamlessly without blocking on a cold download
   if (options?.autoConnectAI && !isBuddyAILoaded()) {
     const aiState = getValoAIState();
@@ -167,34 +175,8 @@ export async function interpretValoCommand(
           rawJson: aiResult.rawJson,
         };
       }
-      if (aiResult && aiResult.action.type === 'unknown') {
-        const convo = parseConversationalFallback(rawText);
-        if (convo) {
-          return { action: convo, source: 'qwen-ai', rawJson: aiResult.rawJson };
-        }
-        const looksConversational =
-          rawText.includes('?') ||
-          /^(?:who|what|why|how|tell|explain|hi|hey|hello)\b/i.test(rawText.trim());
-        if (
-          looksConversational &&
-          aiResult.response &&
-          !/didn't quite catch/i.test(aiResult.response)
-        ) {
-          return {
-            action: { type: 'chat', message: aiResult.response },
-            source: 'qwen-ai',
-            rawJson: aiResult.rawJson,
-          };
-        }
-        if (ctx.confirmUnclear) {
-          return {
-            action: buildConfirmationAction(rawText),
-            source: 'confirm',
-            rawJson: aiResult.rawJson,
-          };
-        }
-        return { action: aiResult.action, source: 'qwen-ai', rawJson: aiResult.rawJson };
-      }
+      // If Qwen returns UNKNOWN or empty, continue to the deterministic fallback
+      // below instead of allowing the model's classification to veto supported commands.
     } catch {
       /* gracefully fall back below */
     }

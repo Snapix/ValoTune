@@ -31,6 +31,23 @@ The native Kotlin implementation and JavaScript runtime are extracted from `Valo
 
 The build workflow installs Android API 37.0, verifies the native sources, runtime bundle, method channel and Gradle dependencies, then compiles and validates the APK. ArchiveTune-derived source files retain their GPL-3.0 notices; see `THIRD_PARTY_NOTICES.md` and `THIRD_PARTY_LICENSES/ArchiveTune-GPLv3.txt`.
 
+## Linux desktop build
+
+The Linux desktop target uses the MediaKit backend for just_audio and bundles the Linux media libraries. The Android-only ArchiveTune method channel is skipped on Linux; stream resolution uses the ValoTune API fallback.
+
+A GitHub Actions workflow builds and validates an x86_64 AppImage:
+
+- Open **Actions → Build ValoTune Linux AppImage → Run workflow** on `feat/flutter-material3-expressive`, or push a change under `mobile/`.
+- Download the `valotune-linux-appimage` artifact from the completed run.
+- Mark the AppImage executable and launch it:
+
+```sh
+chmod +x ValoTune-x86_64.AppImage
+./ValoTune-x86_64.AppImage
+```
+
+The AppImage is intended for quick Linux desktop testing. It does not change or replace the Android APK workflow.
+
 ## Android background service
 
 The CI workflow generates the Android platform project and injects the required `audio_service` foreground-service and media-button declarations into `AndroidManifest.xml`. The app requires Android's media playback foreground-service permission. Notifications may also require the user to grant notification permission on Android 13 and later.
@@ -46,7 +63,7 @@ flutter test
 flutter build apk --debug --dart-define=VALOTUNE_API=https://valotune.vercel.app
 ```
 
-The GitHub Actions workflow checks the Node API dependencies, validates the generated native Android project, runs Dart analysis and tests, checks the APK archive/metadata, uploads it, and verifies the downloaded artifact checksum.
+The Android GitHub Actions workflow checks the Node API dependencies, validates the generated native Android project, runs Dart analysis and tests, checks the APK archive/metadata, uploads it, and verifies the downloaded artifact checksum. The Linux workflow separately runs Dart analysis/tests, builds the desktop bundle, packages an AppImage and verifies its embedded files.
 
 ## Reference and implementation boundary
 

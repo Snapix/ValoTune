@@ -11,6 +11,8 @@ dependencies:
   http: ^1.2.2
   shared_preferences: ^2.5.6
   just_audio: ^0.10.6
+  just_audio_media_kit: ^2.1.0
+  media_kit_libs_linux: ^1.2.1
   audio_service: ^0.18.19
   audio_session: ^0.2.4
   file_picker: ^13.6.3

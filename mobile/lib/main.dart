@@ -5,6 +5,7 @@ import 'package:audio_service/audio_service.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:just_audio_media_kit/just_audio_media_kit.dart';
 
 import 'models/song.dart';
 import 'services/audio_handler.dart';
@@ -15,6 +16,12 @@ late final ValoTuneAudioHandler audioHandler;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  // Linux needs an explicit MediaKit backend for just_audio. Initialize it
+  // before constructing the AudioPlayer inside ValoTuneAudioHandler.
+  if (Platform.isLinux) {
+    JustAudioMediaKit.ensureInitialized(linux: true, windows: false);
+  }
 
   // Never let an Android media-service/plugin failure prevent Flutter from
   // displaying the app. Fall back to an in-process player if service setup

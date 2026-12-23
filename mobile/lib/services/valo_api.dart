@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:http/http.dart' as http;
 
@@ -52,11 +53,13 @@ class ValoApi {
     // Android prefers the ArchiveTune-derived native youtubei resolver.
     // Keep the API resolver as a fallback for other platforms and devices
     // where the native bridge is not installed or cannot resolve the track.
-    final native = await _nativeResolver.resolveStream(
-      videoId: song.videoId,
-      quality: quality,
-    );
-    if (native != null) return native;
+    if (Platform.isAndroid) {
+      final native = await _nativeResolver.resolveStream(
+        videoId: song.videoId,
+        quality: quality,
+      );
+      if (native != null) return native;
+    }
 
     final uri = Uri.parse(apiBase + '/api/stream').replace(
       queryParameters: {

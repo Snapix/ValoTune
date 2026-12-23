@@ -1,0 +1,167 @@
+name: Build ValoTune Linux AppImage
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feat/flutter-material3-expressive
+    paths:
+      - "mobile/**"
+      - "ValoTune-ArchiveTune-Android-source.zip"
+      - ".github/workflows/flutter-linux-appimage.yml"
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  build-linux-appimage:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install Linux desktop build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev \
+            libstdc++-12-dev libasound2-dev libmpv-dev libfuse2 \
+            librsvg2-bin squashfs-tools wget file
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Generate Linux platform project
+        working-directory: mobile
+        run: flutter create --platforms=linux --org com.snapix.valotune .
+
+      - name: Extract ArchiveTune Dart resolver bridge
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+
+          archive = Path("ValoTune-ArchiveTune-Android-source.zip")
+          target = "ValoTune/mobile/lib/services/native_audio_resolver.dart"
+          if not archive.is_file():
+              raise SystemExit("ArchiveTune reference archive is missing")
+          with ZipFile(archive) as source:
+              try:
+                  payload = source.read(target)
+              except KeyError:
+                  raise SystemExit("ArchiveTune Dart resolver bridge is missing from the reference archive")
+          destination = Path("mobile/lib/services/native_audio_resolver.dart")
+          destination.parent.mkdir(parents=True, exist_ok=True)
+          destination.write_bytes(payload)
+          print(f"Extracted {destination} ({len(payload)} bytes)")
+          PY
+
+      - name: Resolve Flutter packages
+        working-directory: mobile
+        run: flutter pub get
+
+      - name: Analyze Dart source
+        working-directory: mobile
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings
+
+      - name: Run Flutter tests
+        working-directory: mobile
+        run: flutter test --reporter expanded
+
+      - name: Build Linux desktop bundle
+        working-directory: mobile
+        run: flutter build linux --release --dart-define=VALOTUNE_API=https://valotune.vercel.app
+
+      - name: Prepare AppDir
+        shell: bash
+        run: |
+          set -euo pipefail
+          APPDIR="$PWD/AppDir"
+          mkdir -p "$APPDIR/usr/lib/valotune" \
+                   "$APPDIR/usr/bin" \
+                   "$APPDIR/usr/share/applications" \
+                   "$APPDIR/usr/share/icons/hicolor/256x256/apps"
+          cp -a mobile/build/linux/x64/release/bundle/. "$APPDIR/usr/lib/valotune/"
+          ln -s ../lib/valotune/valotune "$APPDIR/usr/bin/valotune"
+          rsvg-convert -w 256 -h 256 .github/assets/valotune.svg \
+            > "$APPDIR/usr/share/icons/hicolor/256x256/apps/valotune.png"
+          cat > "$APPDIR/usr/share/applications/valotune.desktop" <<'DESKTOP'
+          [Desktop Entry]
+          Type=Application
+          Name=ValoTune
+          Comment=Music player
+          Exec=valotune
+          Icon=valotune
+          Categories=AudioVideo;Audio;Player;
+          Terminal=false
+          StartupNotify=true
+          DESKTOP
+          test -x "$APPDIR/usr/lib/valotune/valotune"
+          test -d "$APPDIR/usr/lib/valotune/data/flutter_assets"
+
+      - name: Download linuxdeploy and AppImage output plugin
+        run: |
+          wget -q https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage
+          wget -q https://github.com/linuxdeploy/linuxdeploy-plugin-appimage/releases/download/continuous/linuxdeploy-plugin-appimage-x86_64.AppImage
+          chmod +x linuxdeploy-x86_64.AppImage linuxdeploy-plugin-appimage-x86_64.AppImage
+          echo "$PWD" >> "$GITHUB_PATH"
+
+      - name: Bundle runtime libraries and create AppImage
+        run: |
+          set -euo pipefail
+          export OUTPUT=ValoTune-x86_64.AppImage
+          ./linuxdeploy-x86_64.AppImage --appimage-extract-and-run \
+            --appdir AppDir \
+            --executable AppDir/usr/lib/valotune/valotune \
+            --desktop-file AppDir/usr/share/applications/valotune.desktop \
+            --icon-file AppDir/usr/share/icons/hicolor/256x256/apps/valotune.png \
+            --output appimage
+          test -s "$OUTPUT"
+          chmod +x "$OUTPUT"
+
+      - name: Validate AppImage contents
+        run: |
+          set -euo pipefail
+          file ValoTune-x86_64.AppImage
+          mkdir -p /tmp/valotune-appimage-check
+          cd /tmp/valotune-appimage-check
+          "$GITHUB_WORKSPACE/ValoTune-x86_64.AppImage" --appimage-extract >/dev/null
+          test -x squashfs-root/AppRun
+          test -x squashfs-root/usr/lib/valotune/valotune
+          test -d squashfs-root/usr/lib/valotune/data/flutter_assets
+          find squashfs-root/usr/lib/valotune -name 'libmpv.so*' -print -quit | grep -q .
+          cd "$GITHUB_WORKSPACE"
+          mkdir -p mobile/dist
+          mv ValoTune-x86_64.AppImage mobile/dist/
+          (
+            cd mobile/dist
+            sha256sum ValoTune-x86_64.AppImage > SHA256SUMS.txt
+          )
+
+      - name: Upload verified Linux AppImage
+        uses: actions/upload-artifact@v4
+        with:
+          name: valotune-linux-appimage
+          path: mobile/dist/
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+
+      - name: Download AppImage artifact and verify checksum
+        uses: actions/download-artifact@v4
+        with:
+          name: valotune-linux-appimage
+          path: /tmp/valotune-artifact-check
+
+      - name: Verify downloaded AppImage artifact
+        run: |
+          set -euo pipefail
+          cd /tmp/valotune-artifact-check
+          test -s ValoTune-x86_64.AppImage
+          test -x ValoTune-x86_64.AppImage
+          sha256sum -c SHA256SUMS.txt

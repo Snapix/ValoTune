@@ -134,7 +134,9 @@ jobs:
           test -x squashfs-root/AppRun
           test -x squashfs-root/usr/lib/valotune/valotune
           test -d squashfs-root/usr/lib/valotune/data/flutter_assets
-          find squashfs-root/usr/lib/valotune -name 'libmpv.so*' -print -quit | grep -q .
+          # linuxdeploy relocates shared libraries to AppDir/usr/lib, not necessarily
+          # alongside the Flutter bundle under usr/lib/valotune.
+          find squashfs-root/usr/lib -type f -name 'libmpv.so*' -print -quit | grep -q .
           cd "$GITHUB_WORKSPACE"
           mkdir -p mobile/dist
           mv ValoTune-x86_64.AppImage mobile/dist/

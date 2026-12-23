@@ -1,4 +1,4 @@
-name: Build ValoTune Android APK
+name: Build ValoTune Website
 
 on:
   workflow_dispatch:
@@ -8,7 +8,8 @@ on:
       - 'src/**'
       - 'public/**'
       - 'package.json'
-      - 'capacitor.config.ts'
+      - 'package-lock.json'
+      - 'vite.config.ts'
       - '.github/workflows/android-apk.yml'
 
 permissions:
@@ -18,7 +19,8 @@ env:
   VITE_API_BASE_URL: https://valotune.vercel.app
 
 jobs:
-  build-apk:
+  build-site:
+    name: Type-check and build website
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -27,26 +29,8 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
-      - name: Setup Java
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '21'
+          cache: npm
       - name: Install dependencies
-        run: npm install
-      - name: Build web app
+        run: npm ci
+      - name: Build website
         run: npm run build
-      - name: Add Android platform
-        run: npx cap add android
-      - name: Sync Capacitor
-        run: npx cap sync android
-      - name: Build debug APK
-        working-directory: android
-        run: ./gradlew assembleDebug
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: valotune-android-debug
-          path: android/app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
-          retention-days: 14

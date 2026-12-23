@@ -6,7 +6,9 @@ import {
 } from './intent-schema';
 import type { BuddyAction } from '../../utils/buddyCommands';
 
-export const BUDDY_AI_MODEL = 'Qwen2.5-0.5B-Instruct-q4f16_1-MLC';
+export const BUDDY_AI_MODEL = 'Qwen2.5-3B-Instruct-q4f16_1-MLC';
+export const BUDDY_AI_FALLBACK_MODEL = 'Qwen2.5-0.5B-Instruct-q4f16_1-MLC';
+const BUDDY_AI_MODELS = [BUDDY_AI_MODEL, BUDDY_AI_FALLBACK_MODEL] as const;
 const CACHE_FLAG_KEY = 'vt:buddy-ai-cached';
 
 export type BuddyAIStatus = 'idle' | 'downloading' | 'ready' | 'unsupported' | 'error' | 'cancelled';
@@ -18,7 +20,13 @@ export interface BuddyChatTurn {
 
 let enginePromise: Promise<MLCEngineInterface> | null = null;
 let loadedEngine: MLCEngineInterface | null = null;
+let activeModelId: string | null = null;
 let loadGeneration = 0;
+
+export function getBuddyAIModelLabel(): string {
+  const model = activeModelId || BUDDY_AI_MODEL;
+  return model === BUDDY_AI_FALLBACK_MODEL ? 'Qwen2.5 0.5B fallback' : 'Qwen2.5 3B';
+}
 
 export function isWebGPUAvailable(): boolean {
   if (typeof navigator === 'undefined') return false;
@@ -56,15 +64,17 @@ export async function isBuddyAICached(): Promise<boolean> {
   try {
     const webllm = await import('@mlc-ai/web-llm');
     if (typeof webllm.hasModelInCache === 'function') {
-      const inCache = await webllm.hasModelInCache(BUDDY_AI_MODEL);
-      if (inCache) {
-        try {
-          localStorage.setItem(CACHE_FLAG_KEY, 'true');
-        } catch {
-          /* ignore storage quota errors */
+      for (const model of BUDDY_AI_MODELS) {
+        if (await webllm.hasModelInCache(model)) {
+          try {
+            localStorage.setItem(CACHE_FLAG_KEY, 'true');
+          } catch {
+            /* ignore storage quota errors */
+          }
+          return true;
         }
       }
-      return inCache;
+      return false;
     }
   } catch {
     /* ignore cache probe errors */
@@ -85,7 +95,9 @@ export async function unloadBuddyAI(): Promise<void> {
   loadGeneration += 1;
   const engine = loadedEngine;
   loadedEngine = null;
+  activeModelId = null;
   enginePromise = null;
+  activeModelId = null;
   try {
     await engine?.unload?.();
   } catch {
@@ -113,13 +125,36 @@ export async function loadBuddyAI(
       if (currentGen !== loadGeneration) {
         throw new Error('Valo AI download was cancelled.');
       }
-      const engine = await CreateMLCEngine(BUDDY_AI_MODEL, {
-        initProgressCallback: (report) => {
-          if (currentGen !== loadGeneration) return;
-          const pct = Number.isFinite(report.progress) ? Math.max(0, Math.min(1, report.progress)) : 0;
-          onProgress?.(pct, report.text || 'Preparing Valo intelligence…');
-        },
-      });
+      let engine: MLCEngineInterface;
+      let selectedModel = BUDDY_AI_MODEL;
+      try {
+        engine = await CreateMLCEngine(BUDDY_AI_MODEL, {
+          initProgressCallback: (report) => {
+            if (currentGen !== loadGeneration) return;
+            const pct = Number.isFinite(report.progress) ? Math.max(0, Math.min(1, report.progress)) : 0;
+            onProgress?.(pct, report.text || 'Preparing Qwen2.5 3B…');
+          },
+        });
+      } catch (primaryError) {
+        if (currentGen !== loadGeneration) {
+          throw new Error('Valo AI download was cancelled.');
+        }
+        selectedModel = BUDDY_AI_FALLBACK_MODEL;
+        onProgress?.(0.02, 'Qwen2.5 3B could not start. Trying lightweight Qwen2.5 0.5B fallback…');
+        try {
+          engine = await CreateMLCEngine(BUDDY_AI_FALLBACK_MODEL, {
+            initProgressCallback: (report) => {
+              if (currentGen !== loadGeneration) return;
+              const pct = Number.isFinite(report.progress) ? Math.max(0, Math.min(1, report.progress)) : 0;
+              onProgress?.(pct, report.text || 'Preparing lightweight fallback…');
+            },
+          });
+        } catch (fallbackError) {
+          const primaryMessage = primaryError instanceof Error ? primaryError.message : String(primaryError);
+          const fallbackMessage = fallbackError instanceof Error ? fallbackError.message : String(fallbackError);
+          throw new Error(`Qwen2.5 3B failed (${primaryMessage}). The 0.5B fallback also failed (${fallbackMessage}).`);
+        }
+      }
       if (currentGen !== loadGeneration) {
         try {
           await engine.unload();
@@ -129,6 +164,7 @@ export async function loadBuddyAI(
         throw new Error('Valo AI download was cancelled.');
       }
       loadedEngine = engine;
+      activeModelId = selectedModel;
       try {
         localStorage.setItem(CACHE_FLAG_KEY, 'true');
       } catch {
@@ -147,7 +183,7 @@ export async function loadBuddyAI(
 }
 
 function buildSystemPrompt(context: string): string {
-  return `You are Valo (Val), the in-app AI music agent for ValoTune running locally on Qwen2.5-0.5B-Instruct (WebGPU).
+  return `You are Valo (Val), the in-app AI music agent for ValoTune running locally on ${getBuddyAIModelLabel()} (WebGPU).
 You have full access to ValoTune's Discover search, Queue, Playlists, Library, Playback, Appearance/3D Lyrics Settings, and UI Navigation.
 
 Return ONLY one valid JSON object:
@@ -172,7 +208,7 @@ Live ValoTune State:
 ${context}
 
 Examples:
-User: "hi valo" -> {"intent":"CHAT","parameters":{"message":"Hi! I'm Valo, powered locally by Qwen2.5 0.5B. What should we play or explore?"},"response":"Hi! I'm Valo, powered locally by Qwen2.5 0.5B. What should we play or explore?"}
+User: "hi valo" -> {"intent":"CHAT","parameters":{"message":"Hi! I'm Valo, powered locally by ${getBuddyAIModelLabel()}. What should we play or explore?"},"response":"Hi! I'm Valo, powered locally by Qwen2.5 0.5B. What should we play or explore?"}
 User: "what model are you?" -> {"intent":"INSPECT","parameters":{"target":"model"},"response":"Checking active model details."}
 User: "what is valotune?" -> {"intent":"CHAT","parameters":{"message":"ValoTune is an ad-free, privacy-first music player using YouTube Music & YouTube with synced and 3D lyrics, local playlists, and offline-capable browser AI."},"response":"ValoTune is an ad-free, privacy-first music player."}
 User: "what playlists do I have?" -> {"intent":"INSPECT","parameters":{"target":"playlists"},"response":"Checking your playlists."}

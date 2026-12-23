@@ -1,6 +1,5 @@
 import type { Song } from '../../types';
 import {
-  buildConfirmationAction,
   parseBuddyCommand,
   parseConversationalFallback,
   parseFastBuddyCommand,
@@ -180,11 +179,6 @@ export async function interpretValoCommand(
     } catch {
       /* gracefully fall back below */
     }
-  }
-
-  const convo = parseConversationalFallback(rawText);
-  if (convo) {
-    return { action: convo, source: 'agent' };
   }
 
   const fallback = parseBuddyCommand(rawText, {

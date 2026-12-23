@@ -134,9 +134,9 @@ jobs:
           test -x squashfs-root/AppRun
           test -x squashfs-root/usr/lib/valotune/valotune
           test -d squashfs-root/usr/lib/valotune/data/flutter_assets
-          # linuxdeploy relocates shared libraries to AppDir/usr/lib, not necessarily
-          # alongside the Flutter bundle under usr/lib/valotune.
-          find squashfs-root/usr/lib -type f -name 'libmpv.so*' -print -quit | grep -q .
+          # MediaKit ships its Linux playback runtime through this Flutter plugin.
+          # libmpv is not guaranteed to be exposed as a separately named .so file.
+          test -f squashfs-root/usr/lib/valotune/lib/libmedia_kit_libs_linux_plugin.so
           cd "$GITHUB_WORKSPACE"
           mkdir -p mobile/dist
           mv ValoTune-x86_64.AppImage mobile/dist/

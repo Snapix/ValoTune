@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "concurrently -k \"npm:dev:api\" \"npm:dev:web\"",
+    "dev": "npm run build && node server/index.mjs",
     "dev:api": "node server/index.mjs",
     "dev:web": "vite",
     "build": "tsc --noEmit && vite build",

@@ -74,12 +74,35 @@ export function usePlayer(initialVolume: number, autoplay: boolean, onPlayed: (s
   const [current, setCurrent] = useState<Song | null>(null);
   const [queue, setQueue] = useState<Song[]>(restored.current?.queue ?? []);
   const [playing, setPlaying] = useState(false);
+  const [shuffled, setShuffled] = useState(false);
+  const shuffledRef = useRef(false);
+  shuffledRef.current = shuffled;
   const playingRef = useRef(false);
+  const actualPlayingRef = useRef(false);
+  const lastTimeRef = useRef(0);
+  const lastTimeAtRef = useRef(0);
+  const lastDurationRef = useRef(0);
+  const lastUiTimeRef = useRef(-1);
   const [time, setTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [volume, setVolumeState] = useState(initialVolume);
   autoplayRef.current = autoplay;
   playedRef.current = onPlayed;
+
+  const syncClock = useCallback((t: number) => {
+    if (!Number.isFinite(t)) return;
+    lastTimeRef.current = Math.max(0, t);
+    lastTimeAtRef.current = performance.now();
+  }, []);
+
+  const getTime = useCallback(() => {
+    if (actualPlayingRef.current && lastTimeAtRef.current > 0) {
+      const elapsed = Math.max(0, (performance.now() - lastTimeAtRef.current) / 1000);
+      const interpolated = lastTimeRef.current + Math.min(elapsed, 2);
+      return lastDurationRef.current > 0 ? Math.min(lastDurationRef.current, interpolated) : interpolated;
+    }
+    return lastTimeRef.current;
+  }, []);
 
   const persistResume = useCallback((position?: number) => {
     if (!resumeEnabledRef.current || !queueRef.current.length) return;
@@ -92,12 +115,15 @@ export function usePlayer(initialVolume: number, autoplay: boolean, onPlayed: (s
   const load = useCallback((song: Song) => {
     if (!song?.videoId) return;
     setCurrent(song);
+    syncClock(0);
+    lastUiTimeRef.current = 0;
+    lastDurationRef.current = song.duration || 0;
     setTime(0);
     setDuration(song.duration || 0);
     playedRef.current(song);
     if (ready.current && player.current) player.current.loadVideoById(song.videoId);
     else pending.current = song;
-  }, []);
+  }, [syncClock]);
 
   const play = useCallback((song: Song, list?: Song[]) => {
     const valid = (list?.length ? list : [song]).filter(item => item?.videoId);
@@ -124,13 +150,24 @@ export function usePlayer(initialVolume: number, autoplay: boolean, onPlayed: (s
     const list = queueRef.current;
     if (!list.length) return;
     if (direction === -1 && ready.current && player.current && player.current.getCurrentTime() > 4) {
+      syncClock(0);
+      lastUiTimeRef.current = 0;
       player.current.seekTo(0, true);
+      setTime(0);
+      persistResume(0);
       return;
     }
-    indexRef.current = (indexRef.current + direction + list.length) % list.length;
+    if (shuffledRef.current && direction === 1 && list.length > 1) {
+      let nextIdx = indexRef.current;
+      while (nextIdx === indexRef.current) nextIdx = Math.floor(Math.random() * list.length);
+      indexRef.current = nextIdx;
+    } else {
+      indexRef.current = (indexRef.current + direction + list.length) % list.length;
+    }
     load(list[indexRef.current]);
     persistResume(0);
   }, [load, persistResume]);
+  const toggleShuffle = useCallback(() => setShuffled(prev => !prev), []);
   const stepRef = useRef(step);
   stepRef.current = step;
 
@@ -141,16 +178,25 @@ export function usePlayer(initialVolume: number, autoplay: boolean, onPlayed: (s
       try {
         const t = player.current.getCurrentTime();
         const d = player.current.getDuration();
-        if (Number.isFinite(t)) setTime(t);
+        if (Number.isFinite(t)) {
+          syncClock(t);
+          if (Math.abs(t - lastUiTimeRef.current) >= 0.2) {
+            lastUiTimeRef.current = t;
+            setTime(t);
+          }
+        }
         if (resumeEnabledRef.current && Date.now() - lastPersistAt.current > 5000) { lastPersistAt.current = Date.now(); persistResume(t); }
         if (Number.isFinite(d) && d > 0) {
-          setDuration(d);
-          if ('mediaSession' in navigator && typeof navigator.mediaSession.setPositionState === 'function') {
+          if (Math.abs(d - lastDurationRef.current) > 0.25) {
+            lastDurationRef.current = d;
+            setDuration(d);
+          }
+          if ('mediaSession' in navigator && typeof navigator.mediaSession.setPositionState === 'function' && Date.now() - lastPersistAt.current < 150) {
             try { navigator.mediaSession.setPositionState({ duration: d, playbackRate: 1, position: Math.min(t, d) }); } catch { /* browser may reject transient position updates */ }
           }
         }
       } catch { /* player may still be initializing */ }
-    }, 500);
+    }, 100);
 
     const mount = document.createElement('div');
     loadYouTubeApi().then(() => {
@@ -175,6 +221,9 @@ export function usePlayer(initialVolume: number, autoplay: boolean, onPlayed: (s
               const song = saved.queue[saved.index];
               restored.current = null;
               setCurrent(song);
+              syncClock(saved.time);
+              lastUiTimeRef.current = saved.time;
+              lastDurationRef.current = song.duration || 0;
               setTime(saved.time);
               setDuration(song.duration || 0);
               event.target.cueVideoById({ videoId: song.videoId, startSeconds: saved.time });
@@ -182,21 +231,36 @@ export function usePlayer(initialVolume: number, autoplay: boolean, onPlayed: (s
           },
           onStateChange: (event: any) => {
             const states = window.YT?.PlayerState;
-            const isActive = event.data === states?.PLAYING || event.data === states?.BUFFERING;
+            const isPlayingNow = event.data === states?.PLAYING;
+            const isActive = isPlayingNow || event.data === states?.BUFFERING;
+            actualPlayingRef.current = isPlayingNow;
             playingRef.current = isActive;
             setPlaying(isActive);
+            try {
+              const currentT = event.target.getCurrentTime();
+              if (Number.isFinite(currentT)) {
+                syncClock(currentT);
+                lastUiTimeRef.current = currentT;
+                setTime(currentT);
+              }
+            } catch { /* ignore transient state read errors */ }
             if (event.data === states?.PAUSED) persistResume(event.target.getCurrentTime());
-            if (event.data === states?.PLAYING) {
+            if (isPlayingNow) {
               failures.current = 0;
               const d = event.target.getDuration();
-              if (Number.isFinite(d)) setDuration(d);
+              if (Number.isFinite(d) && d > 0) {
+                lastDurationRef.current = d;
+                setDuration(d);
+              }
             }
             if (event.data === states?.ENDED) {
+              actualPlayingRef.current = false;
               if (autoplayRef.current) stepRef.current(1);
               else { playingRef.current = false; setPlaying(false); }
             }
           },
           onError: () => {
+            actualPlayingRef.current = false;
             playingRef.current = false;
             setPlaying(false);
             failures.current += 1;
@@ -237,10 +301,12 @@ export function usePlayer(initialVolume: number, autoplay: boolean, onPlayed: (s
   const seek = useCallback((seconds: number) => {
     if (!ready.current || !player.current || !Number.isFinite(seconds)) return;
     const target = Math.max(0, Math.min(duration || seconds, seconds));
+    syncClock(target);
+    lastUiTimeRef.current = target;
     player.current.seekTo(target, true);
     setTime(target);
     persistResume(target);
-  }, [duration, persistResume]);
+  }, [duration, persistResume, syncClock]);
   const setVolume = useCallback((next: number) => {
     const safe = Math.max(0, Math.min(100, Number(next) || 0));
     volumeRef.current = safe;
@@ -265,19 +331,33 @@ export function usePlayer(initialVolume: number, autoplay: boolean, onPlayed: (s
     set('seekbackward', details => {
       if (!player.current) return;
       const offset = details.seekOffset ?? 10;
-      player.current.seekTo(Math.max(0, player.current.getCurrentTime() - offset), true);
+      const target = Math.max(0, player.current.getCurrentTime() - offset);
+      syncClock(target);
+      lastUiTimeRef.current = target;
+      player.current.seekTo(target, true);
+      setTime(target);
     });
     set('seekforward', details => {
       if (!player.current) return;
       const offset = details.seekOffset ?? 10;
-      const duration = player.current.getDuration();
-      player.current.seekTo(Math.min(duration || Infinity, player.current.getCurrentTime() + offset), true);
+      const dur = player.current.getDuration();
+      const target = Math.min(dur || Infinity, player.current.getCurrentTime() + offset);
+      syncClock(target);
+      lastUiTimeRef.current = target;
+      player.current.seekTo(target, true);
+      setTime(target);
     });
     set('seekto', details => {
-      if (details.seekTime != null) player.current?.seekTo(details.seekTime, true);
+      if (details.seekTime != null && player.current) {
+        const target = Math.max(0, details.seekTime);
+        syncClock(target);
+        lastUiTimeRef.current = target;
+        player.current.seekTo(target, true);
+        setTime(target);
+      }
     });
     return () => { (['play', 'pause', 'stop', 'previoustrack', 'nexttrack', 'seekbackward', 'seekforward', 'seekto'] as MediaSessionAction[]).forEach(a => set(a, null)); };
   }, []);
 
-  return { host, current, queue, playing, time, duration, volume, play, enqueue, toggle, pause, seek, setVolume, next: () => step(1), prev: () => step(-1) };
+  return { host, current, queue, playing, shuffled, toggleShuffle, time, duration, volume, play, enqueue, toggle, pause, seek, getTime, setVolume, next: () => step(1), prev: () => step(-1) };
 }

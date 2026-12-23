@@ -1,0 +1,156 @@
+/* ValoTune — Material 3 Expressive Design Tokens */
+@import url('https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+
+:root {
+  color-scheme: dark;
+
+  /* --- Surface Hierarchy (Darkest -> Lightest) --- */
+  --m3-surface-dim: #0E0D11;
+  --m3-surface: #141218;
+  --m3-surface-container-lowest: #0F0D13;
+  --m3-surface-container-low: #1D1B20;
+  --m3-surface-container: #211F26;
+  --m3-surface-container-high: #2B2930;
+  --m3-surface-container-highest: #36343B;
+
+  /* --- Brand & Accent Roles --- */
+  --m3-primary: #D0BCFF;
+  --m3-on-primary: #381E72;
+  --m3-primary-container: #4F378B;
+  --m3-on-primary-container: #EADDFF;
+
+  --m3-secondary: #CCC2DC;
+  --m3-on-secondary: #332D41;
+  --m3-secondary-container: #4A4458;
+  --m3-on-secondary-container: #E8DEF8;
+
+  --m3-tertiary: #EFB8C8;
+  --m3-on-tertiary: #492532;
+  --m3-tertiary-container: #633B48;
+  --m3-on-tertiary-container: #FFD8E4;
+
+  /* --- Text, Icons & Borders --- */
+  --m3-on-surface: #E6E0E9;
+  --m3-on-surface-variant: #CAC4D0;
+  --m3-outline: #938F99;
+  --m3-outline-variant: #49454F;
+
+  /* --- Semantic / Inverse --- */
+  --m3-error: #F2B8B5;
+  --m3-on-error: #601410;
+  --m3-error-container: #8C1D18;
+  --m3-on-error-container: #F9DEDC;
+  --m3-success: #8EDAA9;
+  --m3-inverse-surface: #E6E0E9;
+  --m3-inverse-on-surface: #322F35;
+  --m3-scrim: rgba(10, 9, 13, 0.72);
+
+  /* --- Shape Tokens --- */
+  --m3-shape-xs: 4px;
+  --m3-shape-sm: 8px;
+  --m3-shape-md: 12px;
+  --m3-shape-lg: 16px;
+  --m3-shape-xl: 28px;
+  --m3-shape-full: 9999px;
+
+  /* --- Expressive Motion Curves --- */
+  --m3-spring-fast: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --m3-spring-default: cubic-bezier(0.22, 1.28, 0.36, 1);
+  --m3-spring-spatial: cubic-bezier(0.18, 1.15, 0.28, 1);
+  --m3-ease-effects: cubic-bezier(0.2, 0, 0, 1);
+
+  /* --- Typography --- */
+  --m3-font-display: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  --m3-font-hero: 'Bricolage Grotesque', 'Plus Jakarta Sans', system-ui, sans-serif;
+  --m3-font-body: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+
+  /* --- Auto-DPI & Fluid Density Tokens (updated dynamically by autoDpi.ts) --- */
+  --vt-dpi-scale: 1;
+  --vt-base-font: clamp(13px, 0.85vw + 10.2px, 15px);
+  --vt-touch-min: 44px;
+  --vt-space-unit: 8px;
+  --pad-x: clamp(14px, 3.6vw, 52px);
+
+  /* --- Legacy ValoTune semantic aliases -> M3 tokens --- */
+  --accent: var(--m3-primary);
+  --bg: var(--m3-surface-dim);
+  --panel: var(--m3-surface-container);
+  --panel2: var(--m3-surface-container-high);
+  --surface: var(--m3-surface-container-low);
+  --ink: var(--m3-on-surface);
+  --muted: var(--m3-on-surface-variant);
+  --line: var(--m3-outline-variant);
+  --line-strong: var(--m3-outline);
+}
+
+/* Light Theme — paired M3 tonal hierarchy (no !important inversion hacks) */
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  --m3-surface-dim: #F2EFF6;
+  --m3-surface: #FEF7FF;
+  --m3-surface-container-lowest: #FFFFFF;
+  --m3-surface-container-low: #F7F2FA;
+  --m3-surface-container: #F3EDF7;
+  --m3-surface-container-high: #ECE6F0;
+  --m3-surface-container-highest: #E6E0E9;
+
+  --m3-primary: #6750A4;
+  --m3-on-primary: #FFFFFF;
+  --m3-primary-container: #EADDFF;
+  --m3-on-primary-container: #21005D;
+
+  --m3-secondary: #625B71;
+  --m3-on-secondary: #FFFFFF;
+  --m3-secondary-container: #E8DEF8;
+  --m3-on-secondary-container: #1D192B;
+
+  --m3-tertiary: #7D5260;
+  --m3-on-tertiary: #FFFFFF;
+  --m3-tertiary-container: #FFD8E4;
+  --m3-on-tertiary-container: #31111D;
+
+  --m3-on-surface: #1D1B20;
+  --m3-on-surface-variant: #49454F;
+  --m3-outline: #79747E;
+  --m3-outline-variant: #CAC4D0;
+
+  --m3-error: #B3261E;
+  --m3-on-error: #FFFFFF;
+  --m3-error-container: #F9DEDC;
+  --m3-on-error-container: #410E0B;
+  --m3-success: #1E6B3E;
+  --m3-inverse-surface: #322F35;
+  --m3-inverse-on-surface: #F5EFF7;
+  --m3-scrim: rgba(29, 27, 32, 0.45);
+}
+
+/* AMOLED Black Override (dark theme only) */
+:root[data-amoled="true"][data-theme="dark"] {
+  --m3-surface-dim: #000000;
+  --m3-surface: #040406;
+  --m3-surface-container-lowest: #000000;
+  --m3-surface-container-low: #0A0A0C;
+  --m3-surface-container: #111115;
+  --m3-surface-container-high: #19191F;
+  --m3-surface-container-highest: #23232B;
+  --m3-outline-variant: #302E38;
+}
+
+/* High Contrast Accessibility Override */
+:root[data-high-contrast="true"] {
+  --m3-outline-variant: color-mix(in srgb, var(--m3-on-surface) 34%, transparent);
+  --m3-outline: color-mix(in srgb, var(--m3-on-surface) 60%, transparent);
+  --m3-on-surface-variant: color-mix(in srgb, var(--m3-on-surface) 84%, transparent);
+}
+
+/* Auto-DPI density adjustments */
+:root[data-density="compact"] {
+  --vt-space-unit: 7px;
+  --pad-x: clamp(12px, 2.8vw, 36px);
+}
+
+:root[data-density="spacious"] {
+  --vt-space-unit: 9px;
+  --pad-x: clamp(20px, 4.2vw, 68px);
+}

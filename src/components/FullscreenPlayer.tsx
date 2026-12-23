@@ -1,23 +1,94 @@
-import { useEffect, useRef, useState } from 'react';
-import ElasticSlider from './ElasticSlider';
-import LikeButton from './LikeButton';
-import PosterImage from './PosterImage';
-import LyricsPanel from './Lyrics';
-import { CloseIcon, NextIcon, PauseIcon, PlayIcon, PreviousIcon, VolumeIcon } from './PlayerIcons';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import MaterialPlayer from './MaterialPlayer';
+import { paletteToCssVars, pickMaterialPalette } from './materialPalette';
+import LyricsPanel, { useLyricsState } from './Lyrics';
+import KineticLyrics3D, { linesToLyricWords } from './KineticLyrics';
+import { CloseIcon } from './PlayerIcons';
 import { hiRes } from '../shared';
-import { fmt, type Settings, type Song } from '../types';
+import type { Settings, Song } from '../types';
 
-type P = { current: Song | null; playing: boolean; time: number; duration: number; toggle: () => void; prev: () => void; next: () => void; seek: (s: number) => void };
+type P = {
+  current: Song | null;
+  playing: boolean;
+  shuffled?: boolean;
+  toggleShuffle?: () => void;
+  time: number;
+  duration: number;
+  toggle: () => void;
+  prev: () => void;
+  next: () => void;
+  seek: (s: number) => void;
+  getTime?: () => number;
+};
 type Playlist = { id: string; name: string; songs: Song[]; createdAt: string; updatedAt: string };
-export default function FullscreenPlayer({ player, song, liked, onLike, playlists, onAddToPlaylist, onCreatePlaylist, volume, onVolume, provider, onClose, lyricsAutoScroll = true, lyricsSyncOffset = 0, lyricsFontSize = 'medium', lyricsAlignment = 'left' }: {
-  player: P; song: Song; liked: boolean; onLike: () => void; playlists: Playlist[]; onAddToPlaylist: (playlistId: string) => void; onCreatePlaylist: (name: string) => void; volume: number; onVolume: (v: number) => void; provider: Settings['lyricsProvider']; onClose: () => void; lyricsAutoScroll?: boolean; lyricsSyncOffset?: number; lyricsFontSize?: 'small' | 'medium' | 'large'; lyricsAlignment?: 'left' | 'center';
+
+export default function FullscreenPlayer({
+  player,
+  song,
+  liked,
+  onLike,
+  playlists,
+  onAddToPlaylist,
+  onCreatePlaylist,
+  volume,
+  onVolume,
+  provider,
+  onClose,
+  lyricsAutoScroll = true,
+  lyricsSyncOffset = 0,
+  lyricsFontSize = 'medium',
+  lyricsAlignment = 'left',
+  accentColor,
+  themeMode = 'dark',
+  amoled = false,
+}: {
+  player: P;
+  song: Song;
+  liked: boolean;
+  onLike: () => void;
+  playlists: Playlist[];
+  onAddToPlaylist: (playlistId: string) => void;
+  onCreatePlaylist: (name: string) => void;
+  volume: number;
+  onVolume: (v: number) => void;
+  provider: Settings['lyricsProvider'];
+  onClose: () => void;
+  lyricsAutoScroll?: boolean;
+  lyricsSyncOffset?: number;
+  lyricsFontSize?: 'small' | 'medium' | 'large';
+  lyricsAlignment?: 'left' | 'center';
+  accentColor?: string;
+  themeMode?: 'dark' | 'light';
+  amoled?: boolean;
 }) {
   const [view, setView] = useState<'player' | 'lyrics' | 'kinetic'>('player');
   const [playlistPicker, setPlaylistPicker] = useState(false);
   const [newPlaylistName, setNewPlaylistName] = useState('');
+  const [localShuffled, setLocalShuffled] = useState(false);
   const closeBtn = useRef<HTMLButtonElement>(null);
   const closed = useRef(false);
-  const close = () => { if (closed.current) return; closed.current = true; if (history.state?.vtFs) history.back(); onClose(); };
+  const close = () => {
+    if (closed.current) return;
+    closed.current = true;
+    if (history.state?.vtFs) history.back();
+    onClose();
+  };
+
+  const { state: lyricsState, retry: retryLyrics } = useLyricsState(song, provider);
+  const kineticWords = useMemo(() => {
+    const lines = lyricsState.rec?.lines;
+    return lines?.length ? linesToLyricWords(lines) : undefined;
+  }, [lyricsState.rec?.lines]);
+
+  const palette = useMemo(() => pickMaterialPalette(song.videoId, themeMode), [song.videoId, themeMode]);
+  const paletteVars = useMemo(
+    () => paletteToCssVars(palette, amoled && themeMode === 'dark') as CSSProperties,
+    [palette, amoled, themeMode]
+  );
+  const isInPlaylist = useMemo(
+    () => playlists.some((playlist) => playlist.songs.some((track) => track.videoId === song.videoId)),
+    [playlists, song.videoId]
+  );
 
   useEffect(() => {
     const opener = document.activeElement as HTMLElement | null;
@@ -36,28 +107,172 @@ export default function FullscreenPlayer({ player, song, liked, onLike, playlist
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  return <section className="fs" data-view={view} role="dialog" aria-modal="true" aria-label="Fullscreen music player">
-    <header className="fs-top">
-      <button ref={closeBtn} className="fs-close" onClick={close} aria-label="Minimize player"><CloseIcon size={22} /><span>Minimize</span></button>
-      <div className="fs-tabs" role="tablist" aria-label="Player view">
-        <button role="tab" aria-selected={view === 'player'} className={view === 'player' ? 'active' : ''} onClick={() => setView('player')}>Player</button>
-        <button role="tab" aria-selected={view === 'lyrics'} className={view === 'lyrics' ? 'active' : ''} onClick={() => setView('lyrics')}>Lyrics</button>
-        <button role="tab" aria-selected={view === 'kinetic'} className={view === 'kinetic' ? 'active' : ''} onClick={() => setView('kinetic')}>3D Lyrics</button>
+  if (view === 'kinetic') {
+    return (
+      <KineticLyrics3D
+        words={kineticWords}
+        videoId={song.videoId}
+        title={song.name || 'Unknown track'}
+        artist={song.artist || 'Unknown artist'}
+        artworkUrl={hiRes(song.thumb, 800)}
+        currentTime={Math.max(0, player.time + lyricsSyncOffset / 1000)}
+        getTime={player.getTime ? () => Math.max(0, player.getTime!() + lyricsSyncOffset / 1000) : undefined}
+        duration={player.duration}
+        isPlaying={player.playing}
+        volume={volume}
+        onVolumeChange={onVolume}
+        onTogglePlay={player.toggle}
+        onSeek={(s) => player.seek(Math.max(0, s - lyricsSyncOffset / 1000))}
+        onPrevTrack={player.prev}
+        onNextTrack={player.next}
+        onClose={close}
+        onBackToPlayer={() => setView('player')}
+        statusOverride={lyricsState.status}
+        sourceLabel={lyricsState.rec?.source}
+        accentColor={accentColor}
+        fullscreen
+      />
+    );
+  }
+
+  return (
+    <section
+      className="m3p-shell"
+      data-view={view}
+      style={paletteVars}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Fullscreen music player"
+    >
+      <div className="m3p-ambient" aria-hidden="true" />
+
+      <header className="m3p-top">
+        <button ref={closeBtn} className="m3p-close" onClick={close} aria-label="Minimize player">
+          <CloseIcon size={20} />
+          <span>Minimize</span>
+        </button>
+        <div className="m3p-tabs" role="tablist" aria-label="Player view">
+          <button role="tab" aria-selected={view === 'player'} className={view === 'player' ? 'active' : ''} onClick={() => setView('player')}>
+            Player
+          </button>
+          <button role="tab" aria-selected={view === 'lyrics'} className={view === 'lyrics' ? 'active' : ''} onClick={() => setView('lyrics')}>
+            Lyrics
+          </button>
+          <button role="tab" aria-selected={false} onClick={() => setView('kinetic')}>
+            3D Lyrics
+          </button>
+        </div>
+      </header>
+
+      <div className="m3p-stage">
+        <MaterialPlayer
+          videoId={song.videoId}
+          title={song.name || 'Unknown track'}
+          artist={song.artist || 'Unknown artist'}
+          artworkUrl={hiRes(song.thumb, 800)}
+          palette={palette}
+          isPlaying={player.playing}
+          currentTime={player.time}
+          getTime={player.getTime}
+          duration={player.duration}
+          volume={volume}
+          isLiked={liked}
+          isInPlaylist={isInPlaylist}
+          isShuffled={player.shuffled ?? localShuffled}
+          onTogglePlay={player.toggle}
+          onPrev={player.prev}
+          onNext={player.next}
+          onSeek={player.seek}
+          onVolumeChange={onVolume}
+          onToggleLike={onLike}
+          onOpenPlaylist={() => setPlaylistPicker(true)}
+          onToggleShuffle={player.toggleShuffle ?? (() => setLocalShuffled((prev) => !prev))}
+        />
+
+        <div className="m3p-lyrics-col">
+          <LyricsPanel
+            className="fs-lyrics"
+            song={song}
+            time={player.time}
+            provider={provider}
+            onSeek={player.seek}
+            autoScroll={lyricsAutoScroll}
+            syncOffset={lyricsSyncOffset}
+            fontSize={lyricsFontSize}
+            alignment={lyricsAlignment}
+            externalState={lyricsState}
+            onRetry={retryLyrics}
+          />
+        </div>
       </div>
-    </header>
-    <div className="fs-body">
-      <div className="fs-art"><PosterImage src={hiRes(song.thumb, 800)} alt={song.name ? `Artwork for ${song.name}` : 'Track artwork'} loading="eager" /></div>
-      <div className="fs-track"><div><small>NOW PLAYING</small><h1>{song.name || 'Unknown track'}</h1><p>{song.artist || 'Unknown artist'}</p></div><div className="fs-track-actions"><button className="fs-add-playlist" onClick={() => setPlaylistPicker(true)} aria-label="Add current song to a playlist" title="Add to playlist">＋ <span>Add to playlist</span></button><LikeButton liked={liked} onToggle={onLike} size={44} /></div></div>
-      <div className="fs-seek"><ElasticSlider value={player.time} maxValue={Math.max(1, player.duration)} onChange={player.seek} commitOnEnd ariaLabel="Seek through track" /><div className="fs-time"><span>{fmt(player.time)}</span><span>{fmt(player.duration)}</span></div></div>
-      <div className="fs-controls">
-        <button className="fs-icon" onClick={player.prev} aria-label="Previous track"><PreviousIcon size={30} /></button>
-        <button className="fs-play" onClick={player.toggle} aria-label={player.playing ? 'Pause' : 'Play'}>{player.playing ? <PauseIcon size={32} /> : <PlayIcon size={32} />}</button>
-        <button className="fs-icon" onClick={player.next} aria-label="Next track"><NextIcon size={30} /></button>
-      </div>
-      <div className="fs-volume"><VolumeIcon size={20} aria-hidden="true" /><ElasticSlider value={volume} onChange={onVolume} ariaLabel="Playback volume" /></div>
-      <LyricsPanel className="fs-lyrics" song={song} time={player.time} provider={provider} onSeek={player.seek} autoScroll={lyricsAutoScroll} syncOffset={lyricsSyncOffset} fontSize={lyricsFontSize} alignment={lyricsAlignment} mode={view === 'kinetic' ? 'kinetic' : 'standard'} />
-    </div>
-    
-    {playlistPicker && <div className="playlist-picker-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setPlaylistPicker(false); }}><section className="playlist-picker" role="dialog" aria-modal="true" aria-labelledby="playlist-picker-title"><header><div><small className="eyebrow">SAVE THIS SONG</small><h2 id="playlist-picker-title">Add to playlist</h2><p>{song.name}</p></div><button className="btn" onClick={() => setPlaylistPicker(false)} aria-label="Close">✕</button></header><div className="playlist-picker-list">{playlists.length ? playlists.map(playlist => { const exists = playlist.songs.some(track => track.videoId === song.videoId); return <button key={playlist.id} disabled={exists} onClick={() => { onAddToPlaylist(playlist.id); setPlaylistPicker(false); }}><span className="playlist-picker-icon">♫</span><span><b>{playlist.name}</b><small>{playlist.songs.length} songs</small></span><strong>{exists ? 'Added' : '＋'}</strong></button>; }) : <p className="playlist-picker-empty">You haven’t created a playlist yet. Create one below.</p>}</div><form className="playlist-picker-create" onSubmit={event => { event.preventDefault(); if (!newPlaylistName.trim()) return; onCreatePlaylist(newPlaylistName); setNewPlaylistName(''); setPlaylistPicker(false); }}><input value={newPlaylistName} onChange={event => setNewPlaylistName(event.target.value)} maxLength={48} placeholder="Create a new playlist" aria-label="New playlist name" /><button className="btn sync-primary" type="submit" disabled={!newPlaylistName.trim()}>Create & add</button></form></section></div>}
-  </section>;
+
+      {playlistPicker && (
+        <div
+          className="playlist-picker-backdrop"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setPlaylistPicker(false);
+          }}
+        >
+          <section className="playlist-picker" role="dialog" aria-modal="true" aria-labelledby="playlist-picker-title">
+            <header>
+              <div>
+                <small className="eyebrow">SAVE THIS SONG</small>
+                <h2 id="playlist-picker-title">Add to playlist</h2>
+                <p>{song.name}</p>
+              </div>
+              <button className="btn" onClick={() => setPlaylistPicker(false)} aria-label="Close">✕</button>
+            </header>
+            <div className="playlist-picker-list">
+              {playlists.length ? (
+                playlists.map((playlist) => {
+                  const exists = playlist.songs.some((track) => track.videoId === song.videoId);
+                  return (
+                    <button
+                      key={playlist.id}
+                      disabled={exists}
+                      onClick={() => {
+                        onAddToPlaylist(playlist.id);
+                        setPlaylistPicker(false);
+                      }}
+                    >
+                      <span className="playlist-picker-icon">♫</span>
+                      <span>
+                        <b>{playlist.name}</b>
+                        <small>{playlist.songs.length} songs</small>
+                      </span>
+                      <strong>{exists ? 'Added' : '＋'}</strong>
+                    </button>
+                  );
+                })
+              ) : (
+                <p className="playlist-picker-empty">You haven’t created a playlist yet. Create one below.</p>
+              )}
+            </div>
+            <form
+              className="playlist-picker-create"
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (!newPlaylistName.trim()) return;
+                onCreatePlaylist(newPlaylistName);
+                setNewPlaylistName('');
+                setPlaylistPicker(false);
+              }}
+            >
+              <input
+                value={newPlaylistName}
+                onChange={(event) => setNewPlaylistName(event.target.value)}
+                maxLength={48}
+                placeholder="Create a new playlist"
+                aria-label="New playlist name"
+              />
+              <button className="btn sync-primary" type="submit" disabled={!newPlaylistName.trim()}>
+                Create & add
+              </button>
+            </form>
+          </section>
+        </div>
+      )}
+    </section>
+  );
 }

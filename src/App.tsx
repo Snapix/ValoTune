@@ -12,6 +12,7 @@ import DeviceSync from './components/DeviceSync';
 import { api, type ViewProps } from './shared';
 import { usePlayer } from './player';
 import { useLocal } from './store';
+import { contrastRatio, paletteToCssVars, pickMaterialPalette } from './components/materialPalette';
 import { fmt, type Artist, type Settings, type Song } from './types';
 
 const ACCENTS = ['#a3a3a3', '#8b5cf6', '#ec4899', '#22d3ee', '#34d399', '#f59e0b', '#f43f5e'];
@@ -99,6 +100,7 @@ export default function App() {
       const target = event.target as HTMLElement | null;
       if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(target.tagName))) return;
       if (event.altKey || event.ctrlKey || event.metaKey) return;
+      if (document.querySelector('.kl3d-root')) return;
       if (event.code === 'Space') { event.preventDefault(); player.toggle(); }
       else if (event.key === 'ArrowRight' && player.current) { event.preventDefault(); player.seek(Math.min(player.duration || Infinity, player.time + 5)); }
       else if (event.key === 'ArrowLeft' && player.current) { event.preventDefault(); player.seek(Math.max(0, player.time - 5)); }
@@ -116,18 +118,36 @@ export default function App() {
     setLiked(items => items.some(item => key(item) === key(song)) ? items.filter(item => key(item) !== key(song)) : [song, ...items]);
   }, [setLiked]);
   const theme = settings.theme === 'system' ? (systemDark ? 'dark' : 'light') : settings.theme;
+  const activePalette = useMemo(
+    () => pickMaterialPalette(player.current?.videoId || '', theme),
+    [player.current?.videoId, theme]
+  );
   useEffect(() => {
-    document.documentElement.dataset.theme = theme;
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'light' ? '#f5f5f8' : settings.amoledBlack ? '#000000' : '#0a0a0c');
-  }, [theme, settings.amoledBlack]);
+    const isAmoled = settings.amoledBlack && theme === 'dark';
+    const root = document.documentElement;
+    root.dataset.theme = theme;
+    root.dataset.amoled = isAmoled ? 'true' : 'false';
+    root.dataset.highContrast = settings.highContrast ? 'true' : 'false';
+
+    const vars = paletteToCssVars(activePalette, isAmoled);
+    for (const [prop, val] of Object.entries(vars)) {
+      root.style.setProperty(prop, val);
+    }
+    // When no song is playing and user chose a custom swatch, apply it with an accessible on-primary ink
+    const accentLower = settings.accent ? settings.accent.toLowerCase() : '';
+    const customAccent = Boolean(accentLower && accentLower !== '#a3a3a3' && accentLower !== '#8b5cf6' && accentLower !== '#d0bcff');
+    if (!player.current && customAccent) {
+      root.style.setProperty('--m3-primary', settings.accent);
+      const darkInk = '#1C1B1F';
+      const lightInk = '#FFFFFF';
+      const onPrimary = contrastRatio(settings.accent, darkInk) >= contrastRatio(settings.accent, lightInk) ? darkInk : lightInk;
+      root.style.setProperty('--m3-on-primary', onPrimary);
+    }
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', vars['--m3-surface-dim']);
+  }, [theme, settings.amoledBlack, settings.highContrast, settings.accent, activePalette, player.current]);
   useEffect(() => {
     if (settings.accent.toLowerCase() === '#8b5cf6') setSettings(current => ({ ...current, accent: '#a3a3a3' }));
-    document.documentElement.style.setProperty('--accent', settings.accent);
   }, [settings.accent, setSettings]);
-  useEffect(() => {
-    document.documentElement.dataset.amoled = settings.amoledBlack && theme === 'dark' ? 'true' : 'false';
-    document.documentElement.dataset.highContrast = settings.highContrast ? 'true' : 'false';
-  }, [settings.amoledBlack, settings.highContrast, theme]);
   useEffect(() => () => window.clearTimeout(toastTimer.current), []);
   const hasTrack = Boolean(player.current);
   // Measure the real player height so page padding / toast never collide with it (no per-breakpoint guessing).
@@ -249,11 +269,11 @@ export default function App() {
           <button className="play-btn" onClick={player.toggle} aria-label={player.playing ? 'Pause' : 'Play'}>{player.playing ? <PauseIcon size={20} /> : <PlayIcon size={20} />}</button>
           <button className="icon-btn player-control" onClick={player.next} aria-label="Next track"><NextIcon size={20} /></button>
         </div>
-        <div className="seek"><span>{fmt(player.time)}</span><ElasticSlider value={player.time} maxValue={Math.max(1, player.duration)} onChange={player.seek} commitOnEnd ariaLabel="Seek through track" /><span>{fmt(player.duration)}</span></div>
+        <div className="seek"><span>{fmt(player.time)}</span><ElasticSlider value={player.time} maxValue={Math.max(1, player.duration)} onChange={player.seek} commitOnEnd wavy playing={player.playing} ariaLabel="Seek through track" /><span>{fmt(player.duration)}</span></div>
       </div>
       <div className="volume"><VolumeIcon size={20} aria-hidden="true" /><ElasticSlider value={settings.volume} onChange={changeVolume} ariaLabel="Playback volume" /></div>
     </footer>}
-    {fullscreenPlayer && song && <FullscreenPlayer player={player} song={song} liked={likedIds.has(song.videoId)} onLike={() => toggleLike(song)} playlists={playlists} onAddToPlaylist={(playlistId) => { setPlaylists(items => items.map(item => item.id === playlistId && !item.songs.some(track => track.videoId === song.videoId) ? { ...item, songs: [...item.songs, song], updatedAt: new Date().toISOString() } : item)); notify('Added to playlist.'); }} onCreatePlaylist={(name) => { const clean = name.trim().slice(0, 48); if (!clean) return; const created = { id: crypto.randomUUID(), name: clean, songs: [song], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }; setPlaylists(items => [...items, created]); notify(`Created “${clean}” and added the song.`); }} volume={settings.volume} onVolume={changeVolume} provider={settings.lyricsProvider} lyricsAutoScroll={settings.lyricsAutoScroll} lyricsSyncOffset={settings.lyricsSyncOffset} lyricsFontSize={settings.lyricsFontSize} lyricsAlignment={settings.lyricsAlignment} onClose={() => setFullscreenPlayer(false)} />}
+    {fullscreenPlayer && song && <FullscreenPlayer player={player} song={song} liked={likedIds.has(song.videoId)} onLike={() => toggleLike(song)} playlists={playlists} onAddToPlaylist={(playlistId) => { setPlaylists(items => items.map(item => item.id === playlistId && !item.songs.some(track => track.videoId === song.videoId) ? { ...item, songs: [...item.songs, song], updatedAt: new Date().toISOString() } : item)); notify('Added to playlist.'); }} onCreatePlaylist={(name) => { const clean = name.trim().slice(0, 48); if (!clean) return; const created = { id: crypto.randomUUID(), name: clean, songs: [song], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }; setPlaylists(items => [...items, created]); notify(`Created “${clean}” and added the song.`); }} volume={settings.volume} onVolume={changeVolume} provider={settings.lyricsProvider} lyricsAutoScroll={settings.lyricsAutoScroll} lyricsSyncOffset={settings.lyricsSyncOffset} lyricsFontSize={settings.lyricsFontSize} lyricsAlignment={settings.lyricsAlignment} accentColor={activePalette.primary} themeMode={theme} amoled={settings.amoledBlack && theme === 'dark'} onClose={() => setFullscreenPlayer(false)} />}
     <Buddy enabled={settings.buddyEnabled} onSearch={async (query, mode) => { const data = await api<SearchData>('/api/search?q=' + encodeURIComponent(query)); const songs = (data.songs || []).filter(item => item.videoId); if (songs.length) { if (mode === 'queue') player.enqueue(songs); else playWithFlight(songs[0], songs); } return songs; }} onPause={player.pause} onResume={() => { if (!player.playing) player.toggle(); }} onNext={player.next} onPrevious={player.prev} onVolume={delta => changeVolume(Math.max(0, Math.min(100, settings.volume + delta)))} current={song} />
     {toast && <div className="toast" role="status">{toast}</div>}
   </div>;

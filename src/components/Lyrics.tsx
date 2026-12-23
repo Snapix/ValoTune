@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { apiBase } from '../shared';
 import type { Settings, Song } from '../types';
 import { detectIndicScript, transliterateIndic } from '../indic';
-import KineticLyrics from './KineticLyrics';
+import KineticLyrics3D, { linesToLyricWords } from './KineticLyrics';
 
 export type Word = { text: string; start: number; end: number };
 export type Line = { time: number | null; text: string; words?: Word[] };
@@ -130,24 +130,27 @@ async function fromLiriQo(song: Song, signal: AbortSignal): Promise<Rec | null> 
   if (res.status === 404) return null;
   if (!res.ok) throw new Error('LiriQo lyrics unavailable');
   const data = await res.json() as {
-    primary?: { timed?: Array<{ id?: number; text?: string; start?: number; end?: number; words?: Array<{ text?: string; start?: number; end?: number }> }>; words?: Record<string, Array<{ text?: string; start?: number; end?: number }>>; plain?: string };
-    tracks?: Array<{ timed?: Array<{ id?: number; text?: string; start?: number; end?: number; words?: Array<{ text?: string; start?: number; end?: number }> }>; words?: Record<string, Array<{ text?: string; start?: number; end?: number }>>; plain?: string }>;
+    primary?: { syncLevel?: string; timed?: Array<{ id?: number; text?: string; start?: number; end?: number; words?: Array<{ text?: string; start?: number; end?: number }> }>; words?: Record<string, Array<{ text?: string; start?: number; end?: number }>>; plain?: string };
+    tracks?: Array<{ syncLevel?: string; timed?: Array<{ id?: number; text?: string; start?: number; end?: number; words?: Array<{ text?: string; start?: number; end?: number }> }>; words?: Record<string, Array<{ text?: string; start?: number; end?: number }>>; plain?: string }>;
     metadata?: { title?: string; artist?: string };
   };
   const track = data.primary || data.tracks?.[0];
   const timed = Array.isArray(track?.timed) ? track.timed : [];
-  const lines = timed
-    .filter(line => typeof line.text === 'string' && line.text.trim() && Number.isFinite(line.start))
-    .map(line => {
-      const rawWords = Array.isArray(line.words) ? line.words : (track?.words && line.id !== undefined ? track.words[String(line.id)] : undefined);
-      const words = Array.isArray(rawWords) ? rawWords
-        .filter(word => typeof word.text === 'string' && Number.isFinite(word.start) && Number.isFinite(word.end))
-        .map(word => ({ text: word.text!, start: Math.max(0, Number(word.start) / 1000), end: Math.max(0, Number(word.end) / 1000) })) : [];
-      return { time: Math.max(0, Number(line.start) / 1000), text: line.text!.trim(), ...(words.length ? { words } : {}) };
-    })
-    .sort((a, b) => (a.time ?? 0) - (b.time ?? 0));
-  if (lines.length) return { lines, synced: true, source: 'LiriQo' };
-  const text = track?.plain || '';
+  const hasRealTimedLines = track?.syncLevel !== 'plain' && timed.some(line => Number.isFinite(line.start) && Number(line.start) > 0);
+  if (hasRealTimedLines) {
+    const lines = timed
+      .filter(line => typeof line.text === 'string' && line.text.trim() && Number.isFinite(line.start))
+      .map(line => {
+        const rawWords = Array.isArray(line.words) ? line.words : (track?.words && line.id !== undefined ? track.words[String(line.id)] : undefined);
+        const words = Array.isArray(rawWords) ? rawWords
+          .filter(word => typeof word.text === 'string' && Number.isFinite(word.start) && Number.isFinite(word.end))
+          .map(word => ({ text: word.text!, start: Math.max(0, Number(word.start) / 1000), end: Math.max(0, Number(word.end) / 1000) })) : [];
+        return { time: Math.max(0, Number(line.start) / 1000), text: line.text!.trim(), ...(words.length ? { words } : {}) };
+      })
+      .sort((a, b) => (a.time ?? 0) - (b.time ?? 0));
+    if (lines.length) return { lines, synced: true, source: 'LiriQo' };
+  }
+  const text = track?.plain || timed.map(line => line.text || '').join('\n');
   return text.trim() ? { lines: plain(text), synced: false, source: 'LiriQo' } : null;
 }
 
@@ -160,18 +163,15 @@ async function fromYtm(song: Song, signal: AbortSignal): Promise<Rec | null> {
   return text.trim() ? { lines: plain(text), synced: false, source: 'YouTube Music' } : null;
 }
 
-export default function LyricsPanel({ song, time, provider, onSeek, className = '', autoScroll = true, syncOffset = 0, fontSize = 'medium', alignment = 'left', mode = 'standard' }: { mode?: 'standard' | 'kinetic'; song: Song; time: number; provider: Settings['lyricsProvider']; onSeek: (s: number) => void; className?: string; autoScroll?: boolean; syncOffset?: number; fontSize?: 'small' | 'medium' | 'large'; alignment?: 'left' | 'center' }) {
-  const [state, setState] = useState<{ status: 'loading' | 'ready' | 'empty' | 'error'; rec: Rec | null }>({ status: 'loading', rec: null });
+export type LyricsState = { status: 'loading' | 'ready' | 'empty' | 'error'; rec: Rec | null };
+
+export function useLyricsState(song: Song, provider: Settings['lyricsProvider']) {
+  const [state, setState] = useState<LyricsState>({ status: 'loading', rec: null });
   const [retry, setRetry] = useState(0);
-  const scroller = useRef<HTMLDivElement>(null);
-  const lineEls = useRef<Array<HTMLButtonElement | null>>([]);
-  const holdUntil = useRef(0);
-  const [pad, setPad] = useState(160);
 
   useEffect(() => {
     const ctrl = new AbortController();
     setState({ status: 'loading', rec: null });
-    scroller.current?.scrollTo({ top: 0 });
     (async () => {
       const providers = { zarz: [fromZarz, fromLiriQo, fromLrclib, fromYtm], lrclib: [fromLrclib, fromZarz, fromLiriQo, fromYtm], liriqo: [fromLiriQo, fromZarz, fromLrclib, fromYtm], ytmusic: [fromYtm, fromZarz, fromLiriQo, fromLrclib] } as const;
       const order = providers[provider];
@@ -187,6 +187,22 @@ export default function LyricsPanel({ song, time, provider, onSeek, className = 
     })();
     return () => ctrl.abort();
   }, [song.videoId, song.name, song.artist, provider, retry]);
+
+  return { state, retry: () => setRetry(v => v + 1) };
+}
+
+export default function LyricsPanel({ song, time, provider, onSeek, className = '', autoScroll = true, syncOffset = 0, fontSize = 'medium', alignment = 'left', mode = 'standard', externalState, onRetry }: { mode?: 'standard' | 'kinetic'; song: Song; time: number; provider: Settings['lyricsProvider']; onSeek: (s: number) => void; className?: string; autoScroll?: boolean; syncOffset?: number; fontSize?: 'small' | 'medium' | 'large'; alignment?: 'left' | 'center'; externalState?: LyricsState; onRetry?: () => void }) {
+  const localLyrics = useLyricsState(song, provider);
+  const state = externalState ?? localLyrics.state;
+  const retryLyrics = onRetry ?? localLyrics.retry;
+  const scroller = useRef<HTMLDivElement>(null);
+  const lineEls = useRef<Array<HTMLButtonElement | null>>([]);
+  const holdUntil = useRef(0);
+  const [pad, setPad] = useState(160);
+
+  useEffect(() => {
+    scroller.current?.scrollTo({ top: 0 });
+  }, [song.videoId, song.name, song.artist, provider]);
 
   const lines = state.rec?.lines ?? [];
   const synced = Boolean(state.rec?.synced);
@@ -221,11 +237,11 @@ export default function LyricsPanel({ song, time, provider, onSeek, className = 
   return <section className={`lyrics-panel ${className}`} aria-label="Song lyrics">
     <div className="lyrics-heading"><h2>Lyrics</h2></div>
     {state.status === 'loading' && <div className="lyrics-state" role="status">Finding lyrics…</div>}
-    {state.status === 'error' && <div className="lyrics-state"><p>Lyrics couldn’t be loaded right now.</p><button className="lyrics-retry" onClick={() => setRetry(v => v + 1)}>Try again</button></div>}
+    {state.status === 'error' && <div className="lyrics-state"><p>Lyrics couldn’t be loaded right now.</p><button className="lyrics-retry" onClick={retryLyrics}>Try again</button></div>}
     {state.status === 'empty' && <div className="lyrics-state">No lyrics found for this track.</div>}
     {state.status === 'ready' && state.rec?.instrumental && <div className="lyrics-state">This track is instrumental ♪</div>}
     {state.status === 'ready' && !state.rec?.instrumental && (mode === 'kinetic'
-      ? <KineticLyrics lines={lines} time={time} syncOffset={syncOffset} onSeek={onSeek} />
+      ? <KineticLyrics3D words={linesToLyricWords(lines)} videoId={song.videoId} title={song.name} artist={song.artist} currentTime={Math.max(0, time + syncOffset / 1000)} duration={song.duration} onSeek={onSeek} statusOverride={state.status} sourceLabel={state.rec?.source} fullscreen={false} />
       : <div ref={scroller} className={`lyrics-scroll${synced ? '' : ' is-plain'}`} data-font-size={fontSize} data-alignment={alignment} onWheel={hold} onTouchMove={hold} onPointerDown={hold} style={{ paddingTop: synced ? pad : 8, paddingBottom: synced ? pad : 24 }}>
           {lines.map((line, i) => <button key={i} ref={el => { lineEls.current[i] = el; }} disabled={line.time === null} onClick={() => { if (line.time !== null) { holdUntil.current = 0; onSeek(line.time); } }}
             className={'lyrics-line' + (i === current ? ' is-current' : i < current ? ' is-past' : '')}><span className="lyrics-original">{line.words?.length ? line.words.map((word, wi) => <span key={wi} className={'lyrics-word' + (i === current && wi === activeWord ? ' is-word-current' : i === current && activeWord >= 0 && wi < activeWord ? ' is-word-past' : '')}>{wi > 0 && wordSeparator(line.words![wi - 1].text, word.text) ? ' ' : ''}{word.text}</span>) : line.text}</span>{detectIndicScript(line.text) && <span className="lyrics-romanized" lang="en">{transliterateIndic(line.text)}</span>}</button>)}

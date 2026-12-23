@@ -1,0 +1,201 @@
+/* ValoTune — Material 3 Expressive Shared Component Styles & Motion */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Expressive Button Base */
+.m3-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 20px;
+  border: none;
+  border-radius: var(--m3-shape-full);
+  font-family: var(--m3-font-display);
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  overflow: hidden;
+  user-select: none;
+  transition:
+    border-radius 260ms var(--m3-spring-fast),
+    transform 240ms var(--m3-spring-fast),
+    background-color 200ms var(--m3-ease-effects),
+    color 200ms var(--m3-ease-effects),
+    filter 180ms var(--m3-ease-effects);
+}
+
+.m3-btn:hover {
+  filter: brightness(1.06);
+}
+
+.m3-btn:active {
+  transform: scale(0.95);
+  border-radius: var(--m3-shape-md);
+}
+
+.m3-btn--filled {
+  background: var(--m3-primary);
+  color: var(--m3-on-primary);
+}
+
+.m3-btn--tonal {
+  background: var(--m3-primary-container);
+  color: var(--m3-on-primary-container);
+}
+
+.m3-btn--outlined {
+  background: transparent;
+  color: var(--m3-primary);
+  border: 1px solid var(--m3-outline);
+}
+
+.m3-btn--text {
+  background: transparent;
+  color: var(--m3-primary);
+  padding: 0 14px;
+}
+
+.m3-btn--icon {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  background: var(--m3-surface-container-high);
+  color: var(--m3-on-surface);
+}
+
+.m3-btn--selected {
+  border-radius: var(--m3-shape-lg);
+  background: var(--m3-primary);
+  color: var(--m3-on-primary);
+}
+
+/* Global Delegated Radial Ripple */
+.m3-ripple {
+  position: absolute;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.22;
+  transform: scale(0);
+  pointer-events: none;
+  z-index: 1;
+  animation: m3-ripple-anim 500ms var(--m3-ease-effects) forwards;
+}
+
+@keyframes m3-ripple-anim {
+  to {
+    transform: scale(2.8);
+    opacity: 0;
+  }
+}
+
+/* M3 Expressive Pill -> Squircle interaction polish on existing app controls */
+.btn,
+.search button,
+.notice button,
+.chip-row button,
+.recent-terms button,
+.discover-empty button,
+.filter-tabs button,
+.fs-close,
+.m3p-close,
+.m3p-tabs button,
+.onboard-actions button,
+.onboard-buddy-actions button,
+.download-action,
+.settings-mobile-back,
+.settings-stepper button,
+.lyrics-retry,
+.icon-btn,
+.play-btn,
+.buddy-logo-toggle,
+.settings-rail > button,
+.playlist-picker-list > button,
+.suggestions button {
+  position: relative;
+  overflow: hidden;
+  transition:
+    border-radius 260ms var(--m3-spring-fast),
+    transform 220ms var(--m3-spring-fast),
+    background-color 220ms var(--m3-ease-effects),
+    border-color 220ms var(--m3-ease-effects),
+    color 200ms var(--m3-ease-effects),
+    filter 180ms var(--m3-ease-effects);
+}
+
+.btn:active,
+.search button:active,
+.notice button:active,
+.chip-row button:active,
+.recent-terms button:active,
+.discover-empty button:active,
+.filter-tabs button:active,
+.onboard-actions button:active,
+.download-action:active,
+.settings-mobile-back:active,
+.settings-stepper button:active,
+.lyrics-retry:active,
+.play-btn:active,
+.icon-btn:active {
+  transform: scale(0.95);
+  border-radius: var(--m3-shape-md);
+}
+
+/* Smooth tonal theme morphing across the entire app */
+body,
+.top,
+.player,
+.settings-rail > button,
+.settings-danger,
+.settings-coming,
+.settings-about,
+.playlist-card,
+.playlist-create,
+.playlist-picker,
+.download-card,
+.genre,
+.search,
+.suggestions,
+.artist-grid button,
+.sync-intro,
+.sync-device-card,
+.sync-overlay-panel,
+.onboard-card,
+.toast {
+  transition:
+    background-color 480ms var(--m3-ease-effects),
+    border-color 420ms var(--m3-ease-effects),
+    color 320ms var(--m3-ease-effects);
+}
+
+/* Respect reduced motion globally & in-app */
+.app[data-reduce-motion='true'] .m3-ripple {
+  display: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .m3-ripple {
+    display: none !important;
+  }
+}
+
+/* Guarantee comfortable mobile touch targets without disturbing layout */
+@media (max-width: 720px) {
+  .btn,
+  .settings-mobile-back,
+  .chip-row button,
+  .recent-terms button,
+  .discover-empty button,
+  .filter-tabs button,
+  .settings-stepper button,
+  .settings-select {
+    min-height: 40px;
+  }
+}

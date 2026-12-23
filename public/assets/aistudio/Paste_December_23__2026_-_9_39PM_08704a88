@@ -1,0 +1,1130 @@
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import {
+  Play,
+  Pause,
+  SkipBack,
+  SkipForward,
+  Shuffle,
+  Heart,
+  ListPlus,
+  ListCheck,
+  Share2,
+  Volume2,
+  Volume1,
+  VolumeX,
+  Check,
+} from 'lucide-react';
+
+/**
+ * ============================================================================
+ * STRICTLY DARK MATERIAL 3 EXPRESSIVE DYNAMIC PALETTES
+ * ============================================================================
+ * Deep dark M3 surface tones (#111114 / #1A1A1F base) subtly tinted by each
+ * track's dynamic tonal palette for seamless, atmospheric color transitions.
+ */
+const DARK_PALETTES = {
+  plum: {
+    bg: '#110E13',
+    card: '#1B161E',
+    surfaceContainer: '#241E28',
+    surfaceContainerHigh: '#2E2633',
+    primary: '#F6A8F0',
+    onPrimary: '#4D0E4D',
+    primaryContainer: '#692569',
+    onPrimaryContainer: '#FFD6F9',
+    secondaryContainer: '#3E2E42',
+    onSecondaryContainer: '#F0D9F2',
+    tertiary: '#FFB1C1',
+    onSurface: '#F3E9F4',
+    onSurfaceVariant: '#BEB0C2',
+    outlineVariant: '#443848',
+  },
+  terracotta: {
+    bg: '#130F0E',
+    card: '#1D1715',
+    surfaceContainer: '#271F1C',
+    surfaceContainerHigh: '#322824',
+    primary: '#FFB59E',
+    onPrimary: '#5D1903',
+    primaryContainer: '#832F12',
+    onPrimaryContainer: '#FFDBD0',
+    secondaryContainer: '#43302A',
+    onSecondaryContainer: '#F6DBD2',
+    tertiary: '#F2C04A',
+    onSurface: '#F5EAE7',
+    onSurfaceVariant: '#C6B4AE',
+    outlineVariant: '#493B36',
+  },
+  sage: {
+    bg: '#0E120F',
+    card: '#161C17',
+    surfaceContainer: '#1F2620',
+    surfaceContainerHigh: '#28312A',
+    primary: '#9BD7A8',
+    onPrimary: '#03381B',
+    primaryContainer: '#1B502D',
+    onPrimaryContainer: '#B7F4C3',
+    secondaryContainer: '#2D3C30',
+    onSecondaryContainer: '#D6EAD8',
+    tertiary: '#9FCEDB',
+    onSurface: '#EBF0EB',
+    onSurfaceVariant: '#B2C0B3',
+    outlineVariant: '#39463B',
+  },
+  cobalt: {
+    bg: '#0E1016',
+    card: '#161923',
+    surfaceContainer: '#1F2330',
+    surfaceContainerHigh: '#292E3E',
+    primary: '#B4C4FF',
+    onPrimary: '#05277E',
+    primaryContainer: '#173BB0',
+    onPrimaryContainer: '#DCE1FF',
+    secondaryContainer: '#2E344B',
+    onSecondaryContainer: '#DFE3F8',
+    tertiary: '#DFB6FF',
+    onSurface: '#ECEEF8',
+    onSurfaceVariant: '#B2B7CC',
+    outlineVariant: '#3B4157',
+  },
+  amber: {
+    bg: '#13100C',
+    card: '#1D1812',
+    surfaceContainer: '#272119',
+    surfaceContainerHigh: '#332B20',
+    primary: '#FFB95C',
+    onPrimary: '#482B00',
+    primaryContainer: '#674000',
+    onPrimaryContainer: '#FFDDB3',
+    secondaryContainer: '#413525',
+    onSecondaryContainer: '#F4E0C8',
+    tertiary: '#C5CE88',
+    onSurface: '#F4EDE4',
+    onSurfaceVariant: '#C4B7A6',
+    outlineVariant: '#483D2F',
+  },
+  rose: {
+    bg: '#130E10',
+    card: '#1D1518',
+    surfaceContainer: '#271D21',
+    surfaceContainerHigh: '#33262B',
+    primary: '#FFB1C6',
+    onPrimary: '#63022B',
+    primaryContainer: '#891944',
+    onPrimaryContainer: '#FFD9E2',
+    secondaryContainer: '#442E35',
+    onSecondaryContainer: '#F7DCE3',
+    tertiary: '#F0BC99',
+    onSurface: '#F5E9EC',
+    onSurfaceVariant: '#C6B3B8',
+    outlineVariant: '#4A393E',
+  },
+};
+
+/**
+ * ============================================================================
+ * CURATED MOCK TRACKS
+ * ============================================================================
+ */
+const TRACKS = [
+  {
+    id: 'track-1',
+    title: 'Velvet Horizon',
+    artist: 'Aura & The Echoes',
+    duration: 214,
+    paletteId: 'plum',
+    artType: 'plum-orbit',
+  },
+  {
+    id: 'track-2',
+    title: 'Desert Bloom',
+    artist: 'Solis Collective',
+    duration: 196,
+    paletteId: 'terracotta',
+    artType: 'terracotta-dunes',
+  },
+  {
+    id: 'track-3',
+    title: 'Moss & Morning',
+    artist: 'Kaelen',
+    duration: 228,
+    paletteId: 'sage',
+    artType: 'sage-botanical',
+  },
+  {
+    id: 'track-4',
+    title: 'Neon Drift',
+    artist: 'Cyberia',
+    duration: 184,
+    paletteId: 'cobalt',
+    artType: 'cobalt-prism',
+  },
+  {
+    id: 'track-5',
+    title: 'Golden Hourglass',
+    artist: 'Marigold Sun',
+    duration: 205,
+    paletteId: 'amber',
+    artType: 'amber-sun',
+  },
+  {
+    id: 'track-6',
+    title: 'Petal Static',
+    artist: 'Lune',
+    duration: 192,
+    paletteId: 'rose',
+    artType: 'rose-bloom',
+  },
+];
+
+/**
+ * Format seconds into M:SS
+ */
+function formatTime(seconds) {
+  const safe = Math.max(0, Math.floor(seconds));
+  const mins = Math.floor(safe / 60);
+  const secs = safe % 60;
+  return `${mins}:${secs < 10 ? '0' : ''}${secs}`;
+}
+
+/**
+ * ============================================================================
+ * MATERIAL 3 STATE-LAYER RADIAL RIPPLE BUTTON
+ * ============================================================================
+ * Spawns an expanding radial ripple from the exact pointer coordinates on press,
+ * paired with springy scale/shape feedback.
+ */
+function M3RippleButton({
+  children,
+  onClick,
+  className = '',
+  style = {},
+  rippleColor = 'rgba(255, 255, 255, 0.22)',
+  ariaLabel,
+  title,
+  onPointerDown,
+  onPointerUp,
+  onPointerLeave,
+}) {
+  const [ripples, setRipples] = useState([]);
+
+  const handlePointerDown = (e) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const size = Math.max(rect.width, rect.height) * 2.2;
+    const x = e.clientX - rect.left - size / 2;
+    const y = e.clientY - rect.top - size / 2;
+    const id = Date.now() + Math.random();
+
+    setRipples((prev) => [...prev, { id, x, y, size }]);
+    setTimeout(() => {
+      setRipples((prev) => prev.filter((r) => r.id !== id));
+    }, 520);
+
+    if (onPointerDown) onPointerDown(e);
+  };
+
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      onPointerDown={handlePointerDown}
+      onPointerUp={onPointerUp}
+      onPointerLeave={onPointerLeave}
+      aria-label={ariaLabel}
+      title={title}
+      className={`relative overflow-hidden select-none cursor-pointer ${className}`}
+      style={style}
+    >
+      {ripples.map((r) => (
+        <span
+          key={r.id}
+          className="pointer-events-none absolute rounded-full m3-ripple-anim"
+          style={{
+            left: r.x,
+            top: r.y,
+            width: r.size,
+            height: r.size,
+            backgroundColor: rippleColor,
+          }}
+        />
+      ))}
+      <span className="relative z-10 flex items-center justify-center w-full h-full">
+        {children}
+      </span>
+    </button>
+  );
+}
+
+/**
+ * ============================================================================
+ * PROCEDURAL EXPRESSIVE SVG ALBUM ARTWORK
+ * ============================================================================
+ * Bespoke vector artwork framed in a Material 3 Expressive super-squircle
+ * that subtly breathes when playing and crossfades smoothly on track change.
+ */
+function ExpressiveAlbumArt({ track, colors, isPlaying }) {
+  const clipId = `art-squircle-${track.id}`;
+
+  const renderArtworkContent = () => {
+    switch (track.artType) {
+      case 'plum-orbit':
+        return (
+          <g>
+            <rect width="400" height="400" fill={colors.primaryContainer} />
+            <circle cx="315" cy="92" r="148" fill={colors.primary} opacity="0.86" />
+            <circle cx="105" cy="312" r="158" fill={colors.tertiary} opacity="0.68" />
+            <ellipse
+              cx="200"
+              cy="200"
+              rx="152"
+              ry="60"
+              transform="rotate(-28 200 200)"
+              fill="none"
+              stroke={colors.onPrimaryContainer}
+              strokeWidth="12"
+              opacity="0.72"
+            />
+            <circle cx="200" cy="200" r="56" fill={colors.card} />
+            <circle cx="200" cy="200" r="24" fill={colors.primary} />
+            <circle cx="305" cy="140" r="13" fill={colors.onPrimaryContainer} />
+          </g>
+        );
+      case 'terracotta-dunes':
+        return (
+          <g>
+            <rect width="400" height="400" fill={colors.primaryContainer} />
+            <circle cx="268" cy="122" r="72" fill={colors.tertiary} opacity="0.85" />
+            <path
+              d="M -20,250 Q 110,150 230,235 T 430,210 L 430,420 L -20,420 Z"
+              fill={colors.primary}
+              opacity="0.9"
+            />
+            <path
+              d="M -20,312 Q 140,248 270,318 T 430,295 L 430,420 L -20,420 Z"
+              fill={colors.card}
+              opacity="0.72"
+            />
+            <circle cx="92" cy="96" r="26" fill={colors.onPrimaryContainer} opacity="0.82" />
+          </g>
+        );
+      case 'sage-botanical':
+        return (
+          <g>
+            <rect width="400" height="400" fill={colors.primaryContainer} />
+            <path
+              d="M 200,382 C 88,320 55,188 135,95 C 215,175 235,280 200,382 Z"
+              fill={colors.primary}
+              opacity="0.88"
+            />
+            <path
+              d="M 200,382 C 312,320 345,188 265,95 C 185,175 165,280 200,382 Z"
+              fill={colors.tertiary}
+              opacity="0.72"
+            />
+            <circle cx="200" cy="112" r="46" fill={colors.card} opacity="0.92" />
+            <circle cx="200" cy="112" r="20" fill={colors.primary} />
+            <path
+              d="M 200,158 L 200,375"
+              stroke={colors.onPrimaryContainer}
+              strokeWidth="6"
+              strokeLinecap="round"
+              opacity="0.65"
+            />
+          </g>
+        );
+      case 'cobalt-prism':
+        return (
+          <g>
+            <rect width="400" height="400" fill={colors.primaryContainer} />
+            <rect x="44" y="44" width="172" height="172" rx="48" fill={colors.primary} opacity="0.88" />
+            <rect x="184" y="184" width="172" height="172" rx="48" fill={colors.tertiary} opacity="0.82" />
+            <circle cx="200" cy="200" r="86" fill={colors.card} opacity="0.94" />
+            <polygon points="200,136 256,234 144,234" fill={colors.primary} />
+            <circle cx="102" cy="300" r="28" fill={colors.onPrimaryContainer} opacity="0.65" />
+          </g>
+        );
+      case 'amber-sun':
+        return (
+          <g>
+            <rect width="400" height="400" fill={colors.primaryContainer} />
+            <circle cx="200" cy="200" r="144" fill={colors.primary} opacity="0.25" />
+            <circle cx="200" cy="200" r="102" fill={colors.primary} opacity="0.58" />
+            <circle cx="200" cy="200" r="62" fill={colors.primary} />
+            <path
+              d="M 42,282 L 358,282"
+              stroke={colors.onPrimaryContainer}
+              strokeWidth="10"
+              strokeLinecap="round"
+              opacity="0.72"
+            />
+            <path
+              d="M 88,318 L 312,318"
+              stroke={colors.tertiary}
+              strokeWidth="10"
+              strokeLinecap="round"
+              opacity="0.82"
+            />
+            <circle cx="200" cy="200" r="22" fill={colors.card} />
+          </g>
+        );
+      case 'rose-bloom':
+      default:
+        return (
+          <g>
+            <rect width="400" height="400" fill={colors.primaryContainer} />
+            <circle cx="148" cy="148" r="96" fill={colors.primary} opacity="0.78" />
+            <circle cx="256" cy="154" r="92" fill={colors.tertiary} opacity="0.68" />
+            <circle cx="200" cy="256" r="98" fill={colors.primary} opacity="0.92" />
+            <circle cx="200" cy="200" r="46" fill={colors.card} />
+            <circle cx="200" cy="200" r="18" fill={colors.onPrimaryContainer} />
+          </g>
+        );
+    }
+  };
+
+  return (
+    <div
+      key={track.id}
+      className="relative w-full aspect-square max-w-[272px] mx-auto m3-art-enter"
+    >
+      <div
+        className="w-full h-full transition-transform duration-700"
+        style={{
+          transform: isPlaying ? 'scale(1)' : 'scale(0.93)',
+          transitionTimingFunction: 'cubic-bezier(0.34, 1.56, 0.64, 1)',
+        }}
+      >
+        <svg
+          viewBox="0 0 400 400"
+          className={`w-full h-full drop-shadow-2xl ${isPlaying ? 'm3-art-breathe' : ''}`}
+          aria-hidden="true"
+        >
+          <defs>
+            {/* Material 3 Expressive super-squircle clip */}
+            <clipPath id={clipId} clipPathUnits="objectBoundingBox">
+              <path d="M 0.5,0.015 C 0.86,0.015 0.985,0.14 0.985,0.5 C 0.985,0.86 0.86,0.985 0.5,0.985 C 0.14,0.985 0.015,0.86 0.015,0.5 C 0.015,0.14 0.14,0.015 0.5,0.015 Z" />
+            </clipPath>
+          </defs>
+          <g clipPath={`url(#${clipId})`}>{renderArtworkContent()}</g>
+        </svg>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * ============================================================================
+ * MATERIAL 3 EXPRESSIVE WAVY PROGRESS SCRUBBER
+ * ============================================================================
+ * Animated sine-wave SVG path that ripples gently when playing and flattens
+ * smoothly when paused. Features an expressive vertical pill thumb that grows
+ * on hover/drag and a clean gap between active and inactive tracks.
+ */
+function WavyProgressScrubber({ currentTime, duration, isPlaying, onSeek, colors }) {
+  const trackRef = useRef(null);
+  const [isDragging, setIsDragging] = useState(false);
+  const [isHovered, setIsHovered] = useState(false);
+  const [dragProgress, setDragProgress] = useState(null);
+  const [phase, setPhase] = useState(0);
+  const [amplitude, setAmplitude] = useState(isPlaying ? 4.2 : 0);
+
+  useEffect(() => {
+    let frameId;
+    let lastTime = performance.now();
+
+    const tick = (now) => {
+      const dt = (now - lastTime) / 1000;
+      lastTime = now;
+
+      setAmplitude((prev) => {
+        const target = isPlaying ? 4.2 : 0;
+        const diff = target - prev;
+        if (Math.abs(diff) < 0.05) return target;
+        return prev + diff * Math.min(1, dt * 8);
+      });
+
+      if (isPlaying) {
+        setPhase((prev) => (prev + dt * 5.0) % (Math.PI * 2));
+      }
+
+      frameId = requestAnimationFrame(tick);
+    };
+
+    frameId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frameId);
+  }, [isPlaying]);
+
+  const progress = dragProgress !== null ? dragProgress : duration > 0 ? currentTime / duration : 0;
+  const clamped = Math.max(0, Math.min(1, progress));
+
+  const width = 400;
+  const centerY = 12;
+  const activeX = clamped * width;
+  const thumbGap = 9; // Clean M3 Expressive gap around thumb
+
+  const wavyPath = useMemo(() => {
+    const endX = Math.max(0, activeX - thumbGap);
+    if (endX <= 1) return '';
+    const step = 3;
+    const freq = 0.21;
+    let d = `M 0 ${centerY + Math.sin(phase) * amplitude}`;
+    for (let x = step; x <= endX; x += step) {
+      const y = centerY + Math.sin(x * freq + phase) * amplitude;
+      d += ` L ${x.toFixed(1)} ${y.toFixed(2)}`;
+    }
+    const lastY = centerY + Math.sin(endX * freq + phase) * amplitude;
+    d += ` L ${endX.toFixed(1)} ${lastY.toFixed(2)}`;
+    return d;
+  }, [activeX, phase, amplitude]);
+
+  const getRatio = useCallback((clientX) => {
+    if (!trackRef.current) return 0;
+    const rect = trackRef.current.getBoundingClientRect();
+    return Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+  }, []);
+
+  const handlePointerDown = (e) => {
+    e.currentTarget.setPointerCapture(e.pointerId);
+    setIsDragging(true);
+    setDragProgress(getRatio(e.clientX));
+  };
+
+  const handlePointerMove = (e) => {
+    if (!isDragging) return;
+    setDragProgress(getRatio(e.clientX));
+  };
+
+  const handlePointerUp = (e) => {
+    if (!isDragging) return;
+    const ratio = getRatio(e.clientX);
+    setIsDragging(false);
+    setDragProgress(null);
+    onSeek(ratio * duration);
+  };
+
+  const displayTime = dragProgress !== null ? dragProgress * duration : currentTime;
+
+  return (
+    <div className="w-full select-none">
+      <div
+        ref={trackRef}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerUp}
+        onMouseEnter={() => setIsHovered(true)}
+        onMouseLeave={() => setIsHovered(false)}
+        role="slider"
+        aria-label="Track progress"
+        aria-valuemin={0}
+        aria-valuemax={duration}
+        aria-valuenow={Math.floor(displayTime)}
+        tabIndex={0}
+        className="relative h-10 flex items-center cursor-pointer touch-none"
+      >
+        <svg viewBox="0 0 400 24" preserveAspectRatio="none" className="w-full h-6 overflow-visible">
+          {/* Inactive track with clean M3 gap after thumb */}
+          {activeX + thumbGap < width && (
+            <line
+              x1={Math.min(width, activeX + thumbGap)}
+              y1={centerY}
+              x2={width}
+              y2={centerY}
+              stroke={colors.outlineVariant}
+              strokeWidth="4.5"
+              strokeLinecap="round"
+            />
+          )}
+
+          {/* Active wavy elapsed track */}
+          {wavyPath && (
+            <path
+              d={wavyPath}
+              fill="none"
+              stroke={colors.primary}
+              strokeWidth="4.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          )}
+        </svg>
+
+        {/* Expressive vertical pill thumb */}
+        <div
+          className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 pointer-events-none"
+          style={{
+            left: `${clamped * 100}%`,
+            transition: isDragging
+              ? 'none'
+              : 'transform 260ms cubic-bezier(0.34, 1.56, 0.64, 1)',
+          }}
+        >
+          <div
+            className="rounded-full shadow-md transition-all duration-200"
+            style={{
+              backgroundColor: colors.primary,
+              width: isDragging ? '7px' : isHovered ? '6px' : '4.5px',
+              height: isDragging ? '28px' : isHovered ? '24px' : '20px',
+            }}
+          />
+        </div>
+      </div>
+
+      {/* Timestamps */}
+      <div
+        className="flex justify-between text-xs font-semibold tracking-wide tabular-nums -mt-1 px-0.5"
+        style={{ color: colors.onSurfaceVariant }}
+      >
+        <span>{formatTime(displayTime)}</span>
+        <span>{formatTime(duration)}</span>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * ============================================================================
+ * MATERIAL 3 EXPRESSIVE PILL VOLUME SLIDER
+ * ============================================================================
+ * Thick pill-shaped slider with dynamic active fill, clean gap, and an
+ * expanding vertical handle on hover/drag.
+ */
+function ExpressiveVolumeSlider({ volume, isMuted, onChange, onToggleMute, colors }) {
+  const sliderRef = useRef(null);
+  const [isDragging, setIsDragging] = useState(false);
+  const [isHovered, setIsHovered] = useState(false);
+
+  const effectiveVolume = isMuted ? 0 : volume;
+
+  const updateFromClientX = useCallback(
+    (clientX) => {
+      if (!sliderRef.current) return;
+      const rect = sliderRef.current.getBoundingClientRect();
+      const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+      onChange(Math.round(ratio * 100));
+    },
+    [onChange]
+  );
+
+  const handlePointerDown = (e) => {
+    e.currentTarget.setPointerCapture(e.pointerId);
+    setIsDragging(true);
+    updateFromClientX(e.clientX);
+  };
+
+  const handlePointerMove = (e) => {
+    if (!isDragging) return;
+    updateFromClientX(e.clientX);
+  };
+
+  const handlePointerUp = (e) => {
+    if (!isDragging) return;
+    updateFromClientX(e.clientX);
+    setIsDragging(false);
+  };
+
+  return (
+    <div
+      className="w-full px-3.5 py-2.5 rounded-[24px] flex items-center gap-3 transition-colors duration-500"
+      style={{ backgroundColor: colors.surfaceContainer }}
+    >
+      {/* Mute / Unmute Button */}
+      <M3RippleButton
+        onClick={onToggleMute}
+        ariaLabel={isMuted || effectiveVolume === 0 ? 'Unmute' : 'Mute'}
+        className="w-9 h-9 rounded-full shrink-0 m3-spring active:scale-90"
+        style={{ color: effectiveVolume === 0 ? colors.onSurfaceVariant : colors.primary }}
+      >
+        {effectiveVolume === 0 ? (
+          <VolumeX className="w-5 h-5" />
+        ) : effectiveVolume < 50 ? (
+          <Volume1 className="w-5 h-5" />
+        ) : (
+          <Volume2 className="w-5 h-5" />
+        )}
+      </M3RippleButton>
+
+      {/* Thick M3 Expressive Pill Slider */}
+      <div
+        ref={sliderRef}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerUp}
+        onMouseEnter={() => setIsHovered(true)}
+        onMouseLeave={() => setIsHovered(false)}
+        role="slider"
+        aria-label="Volume"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={effectiveVolume}
+        tabIndex={0}
+        className="relative flex-1 h-8 flex items-center cursor-pointer touch-none select-none"
+      >
+        {/* Active & Inactive Tracks with M3 gap around thumb */}
+        <div className="w-full h-3 flex items-center gap-1.5">
+          <div
+            className="h-full rounded-l-full rounded-r-sm transition-colors duration-300"
+            style={{
+              width: `${effectiveVolume}%`,
+              backgroundColor: colors.primary,
+              minWidth: effectiveVolume > 0 ? '4px' : '0px',
+            }}
+          />
+          <div
+            className="h-full flex-1 rounded-r-full rounded-l-sm transition-colors duration-300"
+            style={{ backgroundColor: colors.outlineVariant }}
+          />
+        </div>
+
+        {/* Expanding Vertical Pill Handle */}
+        <div
+          className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 pointer-events-none"
+          style={{ left: `${effectiveVolume}%` }}
+        >
+          <div
+            className="rounded-full shadow-md transition-all duration-200"
+            style={{
+              backgroundColor: colors.primary,
+              width: isDragging ? '7px' : isHovered ? '6px' : '4.5px',
+              height: isDragging ? '26px' : isHovered ? '22px' : '18px',
+            }}
+          />
+        </div>
+      </div>
+
+      {/* Live Volume Percentage */}
+      <span
+        className="text-xs font-bold w-9 text-right tabular-nums"
+        style={{ color: colors.onSurfaceVariant }}
+      >
+        {effectiveVolume}%
+      </span>
+    </div>
+  );
+}
+
+/**
+ * ============================================================================
+ * MAIN APPLICATION: MINIMAL DARK MATERIAL 3 EXPRESSIVE MUSIC PLAYER
+ * ============================================================================
+ */
+export default function App() {
+  const [trackIndex, setTrackIndex] = useState(0);
+  const [isPlaying, setIsPlaying] = useState(true);
+  const [currentTime, setCurrentTime] = useState(32);
+  const [isShuffled, setIsShuffled] = useState(false);
+  const [volume, setVolume] = useState(76);
+  const [isMuted, setIsMuted] = useState(false);
+
+  // Per-track interactive states
+  const [likedTracks, setLikedTracks] = useState({ 'track-1': true });
+  const [playlistTracks, setPlaylistTracks] = useState({});
+
+  // Micro-interaction animation states
+  const [playPressed, setPlayPressed] = useState(false);
+  const [prevNudge, setPrevNudge] = useState(false);
+  const [nextNudge, setNextNudge] = useState(false);
+  const [heartBurst, setHeartBurst] = useState(false);
+  const [toast, setToast] = useState(null);
+  const toastTimerRef = useRef(null);
+
+  const currentTrack = TRACKS[trackIndex];
+  const colors = DARK_PALETTES[currentTrack.paletteId] || DARK_PALETTES.plum;
+
+  const isLiked = Boolean(likedTracks[currentTrack.id]);
+  const isInPlaylist = Boolean(playlistTracks[currentTrack.id]);
+
+  // Show a sleek floating M3 snackbar/toast
+  const showToast = useCallback((message) => {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    setToast(message);
+    toastTimerRef.current = setTimeout(() => {
+      setToast(null);
+    }, 2200);
+  }, []);
+
+  // Track navigation
+  const handleNext = useCallback(() => {
+    setNextNudge(true);
+    setTimeout(() => setNextNudge(false), 260);
+
+    setTrackIndex((prev) => {
+      if (isShuffled && TRACKS.length > 1) {
+        let next = prev;
+        while (next === prev) {
+          next = Math.floor(Math.random() * TRACKS.length);
+        }
+        return next;
+      }
+      return (prev + 1) % TRACKS.length;
+    });
+    setCurrentTime(0);
+  }, [isShuffled]);
+
+  const handlePrevious = useCallback(() => {
+    setPrevNudge(true);
+    setTimeout(() => setPrevNudge(false), 260);
+
+    if (currentTime > 3) {
+      setCurrentTime(0);
+      return;
+    }
+    setTrackIndex((prev) => (prev - 1 + TRACKS.length) % TRACKS.length);
+    setCurrentTime(0);
+  }, [currentTime]);
+
+  // Simulated playback timer
+  useEffect(() => {
+    if (!isPlaying) return;
+    const interval = setInterval(() => {
+      setCurrentTime((prev) => {
+        if (prev + 0.1 >= currentTrack.duration) {
+          handleNext();
+          return 0;
+        }
+        return prev + 0.1;
+      });
+    }, 100);
+    return () => clearInterval(interval);
+  }, [isPlaying, currentTrack.duration, handleNext]);
+
+  // Keyboard shortcuts: Space (Play/Pause), Left/Right arrows (Prev/Next)
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+      if (e.code === 'Space') {
+        e.preventDefault();
+        setIsPlaying((prev) => !prev);
+      } else if (e.code === 'ArrowRight') {
+        e.preventDefault();
+        handleNext();
+      } else if (e.code === 'ArrowLeft') {
+        e.preventDefault();
+        handlePrevious();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [handleNext, handlePrevious]);
+
+  // Action button handlers
+  const handleToggleLike = () => {
+    const nextState = !isLiked;
+    setLikedTracks((prev) => ({ ...prev, [currentTrack.id]: nextState }));
+    if (nextState) {
+      setHeartBurst(true);
+      setTimeout(() => setHeartBurst(false), 520);
+    }
+  };
+
+  const handleTogglePlaylist = () => {
+    const nextState = !isInPlaylist;
+    setPlaylistTracks((prev) => ({ ...prev, [currentTrack.id]: nextState }));
+    showToast(nextState ? 'Added to your playlist' : 'Removed from playlist');
+  };
+
+  const handleShare = () => {
+    const shareText = `${currentTrack.title} — ${currentTrack.artist}`;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(shareText).catch(() => {});
+    }
+    showToast('Track link copied');
+  };
+
+  const handleToggleShuffle = () => {
+    const next = !isShuffled;
+    setIsShuffled(next);
+    showToast(next ? 'Shuffle on' : 'Shuffle off');
+  };
+
+  // Compute Play/Pause hero button expressive shape & squish
+  const playButtonRadius = playPressed
+    ? isPlaying
+      ? '20px'
+      : '32px'
+    : isPlaying
+    ? '26px'
+    : '9999px';
+
+  const playButtonWidth = isPlaying ? '92px' : '78px';
+
+  return (
+    <div
+      className="min-h-screen w-full flex items-center justify-center p-4 sm:p-6 transition-colors duration-700 ease-out relative overflow-hidden"
+      style={{
+        backgroundColor: colors.bg,
+        color: colors.onSurface,
+        fontFamily: "'Plus Jakarta Sans', system-ui, -apple-system, sans-serif",
+      }}
+    >
+      {/* Expressive Typography & Custom Motion Keyframes */}
+      <style>{`
+        @import url('https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap');
+
+        .font-display {
+          font-family: 'Bricolage Grotesque', system-ui, sans-serif;
+        }
+
+        .m3-spring {
+          transition:
+            transform 340ms cubic-bezier(0.34, 1.56, 0.64, 1),
+            border-radius 420ms cubic-bezier(0.34, 1.56, 0.64, 1),
+            width 420ms cubic-bezier(0.34, 1.56, 0.64, 1),
+            background-color 380ms ease,
+            color 300ms ease;
+        }
+
+        @keyframes m3Ripple {
+          0% { transform: scale(0); opacity: 0.55; }
+          100% { transform: scale(1); opacity: 0; }
+        }
+        .m3-ripple-anim {
+          animation: m3Ripple 520ms cubic-bezier(0.2, 0, 0, 1) forwards;
+        }
+
+        @keyframes m3ArtEnter {
+          0% { opacity: 0; transform: scale(0.92); }
+          100% { opacity: 1; transform: scale(1); }
+        }
+        .m3-art-enter {
+          animation: m3ArtEnter 420ms cubic-bezier(0.2, 0.9, 0.3, 1.1) forwards;
+        }
+
+        @keyframes m3ArtBreathe {
+          0%, 100% { transform: scale(1); }
+          50% { transform: scale(1.018); }
+        }
+        .m3-art-breathe {
+          animation: m3ArtBreathe 5.5s ease-in-out infinite;
+        }
+
+        @keyframes m3HeartPop {
+          0% { transform: scale(1); }
+          35% { transform: scale(1.42); }
+          70% { transform: scale(0.9); }
+          100% { transform: scale(1); }
+        }
+        .m3-heart-pop {
+          animation: m3HeartPop 460ms cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+
+        @keyframes m3BurstRing {
+          0% { transform: scale(0.4); opacity: 0.9; }
+          100% { transform: scale(1.9); opacity: 0; }
+        }
+        .m3-burst-ring {
+          animation: m3BurstRing 480ms cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+        }
+
+        @keyframes m3ToastIn {
+          0% { opacity: 0; transform: translate(-50%, 16px) scale(0.92); }
+          100% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+        }
+        .m3-toast-in {
+          animation: m3ToastIn 300ms cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+        }
+      `}</style>
+
+      {/* Subtle Ambient Tonal Glow behind the player */}
+      <div
+        className="pointer-events-none absolute w-[420px] h-[420px] rounded-full blur-[120px] opacity-20 transition-colors duration-700"
+        style={{ backgroundColor: colors.primary }}
+      />
+
+      {/* SINGLE CENTERED DARK MATERIAL 3 EXPRESSIVE PLAYER CARD */}
+      <main
+        className="relative z-10 w-full max-w-[392px] rounded-[40px] p-6 sm:p-7 flex flex-col gap-6 shadow-2xl transition-colors duration-700"
+        style={{
+          backgroundColor: colors.card,
+          boxShadow: '0 24px 64px -16px rgba(0, 0, 0, 0.65)',
+        }}
+      >
+        {/* 1. ALBUM ARTWORK + TRACK TITLE & ARTIST */}
+        <div className="flex flex-col items-center text-center">
+          <ExpressiveAlbumArt track={currentTrack} colors={colors} isPlaying={isPlaying} />
+
+          <div className="mt-6 w-full px-1">
+            <h1 className="font-display text-2xl sm:text-[26px] font-extrabold tracking-tight truncate leading-tight">
+              {currentTrack.title}
+            </h1>
+            <p
+              className="text-sm sm:text-base font-semibold mt-1 truncate"
+              style={{ color: colors.onSurfaceVariant }}
+            >
+              {currentTrack.artist}
+            </p>
+          </div>
+        </div>
+
+        {/* 2. EXPRESSIVE WAVY PROGRESS SCRUBBER */}
+        <WavyProgressScrubber
+          currentTime={currentTime}
+          duration={currentTrack.duration}
+          isPlaying={isPlaying}
+          onSeek={(sec) => setCurrentTime(sec)}
+          colors={colors}
+        />
+
+        {/* 3. PRIMARY TRANSPORT CONTROLS ROW (PREVIOUS, PLAY/PAUSE HERO, NEXT) */}
+        <div className="flex items-center justify-center gap-4">
+          {/* Previous Track */}
+          <M3RippleButton
+            onClick={handlePrevious}
+            ariaLabel="Previous track"
+            className="w-14 h-14 m3-spring active:scale-90 active:rounded-[18px]"
+            style={{
+              backgroundColor: colors.surfaceContainerHigh,
+              color: colors.onSurface,
+              borderRadius: prevNudge ? '18px' : '9999px',
+              transform: prevNudge ? 'translateX(-5px) scale(0.94)' : 'translateX(0) scale(1)',
+            }}
+          >
+            <SkipBack className="w-6 h-6" fill="currentColor" />
+          </M3RippleButton>
+
+          {/* Hero Play / Pause Shape-Morphing Button */}
+          <M3RippleButton
+            onClick={() => setIsPlaying((prev) => !prev)}
+            onPointerDown={() => setPlayPressed(true)}
+            onPointerUp={() => setPlayPressed(false)}
+            onPointerLeave={() => setPlayPressed(false)}
+            ariaLabel={isPlaying ? 'Pause' : 'Play'}
+            rippleColor="rgba(0, 0, 0, 0.18)"
+            className="h-[78px] m3-spring shadow-lg"
+            style={{
+              width: playButtonWidth,
+              backgroundColor: colors.primary,
+              color: colors.onPrimary,
+              borderRadius: playButtonRadius,
+              transform: playPressed ? 'scale(0.91)' : 'scale(1)',
+            }}
+          >
+            {isPlaying ? (
+              <Pause className="w-9 h-9" fill="currentColor" />
+            ) : (
+              <Play className="w-9 h-9 ml-1" fill="currentColor" />
+            )}
+          </M3RippleButton>
+
+          {/* Next Track */}
+          <M3RippleButton
+            onClick={handleNext}
+            ariaLabel="Next track"
+            className="w-14 h-14 m3-spring active:scale-90 active:rounded-[18px]"
+            style={{
+              backgroundColor: colors.surfaceContainerHigh,
+              color: colors.onSurface,
+              borderRadius: nextNudge ? '18px' : '9999px',
+              transform: nextNudge ? 'translateX(5px) scale(0.94)' : 'translateX(0) scale(1)',
+            }}
+          >
+            <SkipForward className="w-6 h-6" fill="currentColor" />
+          </M3RippleButton>
+        </div>
+
+        {/* 4. SECONDARY ACTION CONTROLS ROW (SHUFFLE, LIKE, ADD TO PLAYLIST, SHARE) */}
+        <div className="grid grid-cols-4 gap-2.5">
+          {/* Shuffle */}
+          <M3RippleButton
+            onClick={handleToggleShuffle}
+            ariaLabel="Toggle shuffle"
+            title="Shuffle"
+            className="h-12 m3-spring active:scale-92"
+            style={{
+              backgroundColor: isShuffled ? colors.primaryContainer : colors.surfaceContainer,
+              color: isShuffled ? colors.onPrimaryContainer : colors.onSurfaceVariant,
+              borderRadius: isShuffled ? '16px' : '9999px',
+            }}
+          >
+            <Shuffle className="w-5 h-5" />
+          </M3RippleButton>
+
+          {/* Like (with spring heart pop & radiating burst ring) */}
+          <div className="relative flex items-center justify-center">
+            {heartBurst && (
+              <span
+                className="pointer-events-none absolute w-10 h-10 rounded-full border-2 m3-burst-ring z-20"
+                style={{ borderColor: colors.primary }}
+              />
+            )}
+            <M3RippleButton
+              onClick={handleToggleLike}
+              ariaLabel={isLiked ? 'Unlike track' : 'Like track'}
+              title={isLiked ? 'Liked' : 'Like'}
+              className="w-full h-12 m3-spring active:scale-92"
+              style={{
+                backgroundColor: isLiked ? colors.primaryContainer : colors.surfaceContainer,
+                color: isLiked ? colors.primary : colors.onSurfaceVariant,
+                borderRadius: isLiked ? '16px' : '9999px',
+              }}
+            >
+              <Heart
+                className={`w-5 h-5 ${heartBurst ? 'm3-heart-pop' : ''}`}
+                fill={isLiked ? 'currentColor' : 'none'}
+              />
+            </M3RippleButton>
+          </div>
+
+          {/* Add to Playlist */}
+          <M3RippleButton
+            onClick={handleTogglePlaylist}
+            ariaLabel={isInPlaylist ? 'Remove from playlist' : 'Add to playlist'}
+            title={isInPlaylist ? 'In playlist' : 'Add to playlist'}
+            className="h-12 m3-spring active:scale-92"
+            style={{
+              backgroundColor: isInPlaylist ? colors.secondaryContainer : colors.surfaceContainer,
+              color: isInPlaylist ? colors.onSecondaryContainer : colors.onSurfaceVariant,
+              borderRadius: isInPlaylist ? '16px' : '9999px',
+            }}
+          >
+            {isInPlaylist ? <ListCheck className="w-5 h-5" /> : <ListPlus className="w-5 h-5" />}
+          </M3RippleButton>
+
+          {/* Share */}
+          <M3RippleButton
+            onClick={handleShare}
+            ariaLabel="Share track"
+            title="Share"
+            className="h-12 m3-spring active:scale-92"
+            style={{
+              backgroundColor: colors.surfaceContainer,
+              color: colors.onSurfaceVariant,
+              borderRadius: '9999px',
+            }}
+          >
+            <Share2 className="w-5 h-5" />
+          </M3RippleButton>
+        </div>
+
+        {/* 5. VOLUME SLIDER ROW */}
+        <ExpressiveVolumeSlider
+          volume={volume}
+          isMuted={isMuted}
+          onChange={(val) => {
+            setVolume(val);
+            if (val > 0 && isMuted) setIsMuted(false);
+          }}
+          onToggleMute={() => setIsMuted((prev) => !prev)}
+          colors={colors}
+        />
+      </main>
+
+      {/* FLOATING MATERIAL 3 SNACKBAR / TOAST */}
+      {toast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-6 left-1/2 z-50 px-4 py-2.5 rounded-full shadow-xl flex items-center gap-2 text-sm font-semibold m3-toast-in"
+          style={{
+            backgroundColor: colors.onSurface,
+            color: colors.bg,
+          }}
+        >
+          <Check className="w-4 h-4" />
+          <span>{toast}</span>
+        </div>
+      )}
+    </div>
+  );
+}

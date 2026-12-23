@@ -23,7 +23,7 @@ import {
   type ValoExecutionContext,
   type ValoSiteActions,
 } from '../lib/buddy/executor';
-import type { BuddyChatTurn } from '../lib/buddy/local-ai';
+import { getBuddyAIModelLabel, type BuddyChatTurn } from '../lib/buddy/local-ai';
 import ValoLogoOrb, { type ValoOrbState } from './ValoLogoOrb';
 import './AssistantSettings.css';
 
@@ -179,7 +179,7 @@ export default function AssistantSettings({
       const summary = describeValoAction(action);
       const engineLabel =
         interpreted.source === 'qwen-ai'
-          ? 'Qwen2.5 0.5B (WebGPU)'
+          ? getBuddyAIModelLabel() + ' (WebGPU)'
           : interpreted.source === 'agent'
             ? 'Built-in Agent'
             : interpreted.source === 'fast'
@@ -239,16 +239,16 @@ export default function AssistantSettings({
 
   const statusText =
     ai.status === 'ready'
-      ? 'Qwen2.5 0.5B connected (WebGPU)'
+      ? '${getBuddyAIModelLabel()} connected (WebGPU)'
       : ai.status === 'downloading'
-        ? `Downloading Qwen2.5 0.5B… ${progressPct}%`
+        ? `Downloading ${getBuddyAIModelLabel()}… ${progressPct}%`
         : ai.status === 'unsupported'
           ? 'WebGPU unavailable · Built-in Agent active'
           : ai.status === 'error'
             ? 'Model error · Built-in Agent active'
             : ai.cached
-              ? 'Qwen2.5 0.5B cached · Ready to connect'
-              : 'Qwen2.5 0.5B not loaded yet · Built-in Agent active';
+              ? '${getBuddyAIModelLabel()} cached · Ready to connect'
+              : '${getBuddyAIModelLabel()} not loaded yet · Built-in Agent active';
 
   const toggleRow = (
     title: string,
@@ -287,17 +287,17 @@ export default function AssistantSettings({
           <div className="assistant-card-id">
             <ValoLogoOrb state={ai.status === 'downloading' ? 'thinking' : chatPhase} size={40} />
             <div>
-              <h3>Local AI Intelligence · Qwen2.5 0.5B</h3>
+              <h3>Local AI Intelligence · Qwen2.5 3B</h3>
               <p>
                 {ai.status === 'ready'
                   ? 'Valo Ready · Running privately in browser on WebGPU'
                   : ai.status === 'unsupported'
                     ? ai.error || 'WebGPU unavailable in this browser · Built-in Agent & tool controls remain active'
                     : ai.status === 'downloading'
-                      ? 'Downloading & compiling Qwen2.5-0.5B-Instruct-q4f16_1-MLC…'
+                      ? 'Downloading & compiling Qwen2.5-3B-Instruct-q4f16_1-MLC (~2.5 GB VRAM)…'
                       : ai.cached
                         ? 'Cached locally in browser · Connect immediately without re-downloading'
-                        : 'Optional local WebGPU model (~945 MB VRAM) · Zero API keys required'}
+                        : 'Primary: Qwen2.5 3B (~2.5 GB VRAM). Automatic 0.5B fallback · Zero API keys required'}
               </p>
             </div>
           </div>
@@ -389,7 +389,7 @@ export default function AssistantSettings({
               className="assistant-connect-btn"
               onClick={() => void startLoadValoAI()}
             >
-              {ai.cached ? 'Connect now' : 'Load Qwen2.5'}
+              {ai.cached ? 'Connect now' : 'Load Qwen2.5 3B'}
             </button>
           )}
         </div>

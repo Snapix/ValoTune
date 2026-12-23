@@ -11,7 +11,7 @@ import {
 } from '../../utils/buddyCommands';
 import { ensureValoAIReady, getValoAIState } from './ai-store';
 import {
-  BUDDY_AI_MODEL,
+  getBuddyAIModelLabel,
   interpretWithBuddyAI,
   isBuddyAILoaded,
   type BuddyChatTurn,
@@ -122,14 +122,14 @@ function buildAIContextString(ctx: ValoExecutionContext): string {
     `Playlists (${ctx.playlists?.length ?? 0}): ${playlistPreview || 'none yet'}`,
     `Liked songs: ${ctx.likedCount ?? 0} | Recently played: ${ctx.recentCount ?? 0}`,
     `Theme: ${ctx.theme || 'dark'}, AMOLED: ${Boolean(ctx.amoled)}, 3D Preset: ${ctx.kl3dPreset || 'cinematic'}`,
-    `Runtime AI: ${isBuddyAILoaded() ? BUDDY_AI_MODEL : 'Built-in Valo Agent'}`,
+    `Runtime AI: ${isBuddyAILoaded() ? getBuddyAIModelLabel() : 'Built-in Valo Agent'}`,
   ].join('\n');
 }
 
 /**
  * Resolves user speech or text using:
  * 1) Deterministic Fast Command, Multi-Song & Agent Workflow engine (<1ms)
- * 2) Auto-connecting (when opted in) & querying Local Qwen2.5 0.5B Instruct (WebGPU)
+ * 2) Auto-connecting (when opted in) & querying Local Qwen2.5 3B Instruct (WebGPU), with 0.5B fallback
  * 3) Conversational / Inspection fallback before asking user confirmation
  */
 export async function interpretValoCommand(

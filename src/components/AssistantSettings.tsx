@@ -239,7 +239,7 @@ export default function AssistantSettings({
 
   const statusText =
     ai.status === 'ready'
-      ? '${getBuddyAIModelLabel()} connected (WebGPU)'
+      ? `${getBuddyAIModelLabel()} connected (WebGPU)`
       : ai.status === 'downloading'
         ? `Downloading ${getBuddyAIModelLabel()}… ${progressPct}%`
         : ai.status === 'unsupported'
@@ -247,8 +247,8 @@ export default function AssistantSettings({
           : ai.status === 'error'
             ? 'Model error · Built-in Agent active'
             : ai.cached
-              ? '${getBuddyAIModelLabel()} cached · Ready to connect'
-              : '${getBuddyAIModelLabel()} not loaded yet · Built-in Agent active';
+              ? `${getBuddyAIModelLabel()} cached · Ready to connect`
+              : `${getBuddyAIModelLabel()} not loaded yet · Built-in Agent active`;
 
   const toggleRow = (
     title: string,
@@ -558,7 +558,7 @@ export default function AssistantSettings({
         )}
         {toggleRow(
           'Auto-connect local AI',
-          'Automatically connect cached Qwen2.5 0.5B weights and load on open-ended chat when WebGPU is supported.',
+          'Automatically connect cached Qwen2.5 3B weights (or the 0.5B fallback) on open-ended chat when WebGPU is supported.',
           'valoAutoLoadAI'
         )}
       </div>

@@ -208,7 +208,7 @@ Live ValoTune State:
 ${context}
 
 Examples:
-User: "hi valo" -> {"intent":"CHAT","parameters":{"message":"Hi! I'm Valo, powered locally by ${getBuddyAIModelLabel()}. What should we play or explore?"},"response":"Hi! I'm Valo, powered locally by Qwen2.5 0.5B. What should we play or explore?"}
+User: "hi valo" -> {"intent":"CHAT","parameters":{"message":"Hi! I'm Valo, powered locally by ${getBuddyAIModelLabel()}. What should we play or explore?"},"response":"Hi! I'm Valo, powered locally by the active local model. What should we play or explore?"}
 User: "what model are you?" -> {"intent":"INSPECT","parameters":{"target":"model"},"response":"Checking active model details."}
 User: "what is valotune?" -> {"intent":"CHAT","parameters":{"message":"ValoTune is an ad-free, privacy-first music player using YouTube Music & YouTube with synced and 3D lyrics, local playlists, and offline-capable browser AI."},"response":"ValoTune is an ad-free, privacy-first music player."}
 User: "what playlists do I have?" -> {"intent":"INSPECT","parameters":{"target":"playlists"},"response":"Checking your playlists."}

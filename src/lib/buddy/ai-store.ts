@@ -3,6 +3,7 @@ import {
   cancelBuddyAILoad,
   isBuddyAICached,
   isBuddyAILoaded,
+  getBuddyAIModelLabel,
   isWebGPUAvailable,
   loadBuddyAI,
   probeWebGPUAdapter,
@@ -56,7 +57,7 @@ export async function probeValoAICache(autoLoad = false): Promise<boolean> {
     return false;
   }
   if (isBuddyAILoaded()) {
-    setState({ status: 'ready', progress: 1, progressText: 'Valo Ready · Qwen2.5 0.5B active', cached: true, error: '' });
+    setState({ status: 'ready', progress: 1, progressText: 'Valo Ready · ${getBuddyAIModelLabel()} active', cached: true, error: '' });
     return true;
   }
   const hasCache = await isBuddyAICached();
@@ -79,10 +80,10 @@ export async function startLoadValoAI(): Promise<BuddyAIStatus> {
       return 'unsupported';
     }
     if (isBuddyAILoaded()) {
-      setState({ status: 'ready', progress: 1, progressText: 'Valo Ready · Qwen2.5 0.5B active', cached: true, error: '' });
+      setState({ status: 'ready', progress: 1, progressText: 'Valo Ready · ${getBuddyAIModelLabel()} active', cached: true, error: '' });
       return 'ready';
     }
-    setState({ status: 'downloading', progress: 0.02, progressText: 'Connecting Qwen2.5 0.5B (WebGPU)…', error: '' });
+    setState({ status: 'downloading', progress: 0.02, progressText: 'Connecting ${getBuddyAIModelLabel()} (WebGPU)…', error: '' });
     try {
       await loadBuddyAI((progress, message) => {
         setState({
@@ -94,13 +95,13 @@ export async function startLoadValoAI(): Promise<BuddyAIStatus> {
       setState({
         status: 'ready',
         progress: 1,
-        progressText: 'Valo Ready · Qwen2.5 0.5B active',
+        progressText: 'Valo Ready · ${getBuddyAIModelLabel()} active',
         cached: true,
         error: '',
       });
       return 'ready';
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Unable to load Qwen2.5 0.5B.';
+      const msg = err instanceof Error ? err.message : 'Unable to load the local Qwen2.5 model.';
       if (/cancelled/i.test(msg)) {
         setState({ status: 'cancelled', progress: 0, progressText: 'Cancelled', error: '' });
         return 'cancelled';

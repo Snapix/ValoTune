@@ -13,6 +13,13 @@ import { api, type ViewProps } from './shared';
 import { usePlayer } from './player';
 import { useLocal } from './store';
 import { contrastRatio, paletteToCssVars, pickMaterialPalette } from './components/materialPalette';
+import {
+  IMMERSIVE_LYRICS_DEFAULTS_FLAT,
+  IMMERSIVE_PRESETS,
+  configToFlatPatch,
+  detectActivePresetId,
+  extractImmersiveConfig,
+} from './utils/immersiveLyricsConfig';
 import { fmt, type Artist, type Settings, type Song } from './types';
 
 const ACCENTS = ['#a3a3a3', '#8b5cf6', '#ec4899', '#22d3ee', '#34d399', '#f59e0b', '#f43f5e'];
@@ -24,6 +31,7 @@ const key = (song: Song) => song.videoId;
 
 export default function App() {
   const [tab, setTab] = useState(() => window.location.pathname.startsWith('/settings/') ? 3 : 0);
+  const [homeRefresh, setHomeRefresh] = useState(0);
   const [onboardingDone, setOnboardingDone] = useState(() => localStorage.getItem('vt:onboarding-complete') === 'true');
   const nativeApp = Capacitor.isNativePlatform();
   const showAppMenu = !nativeApp;
@@ -36,7 +44,7 @@ export default function App() {
     scheme.addEventListener?.('change', onScheme);
     return () => scheme.removeEventListener?.('change', onScheme);
   }, []);
-  const [settings, setSettings] = useLocal<Settings>('vt:settings', { accent: ACCENTS[0], volume: 70, autoplay: true, theme: 'dark', compactPlayer: false, reduceMotion: false, ambientBackground: true, showHomeShelves: true, showGenres: true, showNavLabels: true, lyricsProvider: 'zarz', sleepTimer: 'off', skipUnavailable: true, keyboardShortcuts: true, lyricsAutoScroll: true, lyricsSyncOffset: 0, saveListeningHistory: true, keepScreenAwake: false, showRecentlyPlayed: true, lyricsFontSize: 'medium', lyricsAlignment: 'left', amoledBlack: false, highContrast: false, saveSearchHistory: true, resumeQueue: true, buddyEnabled: false });
+  const [settings, setSettings] = useLocal<Settings>('vt:settings', { accent: ACCENTS[0], volume: 70, autoplay: true, theme: 'dark', compactPlayer: false, reduceMotion: false, ambientBackground: true, showHomeShelves: true, showGenres: true, showNavLabels: true, lyricsProvider: 'zarz', sleepTimer: 'off', skipUnavailable: true, keyboardShortcuts: true, lyricsAutoScroll: true, lyricsSyncOffset: 0, saveListeningHistory: true, keepScreenAwake: false, showRecentlyPlayed: true, lyricsFontSize: 'medium', lyricsAlignment: 'left', amoledBlack: false, highContrast: false, saveSearchHistory: true, resumeQueue: true, buddyEnabled: false, ...IMMERSIVE_LYRICS_DEFAULTS_FLAT });
   const [liked, setLiked] = useLocal<Song[]>('vt:liked', []);
   const [recent, setRecent] = useLocal<Song[]>('vt:recent', []);
   const [playlists, setPlaylists] = useLocal<Playlist[]>('vt:playlists', []);
@@ -122,6 +130,7 @@ export default function App() {
     () => pickMaterialPalette(player.current?.videoId || '', theme),
     [player.current?.videoId, theme]
   );
+  const immersiveConfig = useMemo(() => extractImmersiveConfig(settings), [settings]);
   useEffect(() => {
     const isAmoled = settings.amoledBlack && theme === 'dark';
     const root = document.documentElement;
@@ -234,8 +243,8 @@ export default function App() {
   return <div className="app" data-player-layout={settings.compactPlayer ? 'compact' : 'default'} data-reduce-motion={settings.reduceMotion ? 'true' : 'false'} data-ambient={settings.ambientBackground ? 'true' : 'false'}>
     {!onboardingDone && <div className="onboarding-overlay"><Onboarding accent={settings.accent} setAccent={value => setPreference('accent', value)} onBuddyChoice={value => setPreference('buddyEnabled', value)} onComplete={() => { localStorage.setItem('vt:onboarding-complete', 'true'); setOnboardingDone(true); }} /></div>}
     <header className="top">
-      <button className="brand" onClick={() => setTab(0)} aria-label="ValoTune home"><span className="logo"><img className="logo-bloub" src="/valotune-icon.svg" alt="" aria-hidden="true" /></span><span>valo<span className="brand-light">tune</span></span></button>
-      <GooeyNav items={navItems} activeIndex={tab} onChange={setTab} color="var(--accent)" size="md" frame particleCount={16} spread={56} animationTime={700} timeVariance={220} gooeyness={0.8} wobble={0.75} hoverEffect className="top-nav" />
+      <button className="brand" onClick={() => { if (tab === 0) setHomeRefresh(n => n + 1); else setTab(0); }} aria-label="ValoTune home"><span className="logo"><img className="logo-bloub" src="/valotune-icon.svg" alt="" aria-hidden="true" /></span><span>valo<span className="brand-light">tune</span></span></button>
+      <GooeyNav items={navItems} activeIndex={tab} onChange={index => { if (index === 0 && tab === 0) setHomeRefresh(n => n + 1); else setTab(index); }} color="var(--accent)" size="md" frame particleCount={16} spread={56} animationTime={700} timeVariance={220} gooeyness={0.8} wobble={0.75} hoverEffect className="top-nav" />
       <button
         className={`buddy-logo-toggle${settings.buddyEnabled ? ' is-on' : ''}`}
         type="button"
@@ -248,7 +257,7 @@ export default function App() {
       </button>
     </header>
     <main className="content" key={tab}>
-      {tab === 0 && <Home {...view} likedList={liked} recent={recent} reduceMotion={settings.reduceMotion} showHomeShelves={settings.showHomeShelves} showGenres={settings.showGenres} showRecentlyPlayed={settings.showRecentlyPlayed} onExplore={term => { setPendingSearch(term); setTab(2); }} />}
+      {tab === 0 && <Home {...view} refreshToken={homeRefresh} likedList={liked} recent={recent} reduceMotion={settings.reduceMotion} showHomeShelves={settings.showHomeShelves} showGenres={settings.showGenres} showRecentlyPlayed={settings.showRecentlyPlayed} onExplore={term => { setPendingSearch(term); setTab(2); }} />}
       {tab === 1 && <Library {...view} likedList={liked} recent={recent} playlists={playlists} setPlaylists={setPlaylists} notify={notify} />}
       {tab === 2 && <Discover {...view} notify={notify} initialQuery={pendingSearch} onConsumed={() => setPendingSearch('')} saveSearchHistory={settings.saveSearchHistory} />}
       {tab === 3 && <SettingsView settings={settings} setPreference={setPreference} clear={() => { setLiked([]); setRecent([]); notify('Library cleared.'); }} notifySettingsCleared={() => notify('Search history cleared.')} notify={notify} />}
@@ -273,7 +282,7 @@ export default function App() {
       </div>
       <div className="volume"><VolumeIcon size={20} aria-hidden="true" /><ElasticSlider value={settings.volume} onChange={changeVolume} ariaLabel="Playback volume" /></div>
     </footer>}
-    {fullscreenPlayer && song && <FullscreenPlayer player={player} song={song} liked={likedIds.has(song.videoId)} onLike={() => toggleLike(song)} playlists={playlists} onAddToPlaylist={(playlistId) => { setPlaylists(items => items.map(item => item.id === playlistId && !item.songs.some(track => track.videoId === song.videoId) ? { ...item, songs: [...item.songs, song], updatedAt: new Date().toISOString() } : item)); notify('Added to playlist.'); }} onCreatePlaylist={(name) => { const clean = name.trim().slice(0, 48); if (!clean) return; const created = { id: crypto.randomUUID(), name: clean, songs: [song], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }; setPlaylists(items => [...items, created]); notify(`Created “${clean}” and added the song.`); }} volume={settings.volume} onVolume={changeVolume} provider={settings.lyricsProvider} lyricsAutoScroll={settings.lyricsAutoScroll} lyricsSyncOffset={settings.lyricsSyncOffset} lyricsFontSize={settings.lyricsFontSize} lyricsAlignment={settings.lyricsAlignment} accentColor={activePalette.primary} themeMode={theme} amoled={settings.amoledBlack && theme === 'dark'} onClose={() => setFullscreenPlayer(false)} />}
+    {fullscreenPlayer && song && <FullscreenPlayer player={player} song={song} liked={likedIds.has(song.videoId)} onLike={() => toggleLike(song)} playlists={playlists} onAddToPlaylist={(playlistId) => { setPlaylists(items => items.map(item => item.id === playlistId && !item.songs.some(track => track.videoId === song.videoId) ? { ...item, songs: [...item.songs, song], updatedAt: new Date().toISOString() } : item)); notify('Added to playlist.'); }} onCreatePlaylist={(name) => { const clean = name.trim().slice(0, 48); if (!clean) return; const created = { id: crypto.randomUUID(), name: clean, songs: [song], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }; setPlaylists(items => [...items, created]); notify(`Created “${clean}” and added the song.`); }} volume={settings.volume} onVolume={changeVolume} provider={settings.lyricsProvider} lyricsAutoScroll={settings.lyricsAutoScroll} lyricsSyncOffset={settings.lyricsSyncOffset} lyricsFontSize={settings.lyricsFontSize} lyricsAlignment={settings.lyricsAlignment} accentColor={activePalette.primary} themeMode={theme} amoled={settings.amoledBlack && theme === 'dark'} immersiveConfig={immersiveConfig} onClose={() => setFullscreenPlayer(false)} />}
     <Buddy enabled={settings.buddyEnabled} onSearch={async (query, mode) => { const data = await api<SearchData>('/api/search?q=' + encodeURIComponent(query)); const songs = (data.songs || []).filter(item => item.videoId); if (songs.length) { if (mode === 'queue') player.enqueue(songs); else playWithFlight(songs[0], songs); } return songs; }} onPause={player.pause} onResume={() => { if (!player.playing) player.toggle(); }} onNext={player.next} onPrevious={player.prev} onVolume={delta => changeVolume(Math.max(0, Math.min(100, settings.volume + delta)))} current={song} />
     {toast && <div className="toast" role="status">{toast}</div>}
   </div>;
@@ -466,6 +475,7 @@ function SettingsView({ settings, setPreference, clear, notifySettingsCleared, n
     return categories.some(item => item.id === id) ? id as CategoryId : null;
   };
   const [active, setActive] = useState<CategoryId | null>(routeCategory);
+  const [lyricsTab, setLyricsTab] = useState<'normal' | 'immersive'>('normal');
   const [query, setQuery] = useState('');
   useEffect(() => {
     const sync = () => setActive(routeCategory());
@@ -476,6 +486,16 @@ function SettingsView({ settings, setPreference, clear, notifySettingsCleared, n
     window.history.pushState({ settingsCategory: id }, '', id ? '/settings/' + id : '/settings');
     setActive(id);
   };
+  const applyImmersivePatch = (patch: Partial<Settings>) => {
+    (Object.keys(patch) as Array<keyof Settings>).forEach(field => {
+      const value = patch[field];
+      if (value !== undefined) setPreference(field, value as Settings[typeof field]);
+    });
+  };
+  const resetImmersiveLyrics = () => {
+    applyImmersivePatch(IMMERSIVE_LYRICS_DEFAULTS_FLAT);
+    notify('Immersive 3D lyrics reset to defaults.');
+  };
   const resetPreferences = () => {
     if (!window.confirm('Reset appearance and playback preferences to their defaults?')) return;
     setPreference('accent', ACCENTS[0]); setPreference('volume', 70); setPreference('autoplay', true);
@@ -484,10 +504,37 @@ function SettingsView({ settings, setPreference, clear, notifySettingsCleared, n
     setPreference('showNavLabels', true); setPreference('lyricsProvider', 'zarz');
     setPreference('sleepTimer', 'off'); setPreference('skipUnavailable', true); setPreference('keyboardShortcuts', true);
     setPreference('lyricsAutoScroll', true); setPreference('lyricsSyncOffset', 0); setPreference('saveListeningHistory', true); setPreference('keepScreenAwake', false); setPreference('showRecentlyPlayed', true); setPreference('lyricsFontSize', 'medium'); setPreference('lyricsAlignment', 'left'); setPreference('amoledBlack', false); setPreference('highContrast', false); setPreference('saveSearchHistory', true); setPreference('resumeQueue', true); setPreference('buddyEnabled', false);
+    applyImmersivePatch(IMMERSIVE_LYRICS_DEFAULTS_FLAT);
   };
-  const toggle = (label: string, description: string, field: 'compactPlayer' | 'reduceMotion' | 'ambientBackground' | 'amoledBlack' | 'highContrast' | 'saveSearchHistory' | 'showHomeShelves' | 'showGenres' | 'showNavLabels' | 'autoplay' | 'skipUnavailable' | 'keyboardShortcuts' | 'lyricsAutoScroll' | 'saveListeningHistory' | 'keepScreenAwake' | 'showRecentlyPlayed' | 'resumeQueue' | 'buddyEnabled') => (
+  const toggle = (label: string, description: string, field: 'compactPlayer' | 'reduceMotion' | 'ambientBackground' | 'amoledBlack' | 'highContrast' | 'saveSearchHistory' | 'showHomeShelves' | 'showGenres' | 'showNavLabels' | 'autoplay' | 'skipUnavailable' | 'keyboardShortcuts' | 'lyricsAutoScroll' | 'saveListeningHistory' | 'keepScreenAwake' | 'showRecentlyPlayed' | 'resumeQueue' | 'buddyEnabled' | 'kl3dNeonEnabled' | 'kl3dStrokeEnabled' | 'kl3dBgDots' | 'kl3dDockAutoHide') => (
     <div className="panel" key={field}><div><b>{label}</b><span>{description}</span></div><button type="button" className={'toggle ' + (settings[field] ? 'on' : '')} role="switch" aria-label={label} aria-checked={settings[field]} onClick={() => setPreference(field, !settings[field])}><i /></button></div>
   );
+  const sliderRow = (
+    title: string,
+    description: string,
+    valueLabel: string,
+    field: 'kl3dZoom' | 'kl3dPerspective' | 'kl3dDepthSpacing' | 'kl3dSpread' | 'kl3dTilt' | 'kl3dCameraSpeed' | 'kl3dFloatIntensity' | 'kl3dCameraGlide' | 'kl3dGlowIntensity' | 'kl3dWordScale' | 'kl3dDepthBlur' | 'kl3dDepthOpacity',
+    min: number,
+    max: number
+  ) => (
+    <div className="panel panel-has-slider" key={field}>
+      <div><b>{title}</b><span>{description}</span></div>
+      <div className="panel-slider-wrap">
+        <span className="settings-value-pill">{valueLabel}</span>
+        <div className="panel-slider">
+          <ElasticSlider
+            value={settings[field]}
+            startingValue={min}
+            maxValue={max}
+            onChange={val => setPreference(field, val)}
+            ariaLabel={title}
+          />
+        </div>
+      </div>
+    </div>
+  );
+  const immersiveCfg = extractImmersiveConfig(settings);
+  const activePresetId = detectActivePresetId(immersiveCfg);
   const row = (title: string, description: string, control: ReactNode) => <div className="panel" key={title}><div><b>{title}</b><span>{description}</span></div>{control}</div>;
   const groups: Record<CategoryId, ReactNode> = {
     appearance: <>
@@ -503,11 +550,84 @@ function SettingsView({ settings, setPreference, clear, notifySettingsCleared, n
       {toggle('Skip unavailable tracks', 'Automatically move past tracks that YouTube cannot play.', 'skipUnavailable')}
     </>,
     lyrics: <>
-      {row('Lyrics source', 'Choose the preferred lyrics provider. ValoTune automatically falls back to the other providers when a source has no match.', <select className="settings-select" value={settings.lyricsProvider} onChange={event => { localStorage.setItem('vt:lyrics-provider-choice', 'custom'); setPreference('lyricsProvider', event.target.value as Settings['lyricsProvider']); }} aria-label="Lyrics source"><option value="zarz">Zarz-LRC (word-by-word)</option><option value="lrclib">LRCLIB</option><option value="liriqo">LiriQo (karaoke timing)</option><option value="ytmusic">YouTube Music</option></select>)}
-      {toggle('Auto-scroll lyrics', 'Keep the currently sung line centred while playing.', 'lyricsAutoScroll')}
-      {row('Lyrics sync offset', (settings.lyricsSyncOffset > 0 ? '+' : '') + settings.lyricsSyncOffset + ' ms', <div className="settings-stepper"><button type="button" aria-label="Decrease lyrics offset" onClick={() => setPreference('lyricsSyncOffset', Math.max(-5000, settings.lyricsSyncOffset - 100))}>−</button><button type="button" aria-label="Increase lyrics offset" onClick={() => setPreference('lyricsSyncOffset', Math.min(5000, settings.lyricsSyncOffset + 100))}>+</button></div>)}
-      {row('Lyrics text size', 'Adjust the size of lyric lines.', <select className="settings-select" value={settings.lyricsFontSize} onChange={event => setPreference('lyricsFontSize', event.target.value as Settings['lyricsFontSize'])} aria-label="Lyrics text size"><option value="small">Small</option><option value="medium">Medium</option><option value="large">Large</option></select>)}
-      {row('Lyrics alignment', 'Choose how lyrics are aligned in the fullscreen player.', <select className="settings-select" value={settings.lyricsAlignment} onChange={event => setPreference('lyricsAlignment', event.target.value as Settings['lyricsAlignment'])} aria-label="Lyrics alignment"><option value="left">Left</option><option value="center">Center</option></select>)}
+      <div className="settings-subtabs" role="tablist" aria-label="Lyrics settings sections">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={lyricsTab === 'normal'}
+          className={lyricsTab === 'normal' ? 'active' : ''}
+          onClick={() => setLyricsTab('normal')}
+        >
+          Normal lyrics
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={lyricsTab === 'immersive'}
+          className={lyricsTab === 'immersive' ? 'active' : ''}
+          onClick={() => setLyricsTab('immersive')}
+        >
+          Immersive lyrics
+        </button>
+      </div>
+
+      {lyricsTab === 'normal' ? (
+        <div className="settings-subgroup" role="tabpanel" aria-label="Normal lyrics settings">
+          {row('Lyrics source', 'Choose the preferred lyrics provider. ValoTune automatically falls back to the other providers when a source has no match.', <select className="settings-select" value={settings.lyricsProvider} onChange={event => { localStorage.setItem('vt:lyrics-provider-choice', 'custom'); setPreference('lyricsProvider', event.target.value as Settings['lyricsProvider']); }} aria-label="Lyrics source"><option value="zarz">Zarz-LRC (word sync)</option><option value="lrclib">LRCLIB</option><option value="liriqo">LiriQo (karaoke)</option><option value="ytmusic">YouTube Music</option></select>)}
+          {toggle('Auto-scroll lyrics', 'Keep the currently sung line centred while playing.', 'lyricsAutoScroll')}
+          {row('Lyrics sync offset', (settings.lyricsSyncOffset > 0 ? '+' : '') + settings.lyricsSyncOffset + ' ms', <div className="settings-stepper"><button type="button" aria-label="Decrease lyrics offset" onClick={() => setPreference('lyricsSyncOffset', Math.max(-5000, settings.lyricsSyncOffset - 100))}>−</button><button type="button" aria-label="Increase lyrics offset" onClick={() => setPreference('lyricsSyncOffset', Math.min(5000, settings.lyricsSyncOffset + 100))}>+</button></div>)}
+          {row('Lyrics text size', 'Adjust the size of lyric lines.', <select className="settings-select" value={settings.lyricsFontSize} onChange={event => setPreference('lyricsFontSize', event.target.value as Settings['lyricsFontSize'])} aria-label="Lyrics text size"><option value="small">Small</option><option value="medium">Medium</option><option value="large">Large</option></select>)}
+          {row('Lyrics alignment', 'Choose how lyrics are aligned in the fullscreen player.', <select className="settings-select" value={settings.lyricsAlignment} onChange={event => setPreference('lyricsAlignment', event.target.value as Settings['lyricsAlignment'])} aria-label="Lyrics alignment"><option value="left">Left</option><option value="center">Center</option></select>)}
+        </div>
+      ) : (
+        <div className="settings-subgroup" role="tabpanel" aria-label="Immersive 3D lyrics settings">
+          <div className="settings-presets-head">
+            <div>
+              <small className="eyebrow">3D SPACE PRESETS</small>
+              <p>Quick looks for the fullscreen 3D lyrics stage.</p>
+            </div>
+            <button type="button" className="btn" onClick={resetImmersiveLyrics}>Reset 3D</button>
+          </div>
+          <div className="settings-presets">
+            {IMMERSIVE_PRESETS.map(preset => (
+              <button
+                key={preset.id}
+                type="button"
+                className={'settings-preset-btn ' + (activePresetId === preset.id ? 'active' : '')}
+                aria-pressed={activePresetId === preset.id}
+                onClick={() => applyImmersivePatch(configToFlatPatch(preset.config))}
+              >
+                <b>{preset.label}</b>
+                <small>{preset.hint}</small>
+              </button>
+            ))}
+          </div>
+
+          <h3 className="settings-subhead">Zoom &amp; camera</h3>
+          {sliderRow('Zoom level', 'Move the 3D camera closer to or farther from the active word.', settings.kl3dZoom + '%', 'kl3dZoom', 60, 160)}
+          {sliderRow('Perspective depth', 'Lower values create a dramatic wide-angle tunnel; higher values flatten depth.', settings.kl3dPerspective + ' px', 'kl3dPerspective', 420, 1400)}
+          {sliderRow('Word spacing (Z depth)', 'Distance between consecutive words along the 3D tunnel.', settings.kl3dDepthSpacing + ' px', 'kl3dDepthSpacing', 650, 1800)}
+          {sliderRow('3D spread radius', 'How widely words scatter across left, right, up, and down.', settings.kl3dSpread + '%', 'kl3dSpread', 50, 160)}
+          {sliderRow('Camera tilt & roll', 'Intensity of Z/Y rotation angles as the camera swings between words.', settings.kl3dTilt + '%', 'kl3dTilt', 0, 180)}
+          {sliderRow('Camera fly speed', 'Multiplier for transition speed when jumping from word to word.', settings.kl3dCameraSpeed + '%', 'kl3dCameraSpeed', 50, 180)}
+          {sliderRow('Forward zoom glide', 'How far the camera pushes in while a word is held.', settings.kl3dCameraGlide + '%', 'kl3dCameraGlide', 0, 160)}
+          {sliderRow('Breathing float', 'Subtle continuous idle camera sway between jumps.', settings.kl3dFloatIntensity + '%', 'kl3dFloatIntensity', 0, 180)}
+          {row('Jump easing curve', 'Motion curve used for 3D camera transitions.', <select className="settings-select" value={settings.kl3dEasing} onChange={event => setPreference('kl3dEasing', event.target.value as Settings['kl3dEasing'])} aria-label="Jump easing curve"><option value="cubic">Balanced cubic</option><option value="expo">Snappy expo</option><option value="smooth">Smooth cinema</option></select>)}
+
+          <h3 className="settings-subhead">Effects &amp; atmosphere</h3>
+          {row('Active effect pack', 'Choose which animated text effects cycle across active words.', <select className="settings-select" value={settings.kl3dEffectPack} onChange={event => setPreference('kl3dEffectPack', event.target.value as Settings['kl3dEffectPack'])} aria-label="Active effect pack"><option value="all">All 14 effects</option><option value="clean">Clean minimal</option><option value="glow">Glow &amp; aurora</option><option value="glitch">Glitch &amp; RGB</option><option value="neon">Neon outlines</option><option value="kinetic">Kinetic type</option></select>)}
+          {row('Word colour mode', 'Blend track colours, rotate the full neon palette, or keep pure white/silver.', <select className="settings-select" value={settings.kl3dColorMode} onChange={event => setPreference('kl3dColorMode', event.target.value as Settings['kl3dColorMode'])} aria-label="Word colour mode"><option value="dynamic">Dynamic track accent</option><option value="palette">Full neon palette</option><option value="monochrome">Clean monochrome</option></select>)}
+          {row('Background atmosphere', 'Backdrop style behind the 3D lyrics space.', <select className="settings-select" value={settings.kl3dBgStyle} onChange={event => setPreference('kl3dBgStyle', event.target.value as Settings['kl3dBgStyle'])} aria-label="Background atmosphere"><option value="studio">Matte studio</option><option value="oled">True black OLED</option><option value="aurora">Aurora wash</option><option value="vignette">Deep vignette</option></select>)}
+          {sliderRow('Glow intensity', 'Strength of the radial spotlight and word halo shadows.', settings.kl3dGlowIntensity + '%', 'kl3dGlowIntensity', 0, 180)}
+          {sliderRow('Word text scale', 'Resize active and background 3D lyric typography.', settings.kl3dWordScale + '%', 'kl3dWordScale', 65, 145)}
+          {sliderRow('Depth-of-field blur', 'Softly blur distant upcoming and past words for cinematic focus.', settings.kl3dDepthBlur + ' px', 'kl3dDepthBlur', 0, 10)}
+          {sliderRow('Distant word opacity', 'Minimum visibility of background words deep in the tunnel.', settings.kl3dDepthOpacity + '%', 'kl3dDepthOpacity', 10, 75)}
+          {toggle('WebGL neon heat-map words', 'Enable interactive shader-lit neon words on highlighted beats.', 'kl3dNeonEnabled')}
+          {toggle('SVG stroke draw-on words', 'Enable animated outline-to-fill hand-drawn lyric words.', 'kl3dStrokeEnabled')}
+          {toggle('Studio dot grid', 'Show the subtle radial dot pattern behind the 3D stage.', 'kl3dBgDots')}
+          {toggle('Start in cinema mode', 'Hide header and dock controls on open (press H to toggle anytime).', 'kl3dDockAutoHide')}
+        </div>
+      )}
     </>,
     home: <>{toggle('Music shelves', 'Show recommendation rows on the home screen.', 'showHomeShelves')}{toggle('Explore by mood', 'Show genre and mood shortcuts.', 'showGenres')}{toggle('Recently played shelf', 'Show your recently played tracks on the home screen.', 'showRecentlyPlayed')}</>,
     accessibility: <>{toggle('Reduce animations', 'Minimise transitions and moving effects.', 'reduceMotion')}{toggle('High contrast', 'Strengthen borders and text contrast for easier reading.', 'highContrast')}{toggle('Keyboard shortcuts', 'Space: play/pause · ←/→: seek 5 seconds · M: mute/unmute.', 'keyboardShortcuts')}</>,
@@ -521,7 +641,7 @@ function SettingsView({ settings, setPreference, clear, notifySettingsCleared, n
   };
   const keywords: Record<CategoryId, string> = {
     appearance: 'theme accent colour ambient background amoled black oled', player: 'compact player controls layout keep screen awake display wake lock',
-    playback: 'volume autoplay next song sleep timer skip unavailable remember queue position resume', lyrics: 'lyrics source lrclib youtube music sync offset auto scroll font size alignment',
+    playback: 'volume autoplay next song sleep timer skip unavailable remember queue position resume', lyrics: 'lyrics source lrclib youtube music zarz liriqo sync offset auto scroll font size alignment normal immersive 3d space zoom perspective depth spacing spread tilt camera speed glide float easing effects glow glitch neon stroke blur monochrome aurora oled vignette cinema presets',
     home: 'music shelves explore mood genres discover recently played', accessibility: 'reduce animations motion high contrast keyboard shortcuts',
     privacy: 'clear library data reset preferences search history privacy', assistant: 'buddy voice assistant microphone wake word speech recognition commands', backup: 'backup sync export import',
     about: 'version credits information youtube',

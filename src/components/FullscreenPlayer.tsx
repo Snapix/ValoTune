@@ -6,6 +6,7 @@ import KineticLyrics3D, { linesToLyricWords } from './KineticLyrics';
 import { CloseIcon } from './PlayerIcons';
 import { hiRes } from '../shared';
 import type { Settings, Song } from '../types';
+import type { ImmersiveLyricsConfig } from '../utils/immersiveLyricsConfig';
 
 type P = {
   current: Song | null;
@@ -41,6 +42,7 @@ export default function FullscreenPlayer({
   accentColor,
   themeMode = 'dark',
   amoled = false,
+  immersiveConfig,
 }: {
   player: P;
   song: Song;
@@ -60,6 +62,7 @@ export default function FullscreenPlayer({
   accentColor?: string;
   themeMode?: 'dark' | 'light';
   amoled?: boolean;
+  immersiveConfig?: Partial<ImmersiveLyricsConfig>;
 }) {
   const [view, setView] = useState<'player' | 'lyrics' | 'kinetic'>('player');
   const [playlistPicker, setPlaylistPicker] = useState(false);
@@ -130,6 +133,7 @@ export default function FullscreenPlayer({
         statusOverride={lyricsState.status}
         sourceLabel={lyricsState.rec?.source}
         accentColor={accentColor}
+        immersiveConfig={immersiveConfig}
         fullscreen
       />
     );

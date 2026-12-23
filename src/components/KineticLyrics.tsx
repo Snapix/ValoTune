@@ -4,10 +4,16 @@ import {
   WORD_LEAD_MS,
   Z_STEP,
   computeJumpDurationSec,
-  easeOutCubic,
   findWordIndexAtMs,
   parseLrcTimestamp,
 } from './kineticTiming';
+import {
+  EFFECT_PACK_MAP,
+  computeCameraOffsetZ,
+  evaluateEasing,
+  normalizeImmersiveConfig,
+  type ImmersiveLyricsConfig,
+} from '../utils/immersiveLyricsConfig';
 import './KineticLyrics3D.css';
 
 export interface LyricWord {
@@ -56,6 +62,8 @@ export interface KineticLyrics3DProps {
   clientId?: string;
   /** When true, positions fixed over the entire viewport */
   fullscreen?: boolean;
+  /** Customizable 3D space lyrics settings from ValoTune Settings */
+  immersiveConfig?: Partial<ImmersiveLyricsConfig>;
   className?: string;
 }
 
@@ -929,12 +937,21 @@ export const KineticLyrics3D: React.FC<KineticLyrics3DProps> = ({
   liriqoBaseUrl = 'https://api.liriqo-alfarrizi.my.id',
   clientId,
   fullscreen = true,
+  immersiveConfig,
   className = '',
 }) => {
+  const cfg = useMemo(() => normalizeImmersiveConfig(immersiveConfig), [immersiveConfig]);
+  const baseCamOffsetZ = useMemo(() => computeCameraOffsetZ(cfg.zoom), [cfg.zoom]);
+  const zStep = cfg.depthSpacing || Z_STEP;
+
   const [internalPlaying, setInternalPlaying] = useState(true);
   const [activeIndex, setActiveIndex] = useState(0);
   const [remoteWords, setRemoteWords] = useState<LyricWord[] | null>(null);
-  const [cinemaMode, setCinemaMode] = useState(false);
+  const [cinemaMode, setCinemaMode] = useState(cfg.dockAutoHide);
+
+  useEffect(() => {
+    setCinemaMode(cfg.dockAutoHide);
+  }, [cfg.dockAutoHide]);
 
   const isControlled = typeof currentTime === 'number' || typeof getTime === 'function';
   const isPlaying = typeof externalPlaying === 'boolean' ? externalPlaying : internalPlaying;
@@ -980,40 +997,51 @@ export const KineticLyrics3D: React.FC<KineticLyrics3DProps> = ({
               }));
 
     const ST_WIPES = ['left', 'right', 'top', 'bottom'];
-    const RADIUS = 480;
+    const RADIUS = Math.round(480 * (cfg.spread / 100));
+    const tiltFactor = cfg.tilt / 100;
+    const activeEffects = EFFECT_PACK_MAP[cfg.effectPack] || CSS_EFFECTS;
+    const monoPalette = ['#ffffff', '#e4e4e7', '#d4d4d8', '#f4f4f5'];
 
-      const wordsLen = source.length;
-      return source.map((item, i) => {
-        const angle = i * 1.15;
-        const radialBoost = 0.6 + seededRandom(i * 7 + 3) * 0.55;
-        const sideBias = (i % 2 === 0 ? 1 : -1) * (160 + seededRandom(i * 11 + 5) * 240);
-        const roll = seededRandom(i * 19 + 7);
-        const isStroke = roll > 0.72;
-        const isNeon = !isStroke && roll > 0.48;
-        const nextItem = i + 1 < wordsLen ? source[i + 1] : null;
-        const gapMs =
-          item.timeMs !== null && nextItem?.timeMs !== null && nextItem
-            ? Math.max(90, nextItem.timeMs - item.timeMs)
-            : item.durationMs || 1000;
-        const effectiveDuration = Math.min(gapMs, Math.max(90, item.durationMs || gapMs));
-        return {
-          text: item.text,
-          timeMs: item.timeMs,
-          x: Math.round(Math.cos(angle) * RADIUS * radialBoost + sideBias),
-          y: Math.round(Math.sin(angle) * (RADIUS * 0.5) * radialBoost),
-          z: -i * Z_STEP,
-          rotZ: Math.round((seededRandom(i * 13 + 2) - 0.5) * 18),
-          rotY: Math.round((i % 2 === 0 ? 1 : -1) * (12 + seededRandom(i * 17 + 9) * 16)),
-          color: accentColor && i % 3 === 0 ? accentColor : ACCENT_PALETTE[i % ACCENT_PALETTE.length],
-          effect: CSS_EFFECTS[i % CSS_EFFECTS.length],
-          isStroke,
-          isNeon,
-          wipeFrom: ST_WIPES[i % ST_WIPES.length],
-          duration: effectiveDuration,
-          gapMs,
-        };
-      });
-  }, [externalWords, remoteWords, accentColor]);
+    const wordsLen = source.length;
+    return source.map((item, i) => {
+      const angle = i * 1.15;
+      const radialBoost = 0.6 + seededRandom(i * 7 + 3) * 0.55;
+      const sideBias = (i % 2 === 0 ? 1 : -1) * (160 + seededRandom(i * 11 + 5) * 240) * (cfg.spread / 100);
+      const roll = seededRandom(i * 19 + 7);
+      const isStroke = cfg.strokeEnabled && roll > 0.72;
+      const isNeon = cfg.neonEnabled && !isStroke && roll > 0.48;
+      const nextItem = i + 1 < wordsLen ? source[i + 1] : null;
+      const gapMs =
+        item.timeMs !== null && nextItem?.timeMs !== null && nextItem
+          ? Math.max(90, nextItem.timeMs - item.timeMs)
+          : item.durationMs || 1000;
+      const effectiveDuration = Math.min(gapMs, Math.max(90, item.durationMs || gapMs));
+      const wordColor =
+        cfg.colorMode === 'monochrome'
+          ? monoPalette[i % monoPalette.length]
+          : cfg.colorMode === 'palette'
+            ? ACCENT_PALETTE[i % ACCENT_PALETTE.length]
+            : accentColor && i % 3 === 0
+              ? accentColor
+              : ACCENT_PALETTE[i % ACCENT_PALETTE.length];
+      return {
+        text: item.text,
+        timeMs: item.timeMs,
+        x: Math.round(Math.cos(angle) * RADIUS * radialBoost + sideBias),
+        y: Math.round(Math.sin(angle) * (RADIUS * 0.5) * radialBoost),
+        z: -i * zStep,
+        rotZ: Math.round((seededRandom(i * 13 + 2) - 0.5) * 18 * tiltFactor),
+        rotY: Math.round((i % 2 === 0 ? 1 : -1) * (12 + seededRandom(i * 17 + 9) * 16) * tiltFactor),
+        color: wordColor,
+        effect: activeEffects[i % activeEffects.length],
+        isStroke,
+        isNeon,
+        wipeFrom: ST_WIPES[i % ST_WIPES.length],
+        duration: effectiveDuration,
+        gapMs,
+      };
+    });
+  }, [externalWords, remoteWords, accentColor, cfg.spread, cfg.tilt, cfg.effectPack, cfg.strokeEnabled, cfg.neonEnabled, cfg.colorMode, zStep]);
 
   // Compute local lyric cadence (ms per word) around each index so the camera
   // accelerates automatically during fast/high-BPM passages and glides on slow ones.
@@ -1082,7 +1110,7 @@ export const KineticLyrics3D: React.FC<KineticLyrics3DProps> = ({
         ? findWordAtMs(nowSec * 1000 + WORD_LEAD_MS)
         : Math.min(stateRef.current.activeIndex, words.length - 1);
       const target = words[safeIdx] || words[0];
-      const targetZ = target.z + 290;
+      const targetZ = target.z + baseCamOffsetZ;
       stateRef.current.activeIndex = safeIdx;
       stateRef.current.wordElapsed = 0;
       stateRef.current.camX = target.x;
@@ -1111,13 +1139,14 @@ export const KineticLyrics3D: React.FC<KineticLyrics3DProps> = ({
       const paceMs = wordPaceMs[nextIdx] || nextWord.duration || 400;
       const isTimestamped = nextWord.timeMs !== null;
       // Tempo-adaptive jump duration: snappy launch yet long enough to clearly see the 3D fly-through
-      // fast rap / high-BPM: ~160ms; mid-tempo: ~260ms-320ms; slow ballad: up to 420ms
-      st.jumpDurSec = computeJumpDurationSec(paceMs, isTimestamped, isSeekJump);
+      const baseDur = computeJumpDurationSec(paceMs, isTimestamped, isSeekJump);
+      const speedScale = Math.max(0.5, cfg.cameraSpeed / 100);
+      st.jumpDurSec = Math.max(0.08, Math.min(0.85, baseDur / speedScale));
       st.jumpElapsedSec = 0;
       if (isSeekJump) {
         st.jumpFromX = nextWord.x;
         st.jumpFromY = nextWord.y;
-        st.jumpFromZ = nextWord.z + 290 + Z_STEP * 0.55;
+        st.jumpFromZ = nextWord.z + baseCamOffsetZ + zStep * 0.55;
         st.jumpFromRotZ = -nextWord.rotZ;
         st.jumpFromRotY = -nextWord.rotY;
       } else {
@@ -1176,8 +1205,8 @@ export const KineticLyrics3D: React.FC<KineticLyrics3DProps> = ({
         const easedGlide = progress * progress * (3 - 2 * progress);
         const paceSec = Math.max(0.085, Math.min(1.4, (wordPaceMs[st.activeIndex] || targetWord.duration) / 1000));
 
-        // Subtle continuous breathing float (toned down during high-BPM runs so words stay crisp)
-        const floatScale = Math.max(0.15, Math.min(1, paceSec / 0.55));
+        // Subtle continuous breathing float (scaled by user floatIntensity & toned down on high-BPM runs)
+        const floatScale = Math.max(0.15, Math.min(1, paceSec / 0.55)) * (cfg.floatIntensity / 100);
         const t = now * 0.001;
         const floatX = (Math.sin(t * 0.55) * 12 + Math.cos(t * 0.27) * 5) * floatScale;
         const floatY = (Math.cos(t * 0.44) * 8 + Math.sin(t * 0.23) * 4) * floatScale;
@@ -1186,13 +1215,13 @@ export const KineticLyrics3D: React.FC<KineticLyrics3DProps> = ({
 
         const targetX = targetWord.x + floatX;
         const targetY = targetWord.y + floatY;
-        const targetZ = targetWord.z + 290 - easedGlide * 68;
+        const targetZ = targetWord.z + baseCamOffsetZ - easedGlide * 68 * (cfg.cameraGlide / 100);
         const targetRotZ = -targetWord.rotZ + floatRotZ;
         const targetRotY = -targetWord.rotY + floatRotY;
 
         st.jumpElapsedSec = Math.min(st.jumpDurSec, st.jumpElapsedSec + dtSec);
         const jumpT = st.jumpDurSec > 0 ? Math.min(1, st.jumpElapsedSec / st.jumpDurSec) : 1;
-        const k = easeOutCubic(jumpT);
+        const k = evaluateEasing(jumpT, cfg.easing);
 
         st.camX = st.jumpFromX + (targetX - st.jumpFromX) * k;
         st.camY = st.jumpFromY + (targetY - st.jumpFromY) * k;
@@ -1200,13 +1229,17 @@ export const KineticLyrics3D: React.FC<KineticLyrics3DProps> = ({
         st.camRotZ = st.jumpFromRotZ + (targetRotZ - st.jumpFromRotZ) * k;
         st.camRotY = st.jumpFromRotY + (targetRotY - st.jumpFromRotY) * k;
 
+        const maxDist = Math.max(4200, zStep * 4.5);
+        const distantFloor = Math.max(0.06, Math.min(0.75, cfg.depthOpacity / 100));
+        const maxBlur = cfg.depthBlur;
+
         for (let idx = 0; idx < words.length; idx++) {
           const el = wordRefs.current[idx];
           if (!el) continue;
           const w = words[idx];
           const relZ = w.z - st.camZ;
           const dz = -relZ;
-          if (dz < -200 || dz > 5200) {
+          if (dz < -200 || dz > maxDist) {
             el.style.opacity = '0';
             el.style.visibility = 'hidden';
           } else {
@@ -1220,9 +1253,15 @@ export const KineticLyrics3D: React.FC<KineticLyrics3DProps> = ({
                 ? 1
                 : dz < 140
                   ? Math.max(0, (dz + 200) / 340)
-                  : Math.max(0.22, 0.85 - (dz - 240) / 4900);
+                  : Math.max(distantFloor, 0.85 - (dz - 240) / (maxDist - 240));
             el.style.visibility = 'visible';
             el.style.opacity = opacity.toFixed(3);
+            if (maxBlur > 0) {
+              const blurPx = idx === st.activeIndex ? 0 : Math.min(maxBlur, Math.max(0, Math.abs(dz - 240) / 1400) * maxBlur);
+              el.style.filter = blurPx > 0.15 ? `blur(${blurPx.toFixed(1)}px)` : '';
+            } else if (el.style.filter) {
+              el.style.filter = '';
+            }
           }
         }
       }
@@ -1233,7 +1272,7 @@ export const KineticLyrics3D: React.FC<KineticLyrics3DProps> = ({
     return () => {
       cancelAnimationFrame(rafId);
     };
-  }, [words, wordPaceMs, isControlled, hasWordTiming]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [words, wordPaceMs, isControlled, hasWordTiming, baseCamOffsetZ, zStep, cfg.cameraSpeed, cfg.floatIntensity, cfg.cameraGlide, cfg.easing, cfg.depthBlur, cfg.depthOpacity]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const jumpToWord = (idx: number) => {
     const safeIdx = Math.max(0, Math.min(words.length - 1, idx));
@@ -1242,7 +1281,7 @@ export const KineticLyrics3D: React.FC<KineticLyrics3DProps> = ({
     const st = stateRef.current;
     st.jumpFromX = st.camX;
     st.jumpFromY = st.camY;
-    st.jumpFromZ = Math.abs(target.z + 290 - st.camZ) > Z_STEP * 4 ? target.z + 290 + Z_STEP * 0.55 : st.camZ;
+    st.jumpFromZ = Math.abs(target.z + baseCamOffsetZ - st.camZ) > zStep * 4 ? target.z + baseCamOffsetZ + zStep * 0.55 : st.camZ;
     st.jumpFromRotZ = st.camRotZ;
     st.jumpFromRotY = st.camRotY;
     st.jumpElapsedSec = 0;
@@ -1314,21 +1353,38 @@ export const KineticLyrics3D: React.FC<KineticLyrics3DProps> = ({
         ? (activeIndex / (words.length - 1)) * 100
         : 0;
   const activeAccent = activeWord?.color || accentColor || '#a855f7';
+  const glowAlphaHex = Math.round(Math.min(255, Math.max(0, 24 * (cfg.glowIntensity / 100))))
+    .toString(16)
+    .padStart(2, '0');
+  const wordShadowGlow = Math.min(1, cfg.glowIntensity / 100);
 
   return (
     <div
       className={`kl3d-root${fullscreen ? ' is-fullscreen' : ''}${className ? ` ${className}` : ''}`}
       data-word-index={activeIndex}
       data-playing={isPlaying ? 'true' : 'false'}
+      data-bg-style={cfg.bgStyle}
+      style={{
+        '--kl3d-perspective': `${cfg.perspective}px`,
+        '--kl3d-word-scale': String(cfg.wordScale / 100),
+        '--kl3d-glow-alpha': String(Math.min(1.6, cfg.glowIntensity / 100)),
+      } as React.CSSProperties}
     >
-      {/* Minimalist Matte Studio Background */}
+      {/* Minimalist Matte Studio / Custom Atmosphere Background */}
       <div className="kl3d-bg-studio" aria-hidden="true" />
-      <div
-        className="kl3d-bg-glow"
-        style={{ background: `radial-gradient(circle at 50% 48%, ${activeAccent}18 0%, transparent 54%)` }}
-        aria-hidden="true"
-      />
-      <div className="kl3d-bg-dots" aria-hidden="true" />
+      {cfg.glowIntensity > 0 && (
+        <div
+          className="kl3d-bg-glow"
+          style={{
+            background:
+              cfg.bgStyle === 'aurora'
+                ? `radial-gradient(circle at 30% 35%, ${activeAccent}35 0%, transparent 52%), radial-gradient(circle at 72% 68%, #38bdf828 0%, transparent 55%)`
+                : `radial-gradient(circle at 50% 48%, ${activeAccent}${glowAlphaHex} 0%, transparent 54%)`,
+          }}
+          aria-hidden="true"
+        />
+      )}
+      {cfg.bgDots && <div className="kl3d-bg-dots" aria-hidden="true" />}
 
       {/* Top Header (Close action only) */}
       {onClose && (
@@ -1384,7 +1440,11 @@ export const KineticLyrics3D: React.FC<KineticLyrics3DProps> = ({
                     className={`kl3d-word-text${isActive ? ` kl3d-fx-${w.effect}` : ''}`}
                     style={{
                       color: isActive ? undefined : w.isNeon ? w.color : '#ffffff',
-                      textShadow: isActive ? undefined : `0 0 24px ${w.color}aa, 0 0 62px ${w.color}55`,
+                      textShadow: isActive
+                        ? undefined
+                        : wordShadowGlow > 0.05
+                          ? `0 0 ${Math.round(24 * wordShadowGlow)}px ${w.color}aa, 0 0 ${Math.round(62 * wordShadowGlow)}px ${w.color}55`
+                          : 'none',
                     }}
                   >
                     {w.text}

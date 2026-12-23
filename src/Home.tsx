@@ -1,38 +1,116 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import AccordionGallery from './components/AccordionGallery';
 import DepthCarousel from './components/DepthCarousel';
-import LikeButton from './components/LikeButton';
 import PosterImage from './components/PosterImage';
 import ArtworkLoader from './components/ArtworkLoader';
 import { api, hiRes, type ViewProps } from './shared';
 import type { Section, Song } from './types';
+import {
+  LAST_SEEDS_KEY,
+  MAX_SEEN_IDS,
+  SEEN_IDS_KEY,
+  SHELF_DISPLAY_COUNT,
+  assembleFreshHomeFeed,
+  pickDiscoverySeeds,
+  pickPersonalizationSeeds,
+  readStringList,
+  writeStringList,
+} from './utils/homeFeed';
 
 const GENRES = ['Pop', 'Hip hop', 'Lofi', 'Rock', 'Bollywood', 'Tamil hits', 'Electronic', 'Jazz', 'Classical', 'K-pop', 'Indie', 'Romance'];
-type HomeProps = ViewProps & { onExplore: (term: string) => void; showHomeShelves: boolean; showGenres: boolean; showRecentlyPlayed: boolean; reduceMotion: boolean; likedList: Song[]; recent: Song[] };
+type HomePoolResponse = { sections?: Section[]; personalizedPool?: Song[] } | Section[];
+type HomeProps = ViewProps & {
+  refreshToken?: number;
+  onExplore: (term: string) => void;
+  showHomeShelves: boolean;
+  showGenres: boolean;
+  showRecentlyPlayed: boolean;
+  reduceMotion: boolean;
+  likedList: Song[];
+  recent: Song[];
+};
 
 export default function Home(v: HomeProps) {
   const [sections, setSections] = useState<Section[] | null>(null);
   const [error, setError] = useState('');
   const [pick, setPick] = useState(0);
+
+  // Keep latest listening history in refs so playing a track on Home doesn't mid-session wipe the shelves.
+  const recentRef = useRef(v.recent);
+  const likedRef = useRef(v.likedList);
+  recentRef.current = v.recent;
+  likedRef.current = v.likedList;
+
+  const activeAbortRef = useRef<AbortController | null>(null);
+
   const load = useCallback(() => {
+    activeAbortRef.current?.abort();
+    const controller = new AbortController();
+    activeAbortRef.current = controller;
+
     setError('');
-    const locale = navigator.language || 'en';
-    const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
-    const countryCode = locale.split('-')[1]?.toUpperCase() || '';
-    const countryNames: Record<string, string> = { IN: 'India', US: 'United States', GB: 'United Kingdom', CA: 'Canada', AU: 'Australia', SG: 'Singapore', MY: 'Malaysia', ID: 'Indonesia', JP: 'Japan', KR: 'South Korea', BR: 'Brazil', MX: 'Mexico', PH: 'Philippines', DE: 'Germany', FR: 'France' };
-    const timezoneCountry = timezone === 'Asia/Kolkata' ? 'India' : timezone.startsWith('America/') ? 'United States' : timezone.startsWith('Europe/') ? 'Europe' : timezone.startsWith('Asia/') ? 'Asia' : '';
-    const region = countryNames[countryCode] || timezoneCountry || 'Global';
-    const seeds = [...v.recent.slice(0, 3), ...v.likedList.slice(0, 2)]
-      .filter((song, index, all) => all.findIndex(item => item.videoId === song.videoId) === index)
-      .map(song => song.artist)
-      .filter(Boolean)
-      .slice(0, 3);
-    const params = new URLSearchParams({ region, locale, timezone, seeds: seeds.join('|') });
-    api<Section[]>('/api/home?' + params.toString(), { cache: 'no-store' })
-      .then(data => setSections(data))
-      .catch(e => setError(e.message));
-  }, [v.recent, v.likedList]);
-  useEffect(() => { load(); }, [load]);
+    setSections(null);
+    setPick(0);
+
+    const lastSeeds = readStringList(LAST_SEEDS_KEY);
+    const seenIds = readStringList(SEEN_IDS_KEY, MAX_SEEN_IDS);
+
+    const discoverySeeds = pickDiscoverySeeds(lastSeeds, { count: 4 });
+    const recentList = recentRef.current;
+    const likedList = likedRef.current;
+    const isReturningUser = recentList.length > 0 || likedList.length > 0;
+    const personalSeeds = isReturningUser
+      ? pickPersonalizationSeeds(likedList, recentList, lastSeeds, { maxSeeds: 2 })
+      : [];
+
+    const params = new URLSearchParams({
+      format: 'pool',
+      discovery: discoverySeeds.map(s => s.query).join('|'),
+      discoveryTitles: discoverySeeds.map(s => s.title).join('|'),
+      seeds: personalSeeds.join('|'),
+      nonce: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    });
+
+    api<HomePoolResponse>('/api/home?' + params.toString(), {
+      cache: 'no-store',
+      signal: controller.signal,
+    })
+      .then(payload => {
+        if (controller.signal.aborted) return;
+
+        const rawSections = Array.isArray(payload) ? payload : payload.sections || [];
+        const personalizedPool = Array.isArray(payload) ? [] : payload.personalizedPool || [];
+
+        const assembled = assembleFreshHomeFeed({
+          discoverySections: rawSections,
+          personalizedPool,
+          seenIds,
+          displayCount: SHELF_DISPLAY_COUNT,
+          isReturningUser,
+        });
+
+        writeStringList(SEEN_IDS_KEY, assembled.nextSeenIds, MAX_SEEN_IDS);
+        const usedQueries = [
+          ...discoverySeeds.map(s => s.query),
+          ...personalSeeds.map(s => `songs similar to ${s}`),
+        ];
+        writeStringList(LAST_SEEDS_KEY, usedQueries);
+
+        setSections(assembled.sections);
+      })
+      .catch(e => {
+        if (controller.signal.aborted || e?.name === 'AbortError') return;
+        setError(e?.message || 'Unable to load recommendations.');
+      });
+
+    return () => controller.abort();
+  }, []);
+
+  // Generate a fresh feed on mount and whenever Refresh is triggered (active Home tab / logo).
+  useEffect(() => {
+    const cancel = load();
+    return cancel;
+  }, [load, v.refreshToken]);
 
   const act = (song: Song, list: Song[]) => (v.currentId === song.videoId ? v.toggle() : v.play(song, list));
 
@@ -48,7 +126,7 @@ export default function Home(v: HomeProps) {
   const pickSongs = useMemo(() => (sections?.[pickIdx]?.songs ?? []).filter(s => s.thumb).slice(0, 10), [sections, pickIdx]);
 
   return <section className="home">
-    {error && <div className="notice" role="alert"><b>Music is taking a moment.</b><span>{error}</span><button onClick={() => { setSections(null); load(); }}>Retry</button></div>}
+    {error && <div className="notice" role="alert"><b>Music is taking a moment.</b><span>{error}</span><button onClick={() => { load(); }}>Retry</button></div>}
 
     <section className="block" aria-label="Trending and popular">
       {featured.length >= 3
@@ -78,7 +156,7 @@ export default function Home(v: HomeProps) {
 }
 
 function Shelf({ section, currentId, act, reduceMotion }: { section: Section; currentId?: string; reduceMotion: boolean; act: (s: Song, l: Song[]) => void }) {
-  const songs = section.songs.filter(song => song.thumb).slice(0, 12);
+  const songs = section.songs.filter(song => song.thumb).slice(0, SHELF_DISPLAY_COUNT);
   return <section className="shelf"><div className="section-title"><div><small className="eyebrow">CURATED FOR YOU</small><h2>{section.title}</h2></div><span>{songs.length} tracks · swipe to browse</span></div>
     <div className="picker-stage">
       {songs.length >= 3

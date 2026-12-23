@@ -25,9 +25,25 @@ export function useLocal<T>(key: string, initial: T) {
           if (field === 'sleepTimer' && !['off', '15', '30', '60', 'end'].includes(String(candidate))) continue;
           if (field === 'lyricsFontSize' && !['small', 'medium', 'large'].includes(String(candidate))) continue;
           if (field === 'lyricsAlignment' && !['left', 'center'].includes(String(candidate))) continue;
+          if (field === 'kl3dEasing' && !['cubic', 'expo', 'smooth'].includes(String(candidate))) continue;
+          if (field === 'kl3dEffectPack' && !['all', 'clean', 'glow', 'glitch', 'neon', 'kinetic'].includes(String(candidate))) continue;
+          if (field === 'kl3dColorMode' && !['dynamic', 'palette', 'monochrome'].includes(String(candidate))) continue;
+          if (field === 'kl3dBgStyle' && !['studio', 'oled', 'aurora', 'vignette'].includes(String(candidate))) continue;
           if (field === 'accent' && !/^#[0-9a-f]{6}$/i.test(String(candidate))) continue;
           if (field === 'volume') merged[field] = Math.max(0, Math.min(100, Number(candidate)));
           else if (field === 'lyricsSyncOffset') merged[field] = Math.max(-5000, Math.min(5000, Number(candidate)));
+          else if (field === 'kl3dZoom') merged[field] = Math.max(60, Math.min(160, Number(candidate)));
+          else if (field === 'kl3dPerspective') merged[field] = Math.max(420, Math.min(1400, Number(candidate)));
+          else if (field === 'kl3dDepthSpacing') merged[field] = Math.max(650, Math.min(1800, Number(candidate)));
+          else if (field === 'kl3dSpread') merged[field] = Math.max(50, Math.min(160, Number(candidate)));
+          else if (field === 'kl3dTilt') merged[field] = Math.max(0, Math.min(180, Number(candidate)));
+          else if (field === 'kl3dCameraSpeed') merged[field] = Math.max(50, Math.min(180, Number(candidate)));
+          else if (field === 'kl3dFloatIntensity') merged[field] = Math.max(0, Math.min(180, Number(candidate)));
+          else if (field === 'kl3dCameraGlide') merged[field] = Math.max(0, Math.min(160, Number(candidate)));
+          else if (field === 'kl3dGlowIntensity') merged[field] = Math.max(0, Math.min(180, Number(candidate)));
+          else if (field === 'kl3dWordScale') merged[field] = Math.max(65, Math.min(145, Number(candidate)));
+          else if (field === 'kl3dDepthBlur') merged[field] = Math.max(0, Math.min(10, Number(candidate)));
+          else if (field === 'kl3dDepthOpacity') merged[field] = Math.max(10, Math.min(75, Number(candidate)));
           else merged[field] = candidate;
         }
         return merged as T;

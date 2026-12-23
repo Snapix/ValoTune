@@ -231,37 +231,113 @@ app.get('/api/suggest', async (req, res) => {
   }
 });
 
-const BASE_HOME = [
-  { title: 'Chill vibes', query: 'chill lofi songs' },
-  { title: 'Bollywood favourites', query: 'popular Bollywood songs' },
-  { title: 'Tamil hits', query: 'popular Tamil songs' },
-  { title: 'Late night drive', query: 'late night drive songs' }
+const FALLBACK_HOME_POOL = [
+  { title: 'Morning boost', query: 'upbeat morning acoustic indie songs' },
+  { title: 'Coffee & calm', query: 'soft morning coffee jazz indie songs' },
+  { title: 'Afternoon flow', query: 'chill instrumental focus beats study music' },
+  { title: 'Daylight grooves', query: 'feel good pop funk grooves playlist' },
+  { title: 'Golden hour', query: 'sunset chill indie dream pop songs' },
+  { title: 'Evening R&B', query: 'smooth modern rnb soul evening tracks' },
+  { title: 'Late night drive', query: 'late night drive synthwave chill songs' },
+  { title: 'Midnight lofi', query: 'midnight lofi chillhop ambient beats' },
+  { title: 'Indie discoveries', query: 'best new indie pop alternative songs' },
+  { title: 'Hip hop pulse', query: 'trending hip hop rap tracks 2025 2026' },
+  { title: 'Alt rock energy', query: 'modern alternative indie rock anthems' },
+  { title: 'Electronic waves', query: 'melodic house electronic chill dance songs' },
+  { title: 'Modern jazz', query: 'smooth modern jazz neo soul instrumentals' },
+  { title: 'Stripped acoustic', query: 'acoustic singer songwriter ballad gems' },
+  { title: 'Retro synth', query: 'retrowave synthpop 80s inspired modern songs' },
+  { title: 'Afrobeats heat', query: 'popular afrobeats amapiano hits' },
+  { title: 'Velvet soul', query: 'warm neo soul contemporary rnb hits' },
+  { title: 'Neo classical', query: 'modern piano cinematic neoclassical music' },
+  { title: 'Liquid rhythms', query: 'liquid drum and bass chill electronic' },
+  { title: 'Funk & disco', query: 'nu disco modern funk groove songs' },
+  { title: 'Bollywood fresh', query: 'latest hit Bollywood Hindi songs' },
+  { title: 'Tamil hits', query: 'trending Tamil melody vibe songs' },
+  { title: 'K-pop spotlight', query: 'popular K-pop new releases hits' },
+  { title: 'Latin rhythm', query: 'trending Latin pop reggaeton songs' },
+  { title: 'City pop & J-pop', query: 'japanese city pop chill jpop hits' },
+  { title: 'Punjabi beats', query: 'popular Punjabi chill upbeat songs' },
+  { title: 'High energy', query: 'high energy workout gym motivation songs' },
+  { title: 'Rainy day', query: 'cozy rainy day mellow indie songs' }
 ];
+
+function shuffleList(items) {
+  const out = [...items];
+  for (let i = out.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
+
+async function fetchCandidates(query, limit = 30) {
+  const songs = await yt.searchSongs(query);
+  return (Array.isArray(songs) ? songs : [])
+    .filter(s => s?.videoId)
+    .slice(0, limit)
+    .map(normalizeSong);
+}
 
 app.get('/api/home', async (req, res) => {
   try {
-    const headerCity = decodeURIComponent(String(req.headers['x-vercel-ip-city'] || '')).replace(/[,+]/g, ' ').trim();
-    const headerCountry = String(req.headers['x-vercel-ip-country'] || '').trim().toUpperCase();
-    const regionParam = String(req.query.region || '').trim().slice(0, 60);
-    const region = headerCity || (headerCountry ? new Intl.DisplayNames(['en'], { type: 'region' }).of(headerCountry) : '') || regionParam || 'Global';
-    const seeds = String(req.query.seeds || '').split('|').map(s => s.trim().slice(0, 60)).filter(Boolean).slice(0, 3);
-    const seedQuery = seeds.length ? 'songs similar to ' + seeds.join(' ') : '';
-    const popularQuery = region === 'Global' ? 'popular songs worldwide 2026' : 'popular trending songs in ' + region + ' 2026';
-    const homeKey = 'home-v3:' + region.toLowerCase() + ':' + seeds.join(',').toLowerCase();
-    const sections = await cached(homeKey, 5 * 60_000, async () => {
-      await ensureReady();
-      const dynamic = [
-        { title: 'Popular near you', query: popularQuery },
-        ...(seedQuery ? [{ title: 'Picked from your listening', query: seedQuery }] : [{ title: 'Popular worldwide', query: 'most popular songs worldwide 2026' }])
-      ];
-      const all = [...dynamic, ...BASE_HOME];
-      return Promise.all(all.map(async section => {
-        const songs = await yt.searchSongs(section.query);
-        return { title: section.title, songs: (Array.isArray(songs) ? songs : []).filter(s => s?.videoId).slice(0, 12).map(normalizeSong) };
-      }));
-    });
-    res.set('Cache-Control', 'private, no-store, max-age=0');
-    return res.json(sections);
+    await ensureReady();
+    const discoveryQueries = String(req.query.discovery || '')
+      .split('|')
+      .map(s => s.trim().slice(0, 80))
+      .filter(Boolean)
+      .slice(0, 4);
+    const discoveryTitles = String(req.query.discoveryTitles || '')
+      .split('|')
+      .map(s => s.trim().slice(0, 48));
+
+    const seeds = String(req.query.seeds || '')
+      .split('|')
+      .map(s => s.trim().slice(0, 80))
+      .filter(Boolean)
+      .slice(0, 3);
+
+    const discoveryPlan = discoveryQueries.length
+      ? discoveryQueries.map((query, idx) => ({
+          title: discoveryTitles[idx] || query,
+          query
+        }))
+      : shuffleList(FALLBACK_HOME_POOL).slice(0, 4);
+
+    // Fetch 25-30 fresh candidates per discovery shelf AND for each personalized seed (no feed cache).
+    const [discoverySections, seedBatches] = await Promise.all([
+      Promise.all(
+        discoveryPlan.map(async item => ({
+          title: item.title,
+          songs: await fetchCandidates(item.query, 30)
+        }))
+      ),
+      seeds.length
+        ? Promise.all(
+            seeds.map(seed =>
+              fetchCandidates('songs similar to ' + seed, 30).catch(() => [])
+            )
+          )
+        : Promise.resolve([])
+    ]);
+
+    const seenPersonal = new Set();
+    const personalizedPool = [];
+    for (const batch of seedBatches) {
+      for (const song of batch) {
+        if (!song?.videoId || seenPersonal.has(song.videoId)) continue;
+        seenPersonal.add(song.videoId);
+        personalizedPool.push(song);
+      }
+    }
+
+    res.set('Cache-Control', 'private, no-store, no-cache, must-revalidate, max-age=0');
+    res.set('Pragma', 'no-cache');
+
+    if (req.query.format === 'pool') {
+      return res.json({ sections: discoverySections, personalizedPool });
+    }
+    return res.json(discoverySections);
   } catch (error) {
     console.error('Home collections failed:', error?.message || error);
     return res.status(502).json({ error: 'Music collections are temporarily unavailable.' });

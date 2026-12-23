@@ -7,7 +7,55 @@ export interface Song {
 }
 export interface Section { title: string; songs: Song[] }
 export interface Artist { name: string; thumb: string }
-export interface Settings { accent: string; volume: number; autoplay: boolean; theme: 'dark' | 'light' | 'system'; compactPlayer: boolean; reduceMotion: boolean; ambientBackground: boolean; showHomeShelves: boolean; showGenres: boolean; showNavLabels: boolean; lyricsProvider: 'zarz' | 'lrclib' | 'liriqo' | 'ytmusic'; sleepTimer: 'off' | '15' | '30' | '60' | 'end'; skipUnavailable: boolean; keyboardShortcuts: boolean; lyricsAutoScroll: boolean; lyricsSyncOffset: number; saveListeningHistory: boolean; keepScreenAwake: boolean; showRecentlyPlayed: boolean; lyricsFontSize: 'small' | 'medium' | 'large'; lyricsAlignment: 'left' | 'center'; amoledBlack: boolean; highContrast: boolean; saveSearchHistory: boolean; resumeQueue: boolean; buddyEnabled: boolean }
+export interface Settings {
+  accent: string;
+  volume: number;
+  autoplay: boolean;
+  theme: 'dark' | 'light' | 'system';
+  compactPlayer: boolean;
+  reduceMotion: boolean;
+  ambientBackground: boolean;
+  showHomeShelves: boolean;
+  showGenres: boolean;
+  showNavLabels: boolean;
+  lyricsProvider: 'zarz' | 'lrclib' | 'liriqo' | 'ytmusic';
+  sleepTimer: 'off' | '15' | '30' | '60' | 'end';
+  skipUnavailable: boolean;
+  keyboardShortcuts: boolean;
+  lyricsAutoScroll: boolean;
+  lyricsSyncOffset: number;
+  saveListeningHistory: boolean;
+  keepScreenAwake: boolean;
+  showRecentlyPlayed: boolean;
+  lyricsFontSize: 'small' | 'medium' | 'large';
+  lyricsAlignment: 'left' | 'center';
+  amoledBlack: boolean;
+  highContrast: boolean;
+  saveSearchHistory: boolean;
+  resumeQueue: boolean;
+  buddyEnabled: boolean;
+  // Immersive 3D space lyrics settings
+  kl3dZoom: number;
+  kl3dPerspective: number;
+  kl3dDepthSpacing: number;
+  kl3dSpread: number;
+  kl3dTilt: number;
+  kl3dCameraSpeed: number;
+  kl3dFloatIntensity: number;
+  kl3dCameraGlide: number;
+  kl3dEasing: 'cubic' | 'expo' | 'smooth';
+  kl3dEffectPack: 'all' | 'clean' | 'glow' | 'glitch' | 'neon' | 'kinetic';
+  kl3dGlowIntensity: number;
+  kl3dNeonEnabled: boolean;
+  kl3dStrokeEnabled: boolean;
+  kl3dColorMode: 'dynamic' | 'palette' | 'monochrome';
+  kl3dWordScale: number;
+  kl3dDepthBlur: number;
+  kl3dBgDots: boolean;
+  kl3dBgStyle: 'studio' | 'oled' | 'aurora' | 'vignette';
+  kl3dDepthOpacity: number;
+  kl3dDockAutoHide: boolean;
+}
 export const fmt = (seconds: number) => {
   const safe = Number.isFinite(seconds) ? Math.max(0, Math.floor(seconds)) : 0;
   return `${Math.floor(safe / 60)}:${String(safe % 60).padStart(2, '0')}`;

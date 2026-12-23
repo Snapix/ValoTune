@@ -33,6 +33,15 @@
 .kl3d-bg-studio {
   background: radial-gradient(circle at 50% 44%, #111116 0%, #070709 62%, #040406 100%);
 }
+.kl3d-root[data-bg-style="oled"] .kl3d-bg-studio {
+  background: #000000;
+}
+.kl3d-root[data-bg-style="aurora"] .kl3d-bg-studio {
+  background: radial-gradient(circle at 20% 20%, #161229 0%, #090812 52%, #040308 100%);
+}
+.kl3d-root[data-bg-style="vignette"] .kl3d-bg-studio {
+  background: radial-gradient(circle at 50% 50%, #1a1822 0%, #060609 48%, #000000 100%);
+}
 
 .kl3d-bg-glow {
   transition: background 1s ease;
@@ -339,7 +348,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  perspective: 780px;
+  perspective: var(--kl3d-perspective, 780px);
   perspective-origin: 50% 50%;
   overflow: hidden;
 }
@@ -368,7 +377,7 @@
   letter-spacing: -0.025em;
   white-space: nowrap;
   line-height: 1;
-  font-size: clamp(4.2rem, 13.5vw, 12.2rem);
+  font-size: calc(clamp(4.2rem, 13.5vw, 12.2rem) * var(--kl3d-word-scale, 1));
 }
 
 .kl3d-stroke-wrap {
@@ -853,7 +862,7 @@
     display: none;
   }
   .kl3d-word-text {
-    font-size: clamp(3.2rem, 15vw, 7rem);
+    font-size: calc(clamp(3.2rem, 15vw, 7rem) * var(--kl3d-word-scale, 1));
   }
 }
 

@@ -11,6 +11,11 @@ const CACHE_FLAG_KEY = 'vt:buddy-ai-cached';
 
 export type BuddyAIStatus = 'idle' | 'downloading' | 'ready' | 'unsupported' | 'error' | 'cancelled';
 
+export interface BuddyChatTurn {
+  role: 'user' | 'assistant';
+  content: string;
+}
+
 let enginePromise: Promise<MLCEngineInterface> | null = null;
 let loadedEngine: MLCEngineInterface | null = null;
 let loadGeneration = 0;
@@ -18,6 +23,28 @@ let loadGeneration = 0;
 export function isWebGPUAvailable(): boolean {
   if (typeof navigator === 'undefined') return false;
   return 'gpu' in navigator && Boolean((navigator as Navigator & { gpu?: unknown }).gpu);
+}
+
+export async function probeWebGPUAdapter(): Promise<{ supported: boolean; reason: string }> {
+  if (typeof navigator === 'undefined') {
+    return { supported: false, reason: 'Browser environment required for WebGPU.' };
+  }
+  const gpu = (navigator as Navigator & { gpu?: { requestAdapter?: () => Promise<unknown> } }).gpu;
+  if (!gpu || typeof gpu.requestAdapter !== 'function') {
+    return { supported: false, reason: 'WebGPU is not supported by this browser.' };
+  }
+  try {
+    const adapter = await gpu.requestAdapter();
+    if (!adapter) {
+      return { supported: false, reason: 'No active WebGPU GPU adapter found in this browser.' };
+    }
+    return { supported: true, reason: 'WebGPU GPU adapter ready.' };
+  } catch (err) {
+    return {
+      supported: false,
+      reason: err instanceof Error ? err.message : 'Unable to initialize WebGPU GPU adapter.',
+    };
+  }
 }
 
 export function isBuddyAILoaded(): boolean {
@@ -69,12 +96,13 @@ export async function unloadBuddyAI(): Promise<void> {
 export async function loadBuddyAI(
   onProgress?: (progress: number, message: string) => void
 ): Promise<MLCEngineInterface> {
-  if (!isWebGPUAvailable()) {
-    throw new Error('WebGPU is not supported by this browser.');
+  const gpuProbe = await probeWebGPUAdapter();
+  if (!gpuProbe.supported) {
+    throw new Error(gpuProbe.reason);
   }
 
   if (loadedEngine) {
-    onProgress?.(1, 'Buddy Ready');
+    onProgress?.(1, 'Valo Ready');
     return loadedEngine;
   }
 
@@ -83,13 +111,13 @@ export async function loadBuddyAI(
     enginePromise = (async () => {
       const { CreateMLCEngine } = await import('@mlc-ai/web-llm');
       if (currentGen !== loadGeneration) {
-        throw new Error('Buddy AI download was cancelled.');
+        throw new Error('Valo AI download was cancelled.');
       }
       const engine = await CreateMLCEngine(BUDDY_AI_MODEL, {
         initProgressCallback: (report) => {
           if (currentGen !== loadGeneration) return;
           const pct = Number.isFinite(report.progress) ? Math.max(0, Math.min(1, report.progress)) : 0;
-          onProgress?.(pct, report.text || 'Preparing your music assistant...');
+          onProgress?.(pct, report.text || 'Preparing Valo intelligence…');
         },
       });
       if (currentGen !== loadGeneration) {
@@ -98,7 +126,7 @@ export async function loadBuddyAI(
         } catch {
           /* ignore cancelled unload */
         }
-        throw new Error('Buddy AI download was cancelled.');
+        throw new Error('Valo AI download was cancelled.');
       }
       loadedEngine = engine;
       try {
@@ -119,64 +147,86 @@ export async function loadBuddyAI(
 }
 
 function buildSystemPrompt(context: string): string {
-  return `You are Buddy, the voice assistant for ValoTune.
+  return `You are Valo (Val), the in-app AI music agent for ValoTune running locally on Qwen2.5-0.5B-Instruct (WebGPU).
+You have full access to ValoTune's Discover search, Queue, Playlists, Library, Playback, Appearance/3D Lyrics Settings, and UI Navigation.
 
-Understand music player commands and return only valid JSON.
+Return ONLY one valid JSON object:
+{"intent":"...","parameters":{...},"response":"..."}
 
-Available intents:
-PLAY, PAUSE, RESUME, NEXT, PREVIOUS,
-RESTART, SEEK, VOLUME, SHUFFLE,
-REPEAT, LIKE, UNLIKE, SEARCH,
-OPEN_VIEW, GO_BACK, SLEEP_TIMER,
-DISCOVER, QUEUE, WHATS_NEXT, SIMILAR, UNKNOWN.
+Intents:
+- CHAT: greetings, identity/model questions, ValoTune questions, conversation. Set {"message":"..."} and "response".
+- INSPECT: read app state. {"target":"all|queue|playlists|liked|recent|now_playing|settings|model"}.
+- PLAY: {"song":"...","artist":"..."} or {"query":"..."}.
+- PLAY_MULTI: {"tracks":[{"song":"...","artist":"..."}],"mode":"play|queue"}.
+- QUEUE: {"query":"..."} | CLEAR_QUEUE: {} | REMOVE_FROM_QUEUE: {"index":1}.
+- DISCOVER: {"query":"...","count":1..10,"mode":"play|queue|browse","openDiscover":true|false,"similar":true|false}.
+- BUILD_PLAYLIST: {"name":"...","query":"...","count":5,"play":false}.
+- PLAYLIST: {"operation":"create|addCurrent|play","name":"..."} | PLAY_COLLECTION: {"collection":"liked|recent"}.
+- OPEN_VIEW: {"view":"home|library|playlists|liked|recent|discover|settings|settings_appearance|settings_player|settings_playback|settings_lyrics|settings_home|settings_accessibility|settings_privacy|settings_assistant|settings_backup|settings_about|app|player|minimize|lyrics|3d_lyrics"}.
+- SET_SETTING: {"setting":"theme|amoled|highContrast|reduceMotion|autoplay|accent|kl3dPreset","value":...}.
+- PAUSE, RESUME, NEXT, PREVIOUS, RESTART, SEEK, VOLUME, SHUFFLE, REPEAT, LIKE, UNLIKE, GO_BACK, SLEEP_TIMER, WHATS_NEXT, SIMILAR.
+- SEQUENCE: {"steps":[{"intent":"...","parameters":{...}}]}.
+- CONFIRM: only when a music request is ambiguous/unclear. {"question":"...","suggestedQuery":"..."}.
 
-Context:
+Live ValoTune State:
 ${context}
 
-Rules:
-- "Open 3D lyrics" or "Make lyrics immersive" -> intent "OPEN_VIEW", parameters {"view":"3d_lyrics"}.
-- "Show lyrics" or "normal lyrics" -> intent "OPEN_VIEW", parameters {"view":"lyrics"}.
-- "Play 3D" -> intent "PLAY", parameters {"query":"3D"}.
-- "Play 3D by Jungkook" -> intent "PLAY", parameters {"song":"3D","artist":"Jungkook"}.
-- "Pause the music" -> intent "PAUSE".
-- "Play that again" -> intent "RESTART".
-- "Find songs like this" -> intent "SIMILAR".
-- "What's next?" -> intent "WHATS_NEXT".
-- "Turn it down a little" -> intent "VOLUME", parameters {"direction":"down","delta":-10}.
-- "Play something peaceful" -> intent "DISCOVER", parameters {"query":"peaceful relaxing music","mode":"play"}.
-- Never confuse navigation with music playback.
-- Never invent song titles or artists.
-- Return strictly JSON, no markdown or explanation.
+Examples:
+User: "hi valo" -> {"intent":"CHAT","parameters":{"message":"Hi! I'm Valo, powered locally by Qwen2.5 0.5B. What should we play or explore?"},"response":"Hi! I'm Valo, powered locally by Qwen2.5 0.5B. What should we play or explore?"}
+User: "what model are you?" -> {"intent":"INSPECT","parameters":{"target":"model"},"response":"Checking active model details."}
+User: "what is valotune?" -> {"intent":"CHAT","parameters":{"message":"ValoTune is an ad-free, privacy-first music player using YouTube Music & YouTube with synced and 3D lyrics, local playlists, and offline-capable browser AI."},"response":"ValoTune is an ad-free, privacy-first music player."}
+User: "what playlists do I have?" -> {"intent":"INSPECT","parameters":{"target":"playlists"},"response":"Checking your playlists."}
+User: "find 3 chill lofi songs on discover and queue them" -> {"intent":"DISCOVER","parameters":{"query":"chill lofi","count":3,"mode":"queue","openDiscover":true},"response":"Searching Discover for 3 chill lofi tracks to queue."}
+User: "create a workout playlist with 5 songs" -> {"intent":"BUILD_PLAYLIST","parameters":{"name":"Workout","query":"upbeat workout songs","count":5,"play":false},"response":"Building your Workout playlist."}
+User: "open 3D lyrics" -> {"intent":"OPEN_VIEW","parameters":{"view":"3d_lyrics"},"response":"Opening 3D lyrics."}
 
-JSON format:
-{
-  "intent": "OPEN_VIEW",
-  "parameters": {},
-  "response": "Opening 3D lyrics."
-}`;
+Rules:
+- Never return UNKNOWN for greetings or questions about Valo/ValoTune/library — use CHAT or INSPECT.
+- "Open 3D lyrics" / "open threed lyrics" -> OPEN_VIEW {"view":"3d_lyrics"}. "Play 3D" -> PLAY {"query":"3D"}.
+- Return strictly JSON.`;
 }
 
-export async function askBuddyAI(command: string, context: string): Promise<string> {
+export async function askBuddyAI(
+  command: string,
+  context: string,
+  history: BuddyChatTurn[] = []
+): Promise<string> {
   const engine = await loadBuddyAI();
 
-  const completion = await engine.chat.completions.create({
-    messages: [
-      { role: 'system', content: buildSystemPrompt(context) },
-      { role: 'user', content: command },
-    ],
-    temperature: 0.1,
-    max_tokens: 150,
-  });
+  const messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }> = [
+    { role: 'system', content: buildSystemPrompt(context) },
+    ...history.slice(-4).map((turn) => ({
+      role: turn.role,
+      content: turn.content.slice(0, 220),
+    })),
+    { role: 'user', content: command },
+  ];
 
-  return completion.choices[0]?.message?.content ?? '';
+  try {
+    const completion = await engine.chat.completions.create({
+      messages,
+      temperature: 0.15,
+      max_tokens: 260,
+      response_format: { type: 'json_object' },
+    });
+    return completion.choices[0]?.message?.content ?? '';
+  } catch {
+    const completion = await engine.chat.completions.create({
+      messages,
+      temperature: 0.15,
+      max_tokens: 260,
+    });
+    return completion.choices[0]?.message?.content ?? '';
+  }
 }
 
 export async function interpretWithBuddyAI(
   command: string,
   contextText: string,
-  validationContext?: BuddyAIValidationContext
+  validationContext?: BuddyAIValidationContext,
+  history: BuddyChatTurn[] = []
 ): Promise<{ action: BuddyAction; response: string; rawJson: string } | null> {
-  const rawJson = await askBuddyAI(command, contextText);
+  const rawJson = await askBuddyAI(command, contextText, history);
   const validated = parseAndValidateBuddyAIJson(rawJson);
   if (!validated) return null;
   const result = validateIntentToBuddyAction(validated, validationContext);

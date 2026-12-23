@@ -172,6 +172,57 @@ export function usePlayer(initialVolume: number, autoplay: boolean, onPlayed: (s
   }, [load, persistResume]);
   const toggleShuffle = useCallback(() => setShuffled(prev => !prev), []);
   const toggleRepeat = useCallback(() => setRepeat(prev => (prev === 'one' ? 'off' : 'one')), []);
+  const clearQueue = useCallback(() => {
+    const active = queueRef.current[indexRef.current] ?? null;
+    const trimmed = active ? [active] : [];
+    queueRef.current = trimmed;
+    indexRef.current = 0;
+    setQueue(trimmed);
+    if (!trimmed.length) {
+      try { localStorage.removeItem('vt:resume-queue'); } catch { /* ignore */ }
+    } else {
+      persistResume();
+    }
+  }, [persistResume]);
+  const playQueueIndex = useCallback((oneBasedIndex: number) => {
+    const list = queueRef.current;
+    if (!list.length || !Number.isFinite(oneBasedIndex)) return null;
+    const zeroBased = Math.max(0, Math.min(list.length - 1, Math.round(oneBasedIndex) - 1));
+    indexRef.current = zeroBased;
+    const target = list[zeroBased];
+    load(target);
+    persistResume(0);
+    return target;
+  }, [load, persistResume]);
+  const removeQueueIndex = useCallback((oneBasedIndex: number) => {
+    const list = queueRef.current;
+    if (!list.length || !Number.isFinite(oneBasedIndex)) return null;
+    const zeroBased = Math.round(oneBasedIndex) - 1;
+    if (zeroBased < 0 || zeroBased >= list.length) return null;
+    const removed = list[zeroBased];
+    const nextList = list.filter((_, idx) => idx !== zeroBased);
+    queueRef.current = nextList;
+    if (!nextList.length) {
+      indexRef.current = 0;
+      setQueue([]);
+      setCurrent(null);
+      setPlaying(false);
+      if (ready.current && player.current) {
+        try { player.current.stopVideo(); } catch { /* ignore */ }
+      }
+      try { localStorage.removeItem('vt:resume-queue'); } catch { /* ignore */ }
+      return removed;
+    }
+    if (zeroBased < indexRef.current) {
+      indexRef.current = Math.max(0, indexRef.current - 1);
+    } else if (zeroBased === indexRef.current) {
+      indexRef.current = Math.min(zeroBased, nextList.length - 1);
+      load(nextList[indexRef.current]);
+    }
+    setQueue(nextList);
+    persistResume();
+    return removed;
+  }, [load, persistResume]);
   const stepRef = useRef(step);
   stepRef.current = step;
   const loadRef = useRef(load);
@@ -372,5 +423,5 @@ export function usePlayer(initialVolume: number, autoplay: boolean, onPlayed: (s
     return () => { (['play', 'pause', 'stop', 'previoustrack', 'nexttrack', 'seekbackward', 'seekforward', 'seekto'] as MediaSessionAction[]).forEach(a => set(a, null)); };
   }, []);
 
-  return { host, current, queue, playing, shuffled, toggleShuffle, repeat, setRepeat, toggleRepeat, time, duration, volume, play, enqueue, toggle, pause, seek, getTime, setVolume, next: () => step(1), prev: () => step(-1) };
+  return { host, current, queue, playing, shuffled, toggleShuffle, repeat, setRepeat, toggleRepeat, time, duration, volume, play, enqueue, clearQueue, playQueueIndex, removeQueueIndex, toggle, pause, seek, getTime, setVolume, next: () => step(1), prev: () => step(-1) };
 }

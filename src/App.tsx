@@ -7,6 +7,8 @@ import Magnet from './components/Magnet';
 import PosterImage from './components/PosterImage';
 import FullscreenPlayer from './components/FullscreenPlayer';
 import Buddy, { type BuddyNavTarget } from './components/Buddy';
+import AssistantSettings from './components/AssistantSettings';
+import { type ValoExecutionContext, type ValoSiteActions } from './lib/buddy/executor';
 import { PlayIcon, PauseIcon, VolumeIcon, NextIcon, PreviousIcon } from './components/PlayerIcons';
 import Home from './Home';
 import Discover from './components/Discover';
@@ -45,16 +47,16 @@ export default function App() {
     scheme.addEventListener?.('change', onScheme);
     return () => scheme.removeEventListener?.('change', onScheme);
   }, []);
-  const [settings, setSettings] = useLocal<Settings>('vt:settings', { accent: ACCENTS[0], volume: 70, autoplay: true, theme: 'dark', compactPlayer: false, reduceMotion: false, ambientBackground: true, showHomeShelves: true, showGenres: true, showNavLabels: true, lyricsProvider: 'zarz', sleepTimer: 'off', skipUnavailable: true, keyboardShortcuts: true, lyricsAutoScroll: true, lyricsSyncOffset: 0, saveListeningHistory: true, keepScreenAwake: false, showRecentlyPlayed: true, lyricsFontSize: 'medium', lyricsAlignment: 'left', amoledBlack: false, highContrast: false, saveSearchHistory: true, resumeQueue: true, buddyEnabled: false, ...IMMERSIVE_LYRICS_DEFAULTS_FLAT });
+  const [settings, setSettings] = useLocal<Settings>('vt:settings', { accent: ACCENTS[0], volume: 70, autoplay: true, theme: 'dark', compactPlayer: false, reduceMotion: false, ambientBackground: true, showHomeShelves: true, showGenres: true, showNavLabels: true, lyricsProvider: 'zarz', sleepTimer: 'off', skipUnavailable: true, keyboardShortcuts: true, lyricsAutoScroll: true, lyricsSyncOffset: 0, saveListeningHistory: true, keepScreenAwake: false, showRecentlyPlayed: true, lyricsFontSize: 'medium', lyricsAlignment: 'left', amoledBlack: false, highContrast: false, saveSearchHistory: true, resumeQueue: true, buddyEnabled: false, valoOrbVisible: true, valoWakeMode: 'both', valoWakeChime: true, valoVoiceReply: false, valoListenTimeout: 10, valoLanguage: 'en-US', valoConfirmUnclear: true, valoAutoLoadAI: true, ...IMMERSIVE_LYRICS_DEFAULTS_FLAT });
   const [liked, setLiked] = useLocal<Song[]>('vt:liked', []);
   const [recent, setRecent] = useLocal<Song[]>('vt:recent', []);
   const [playlists, setPlaylists] = useLocal<Playlist[]>('vt:playlists', []);
   const [toast, setToast] = useState('');
   const lastAudibleVolume = useRef(settings.volume || 70);
   const [fullscreenPlayer, setFullscreenPlayer] = useState(false);
-  const [buddyOpen, setBuddyOpen] = useState(false);
   const [libraryModeRequest, setLibraryModeRequest] = useState<{ mode: 'playlists' | 'liked' | 'recent'; seq: number } | undefined>(undefined);
   const [fsViewRequest, setFsViewRequest] = useState<{ view: 'player' | 'lyrics' | 'kinetic'; seq: number } | undefined>(undefined);
+  const [settingsCategoryRequest, setSettingsCategoryRequest] = useState<{ category: 'appearance' | 'player' | 'playback' | 'lyrics' | 'home' | 'accessibility' | 'privacy' | 'assistant' | 'backup' | 'about'; seq: number } | undefined>(undefined);
   const toastTimer = useRef<number | undefined>(undefined);
   const footerRef = useRef<HTMLElement>(null);
   const notify = useCallback((message: string) => {
@@ -244,31 +246,266 @@ export default function App() {
   const song = player.current;
   const openFs = () => setFullscreenPlayer(true);
 
+  const valoSiteActions: ValoSiteActions = useMemo(() => ({
+    onToggleEnabled: value => setPreference('buddyEnabled', value),
+    onSearch: async (query, mode) => {
+      const data = await api<SearchData>('/api/search?q=' + encodeURIComponent(query));
+      const songs = (data.songs || []).filter(item => item.videoId);
+      if (songs.length) {
+        if (mode === 'queue') player.enqueue([songs[0]]);
+        else playWithFlight(songs[0], songs);
+      }
+      return songs;
+    },
+    onSearchMulti: async (tracks, mode) => {
+      const results = await Promise.all(
+        tracks.slice(0, 12).map(async (item) => {
+          try {
+            const data = await api<SearchData>('/api/search?q=' + encodeURIComponent(item.query));
+            return (data.songs || []).find((s) => s.videoId) ?? null;
+          } catch {
+            return null;
+          }
+        })
+      );
+      const picked = results.filter((item): item is Song => Boolean(item?.videoId));
+      if (!picked.length) return [];
+      const unique: Song[] = [];
+      const seen = new Set<string>();
+      for (const track of picked) {
+        if (!seen.has(track.videoId)) {
+          seen.add(track.videoId);
+          unique.push(track);
+        }
+      }
+      if (mode === 'queue') player.enqueue(unique);
+      else playWithFlight(unique[0], unique);
+      return unique;
+    },
+    onApplyTracks: (songs, mode) => {
+      const unique: Song[] = [];
+      const seen = new Set<string>();
+      for (const track of songs) {
+        if (track?.videoId && !seen.has(track.videoId)) {
+          seen.add(track.videoId);
+          unique.push(track);
+        }
+      }
+      if (!unique.length) return [];
+      if (mode === 'queue') player.enqueue(unique);
+      else playWithFlight(unique[0], unique);
+      return unique;
+    },
+    onDiscoverInspect: async query => {
+      try {
+        const data = await api<SearchData>('/api/search?q=' + encodeURIComponent(query));
+        return (data.songs || []).filter(item => item.videoId);
+      } catch {
+        return [];
+      }
+    },
+    onDiscoverSearch: query => {
+      setFullscreenPlayer(false);
+      setPendingSearch(query);
+      setTab(2);
+    },
+    onFindSimilar: async seed => {
+      const q = seed ? `${seed.artist} ${seed.name} similar mix` : 'discover fresh music mix';
+      setFullscreenPlayer(false);
+      setPendingSearch(q);
+      setTab(2);
+      try {
+        const data = await api<SearchData>('/api/search?q=' + encodeURIComponent(q));
+        return (data.songs || []).filter(item => item.videoId);
+      } catch {
+        return [];
+      }
+    },
+    onPause: player.pause,
+    onResume: () => { if (!player.playing) player.toggle(); },
+    onNext: player.next,
+    onPrevious: player.prev,
+    onRestartTrack: () => player.seek(0),
+    onSeekBy: seconds => player.seek(Math.max(0, Math.min(player.duration || Infinity, player.time + seconds))),
+    onSeekTo: target => {
+      if (target === 'halfway') {
+        if (player.duration > 0) player.seek(player.duration / 2);
+      } else {
+        player.seek(target);
+      }
+    },
+    onSetShuffle: value => {
+      const target = value === 'toggle' ? !player.shuffled : value;
+      if (target !== player.shuffled) player.toggleShuffle();
+      return target;
+    },
+    onSetRepeat: value => {
+      const nextRepeat = value === 'toggle' ? player.repeat !== 'one' : value;
+      player.setRepeat(nextRepeat ? 'one' : 'off');
+      return nextRepeat;
+    },
+    onVolume: delta => changeVolume(Math.max(0, Math.min(100, settings.volume + delta))),
+    onSetVolume: value => changeVolume(Math.max(0, Math.min(100, value))),
+    onMuteToggle: muted => {
+      if (muted) {
+        if (settings.volume > 0) lastAudibleVolume.current = settings.volume;
+        changeVolume(0);
+      } else {
+        changeVolume(lastAudibleVolume.current || 70);
+      }
+    },
+    onLike: value => {
+      if (!song) return;
+      const currentlyLiked = likedIds.has(song.videoId);
+      if (value === 'toggle' || value !== currentlyLiked) toggleLike(song);
+    },
+    onNavigate: (target: BuddyNavTarget) => {
+      if (target === 'home') { setFullscreenPlayer(false); setTab(0); }
+      else if (target === 'library') { setFullscreenPlayer(false); setTab(1); }
+      else if (target === 'playlists' || target === 'liked' || target === 'recent') {
+        setFullscreenPlayer(false);
+        setLibraryModeRequest(prev => ({ mode: target, seq: (prev?.seq ?? 0) + 1 }));
+        setTab(1);
+      }
+      else if (target === 'discover') { setFullscreenPlayer(false); setTab(2); }
+      else if (target === 'settings') { setFullscreenPlayer(false); setTab(3); }
+      else if (target.startsWith('settings_')) {
+        const cat = target.slice('settings_'.length) as 'appearance' | 'player' | 'playback' | 'lyrics' | 'home' | 'accessibility' | 'privacy' | 'assistant' | 'backup' | 'about';
+        setFullscreenPlayer(false);
+        setSettingsCategoryRequest(prev => ({ category: cat, seq: (prev?.seq ?? 0) + 1 }));
+        setTab(3);
+      }
+      else if (target === 'app' && showAppMenu) { setFullscreenPlayer(false); setTab(4); }
+      else if (target === 'minimize') { setFullscreenPlayer(false); }
+      else if (target === 'player' || target === 'lyrics' || target === 'lyrics3d') {
+        if (!song) return;
+        const viewName = target === 'lyrics3d' ? 'kinetic' : target;
+        setFsViewRequest(prev => ({ view: viewName, seq: (prev?.seq ?? 0) + 1 }));
+        setFullscreenPlayer(true);
+      }
+    },
+    onGoBack: () => {
+      if (fullscreenPlayer) setFullscreenPlayer(false);
+      else if (tab !== 0) setTab(0);
+    },
+    onRefreshHome: () => { setFullscreenPlayer(false); setTab(0); setHomeRefresh(n => n + 1); },
+    onSetTheme: value => setPreference('theme', value),
+    onSetAmoled: value => setPreference('amoledBlack', value === 'toggle' ? !settings.amoledBlack : value),
+    onSetCompactPlayer: value => setPreference('compactPlayer', value === 'toggle' ? !settings.compactPlayer : value),
+    onSetAmbient: value => setPreference('ambientBackground', value === 'toggle' ? !settings.ambientBackground : value),
+    onSetHighContrast: value => setPreference('highContrast', value === 'toggle' ? !settings.highContrast : value),
+    onSetReduceMotion: value => setPreference('reduceMotion', value === 'toggle' ? !settings.reduceMotion : value),
+    onSetAutoplay: value => setPreference('autoplay', value === 'toggle' ? !settings.autoplay : value),
+    onSetAccent: color => setPreference('accent', color),
+    onSetLyricsFontSize: value => setPreference('lyricsFontSize', value),
+    onSetLyricsAlignment: value => setPreference('lyricsAlignment', value),
+    onSetKl3dPreset: presetId => {
+      const preset = IMMERSIVE_PRESETS.find(p => p.id === presetId);
+      if (!preset) return;
+      const patch = configToFlatPatch(preset.config);
+      (Object.keys(patch) as Array<keyof Settings>).forEach(field => {
+        const val = patch[field];
+        if (val !== undefined) setPreference(field, val as Settings[typeof field]);
+      });
+    },
+    onSetSleepTimer: value => setPreference('sleepTimer', value),
+    onPlayCollection: collection => {
+      const source = collection === 'liked' ? liked : recent;
+      if (!source.length) return collection === 'liked' ? 'Your Liked Songs list is empty.' : 'Your Recently Played history is empty.';
+      playWithFlight(source[0], source);
+      return collection === 'liked' ? `Playing ${source.length} liked songs.` : `Playing ${source.length} recently played songs.`;
+    },
+    onPlaylistAction: (operation, name) => {
+      const cleanName = name.trim().slice(0, 48);
+      if (operation === 'create') {
+        const created: Playlist = { id: crypto.randomUUID(), name: cleanName, songs: song ? [song] : [], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
+        setPlaylists(items => [...items, created]);
+        return song ? `Created playlist “${cleanName}” with “${song.name}”.` : `Created empty playlist “${cleanName}”.`;
+      }
+      const match = playlists.find(p => p.name.toLowerCase() === cleanName.toLowerCase()) || playlists.find(p => p.name.toLowerCase().includes(cleanName.toLowerCase()));
+      if (!match) return `Playlist “${cleanName}” not found.`;
+      if (operation === 'addCurrent') {
+        if (!song) return 'Play a song first to add it to a playlist.';
+        if (match.songs.some(t => t.videoId === song.videoId)) return `“${song.name}” is already in “${match.name}”.`;
+        setPlaylists(items => items.map(p => p.id === match.id ? { ...p, songs: [...p.songs, song], updatedAt: new Date().toISOString() } : p));
+        return `Added “${song.name}” to “${match.name}”.`;
+      }
+      if (!match.songs.length) return `Playlist “${match.name}” has no songs yet.`;
+      playWithFlight(match.songs[0], match.songs);
+      return `Playing playlist “${match.name}” (${match.songs.length} songs).`;
+    },
+    onBuildPlaylist: (name, tracks, playAfter, openPlaylist) => {
+      const cleanName = name.trim().slice(0, 48) || 'Valo Mix';
+      const validTracks = tracks.filter(t => t?.videoId);
+      const existing = playlists.find(p => p.name.toLowerCase() === cleanName.toLowerCase());
+      let resultMsg = '';
+      if (existing) {
+        const merged = [...existing.songs];
+        const seen = new Set(merged.map(s => s.videoId));
+        let added = 0;
+        for (const t of validTracks) {
+          if (!seen.has(t.videoId)) { seen.add(t.videoId); merged.push(t); added += 1; }
+        }
+        setPlaylists(items => items.map(p => p.id === existing.id ? { ...p, songs: merged, updatedAt: new Date().toISOString() } : p));
+        if (playAfter && merged.length) playWithFlight(merged[0], merged);
+        resultMsg = `Updated playlist “${existing.name}” (+${added} track${added === 1 ? '' : 's'}, ${merged.length} total).`;
+      } else {
+        const created: Playlist = { id: crypto.randomUUID(), name: cleanName, songs: validTracks, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
+        setPlaylists(items => [...items, created]);
+        if (playAfter && validTracks.length) playWithFlight(validTracks[0], validTracks);
+        resultMsg = `Created playlist “${cleanName}” with ${validTracks.length} tracks.`;
+      }
+      if (openPlaylist) {
+        setFullscreenPlayer(false);
+        setLibraryModeRequest(prev => ({ mode: 'playlists', seq: (prev?.seq ?? 0) + 1 }));
+        setTab(1);
+      }
+      return resultMsg;
+    },
+    onClearQueue: player.clearQueue,
+    onPlayQueueIndex: player.playQueueIndex,
+    onRemoveQueueIndex: player.removeQueueIndex,
+  }), [changeVolume, fullscreenPlayer, liked, likedIds, player, playWithFlight, playlists, recent, setPlaylists, setPreference, settings.amoledBlack, settings.ambientBackground, settings.autoplay, settings.compactPlayer, settings.highContrast, settings.reduceMotion, settings.volume, showAppMenu, song, tab]);
+
+  const activeTabName: ValoExecutionContext['activeTab'] = tab === 1 ? 'library' : tab === 2 ? 'discover' : tab === 3 ? 'settings' : tab === 4 ? 'app' : 'home';
+  const activeKl3dPreset = useMemo(() => detectActivePresetId(immersiveConfig) || 'custom', [immersiveConfig]);
+
+  const valoExecContext: ValoExecutionContext = useMemo(() => ({
+    current: song,
+    queue: player.queue,
+    playing: player.playing,
+    shuffled: player.shuffled,
+    repeat: player.repeat,
+    volume: settings.volume,
+    time: player.time,
+    duration: player.duration,
+    isLiked: Boolean(song && likedIds.has(song.videoId)),
+    confirmUnclear: settings.valoConfirmUnclear,
+    activeTab: activeTabName,
+    fullscreenOpen: fullscreenPlayer,
+    playlists: playlists.map(p => ({ name: p.name, count: p.songs.length, sampleTracks: p.songs.slice(0, 3).map(s => s.name) })),
+    likedCount: liked.length,
+    likedSample: liked.slice(0, 4).map(s => `${s.name} (${s.artist})`),
+    recentCount: recent.length,
+    recentSample: recent.slice(0, 4).map(s => `${s.name} (${s.artist})`),
+    theme: settings.theme,
+    amoled: settings.amoledBlack,
+    accent: settings.accent,
+    kl3dPreset: activeKl3dPreset,
+    sleepTimer: settings.sleepTimer,
+  }), [activeKl3dPreset, activeTabName, fullscreenPlayer, liked, likedIds, player.duration, player.playing, player.queue, player.repeat, player.shuffled, player.time, playlists, recent, settings.accent, settings.amoledBlack, settings.sleepTimer, settings.theme, settings.valoConfirmUnclear, settings.volume, song]);
+
   return <div className="app" data-player-layout={settings.compactPlayer ? 'compact' : 'default'} data-reduce-motion={settings.reduceMotion ? 'true' : 'false'} data-ambient={settings.ambientBackground ? 'true' : 'false'}>
     {!onboardingDone && <div className="onboarding-overlay"><Onboarding accent={settings.accent} setAccent={value => setPreference('accent', value)} onBuddyChoice={value => setPreference('buddyEnabled', value)} onComplete={() => { localStorage.setItem('vt:onboarding-complete', 'true'); setOnboardingDone(true); }} /></div>}
     <header className="top">
       <button className="brand" onClick={() => { if (tab === 0) setHomeRefresh(n => n + 1); else setTab(0); }} aria-label="ValoTune home"><span className="logo"><img className="logo-bloub" src="/valotune-icon.svg" alt="" aria-hidden="true" /></span><span>valo<span className="brand-light">tune</span></span></button>
       <GooeyNav items={navItems} activeIndex={tab} onChange={index => { if (index === 0 && tab === 0) setHomeRefresh(n => n + 1); else setTab(index); }} color="var(--accent)" size="md" frame particleCount={16} spread={56} animationTime={700} timeVariance={220} gooeyness={0.8} wobble={0.75} hoverEffect className="top-nav" />
-      <button
-        className={`buddy-logo-toggle${buddyOpen || settings.buddyEnabled ? ' is-on' : ''}`}
-        type="button"
-        onClick={() => {
-          const nextOpen = !buddyOpen;
-          setBuddyOpen(nextOpen);
-          if (nextOpen && !settings.buddyEnabled) setPreference('buddyEnabled', true);
-        }}
-        aria-label={buddyOpen ? 'Close Buddy voice assistant' : 'Open Buddy voice assistant'}
-        aria-pressed={buddyOpen}
-        title={buddyOpen ? 'Close Buddy' : 'Open Buddy voice assistant & commands'}
-      >
-        <img src="/valotune-icon.svg" alt="" aria-hidden="true" />
-      </button>
     </header>
     <main className="content" key={tab}>
       {tab === 0 && <Home {...view} refreshToken={homeRefresh} likedList={liked} recent={recent} reduceMotion={settings.reduceMotion} showHomeShelves={settings.showHomeShelves} showGenres={settings.showGenres} showRecentlyPlayed={settings.showRecentlyPlayed} onExplore={term => { setPendingSearch(term); setTab(2); }} />}
       {tab === 1 && <Library {...view} likedList={liked} recent={recent} playlists={playlists} setPlaylists={setPlaylists} notify={notify} requestedMode={libraryModeRequest} />}
       {tab === 2 && <Discover {...view} notify={notify} initialQuery={pendingSearch} onConsumed={() => setPendingSearch('')} saveSearchHistory={settings.saveSearchHistory} />}
-      {tab === 3 && <SettingsView settings={settings} setPreference={setPreference} clear={() => { setLiked([]); setRecent([]); notify('Library cleared.'); }} notifySettingsCleared={() => notify('Search history cleared.')} notify={notify} />}
+      {tab === 3 && <SettingsView settings={settings} setPreference={setPreference} clear={() => { setLiked([]); setRecent([]); notify('Library cleared.'); }} notifySettingsCleared={() => notify('Search history cleared.')} notify={notify} requestedCategory={settingsCategoryRequest} siteActions={valoSiteActions} execContext={valoExecContext} />}
       {tab === 4 && showAppMenu && <AppDownloads />}
     </main>
     <div className="yt-host" aria-hidden="true"><div ref={player.host} /></div>
@@ -295,110 +532,15 @@ export default function App() {
     {fullscreenPlayer && song && <FullscreenPlayer player={player} song={song} liked={likedIds.has(song.videoId)} onLike={() => toggleLike(song)} playlists={playlists} onAddToPlaylist={(playlistId) => { setPlaylists(items => items.map(item => item.id === playlistId && !item.songs.some(track => track.videoId === song.videoId) ? { ...item, songs: [...item.songs, song], updatedAt: new Date().toISOString() } : item)); notify('Added to playlist.'); }} onCreatePlaylist={(name) => { const clean = name.trim().slice(0, 48); if (!clean) return; const created = { id: crypto.randomUUID(), name: clean, songs: [song], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }; setPlaylists(items => [...items, created]); notify(`Created “${clean}” and added the song.`); }} volume={settings.volume} onVolume={changeVolume} provider={settings.lyricsProvider} lyricsAutoScroll={settings.lyricsAutoScroll} lyricsSyncOffset={settings.lyricsSyncOffset} lyricsFontSize={settings.lyricsFontSize} lyricsAlignment={settings.lyricsAlignment} accentColor={activePalette.primary} themeMode={theme} amoled={settings.amoledBlack && theme === 'dark'} immersiveConfig={immersiveConfig} requestedView={fsViewRequest?.view} requestedViewSeq={fsViewRequest?.seq} onClose={() => setFullscreenPlayer(false)} />}
     <Buddy
       enabled={settings.buddyEnabled}
-      open={buddyOpen}
-      onOpenChange={setBuddyOpen}
-      onToggleEnabled={value => setPreference('buddyEnabled', value)}
-      onSearch={async (query, mode) => {
-        const data = await api<SearchData>('/api/search?q=' + encodeURIComponent(query));
-        const songs = (data.songs || []).filter(item => item.videoId);
-        if (songs.length) {
-          if (mode === 'queue') player.enqueue(songs);
-          else playWithFlight(songs[0], songs);
-        }
-        return songs;
-      }}
-      onDiscoverSearch={query => {
-        setFullscreenPlayer(false);
-        setPendingSearch(query);
-        setTab(2);
-      }}
-      onFindSimilar={async seed => {
-        const q = seed ? `${seed.artist} ${seed.name} similar mix` : 'discover fresh music mix';
-        setFullscreenPlayer(false);
-        setPendingSearch(q);
-        setTab(2);
-        try {
-          const data = await api<SearchData>('/api/search?q=' + encodeURIComponent(q));
-          return (data.songs || []).filter(item => item.videoId);
-        } catch {
-          return [];
-        }
-      }}
-      onPause={player.pause}
-      onResume={() => { if (!player.playing) player.toggle(); }}
-      onNext={player.next}
-      onPrevious={player.prev}
-      onRestartTrack={() => player.seek(0)}
-      onSeekBy={seconds => player.seek(Math.max(0, Math.min(player.duration || Infinity, player.time + seconds)))}
-      onSeekTo={target => {
-        if (target === 'halfway') {
-          if (player.duration > 0) player.seek(player.duration / 2);
-        } else {
-          player.seek(target);
-        }
-      }}
-      onSetShuffle={value => {
-        const target = value === 'toggle' ? !player.shuffled : value;
-        if (target !== player.shuffled) player.toggleShuffle();
-        return target;
-      }}
-      onSetRepeat={value => {
-        const nextRepeat = value === 'toggle' ? player.repeat !== 'one' : value;
-        player.setRepeat(nextRepeat ? 'one' : 'off');
-        return nextRepeat;
-      }}
-      onVolume={delta => changeVolume(Math.max(0, Math.min(100, settings.volume + delta)))}
-      onSetVolume={value => changeVolume(Math.max(0, Math.min(100, value)))}
-      onMuteToggle={muted => {
-        if (muted) {
-          if (settings.volume > 0) lastAudibleVolume.current = settings.volume;
-          changeVolume(0);
-        } else {
-          changeVolume(lastAudibleVolume.current || 70);
-        }
-      }}
-      onLike={value => {
-        if (!song) return;
-        const currentlyLiked = likedIds.has(song.videoId);
-        if (value === 'toggle' || value !== currentlyLiked) toggleLike(song);
-      }}
-      onNavigate={(target: BuddyNavTarget) => {
-        if (target === 'home') { setFullscreenPlayer(false); setTab(0); }
-        else if (target === 'library') { setFullscreenPlayer(false); setTab(1); }
-        else if (target === 'playlists' || target === 'liked' || target === 'recent') {
-          setFullscreenPlayer(false);
-          setLibraryModeRequest(prev => ({ mode: target, seq: (prev?.seq ?? 0) + 1 }));
-          setTab(1);
-        }
-        else if (target === 'discover') { setFullscreenPlayer(false); setTab(2); }
-        else if (target === 'settings') { setFullscreenPlayer(false); setTab(3); }
-        else if (target === 'minimize') { setFullscreenPlayer(false); }
-        else if (target === 'player' || target === 'lyrics' || target === 'lyrics3d') {
-          if (!song) return;
-          const viewName = target === 'lyrics3d' ? 'kinetic' : target;
-          setFsViewRequest(prev => ({ view: viewName, seq: (prev?.seq ?? 0) + 1 }));
-          setFullscreenPlayer(true);
-        }
-      }}
-      onGoBack={() => {
-        if (fullscreenPlayer) setFullscreenPlayer(false);
-        else if (tab !== 0) setTab(0);
-      }}
-      onRefreshHome={() => { setFullscreenPlayer(false); setTab(0); setHomeRefresh(n => n + 1); }}
-      onSetTheme={value => setPreference('theme', value)}
-      onSetAmoled={value => setPreference('amoledBlack', value === 'toggle' ? !settings.amoledBlack : value)}
-      onSetCompactPlayer={value => setPreference('compactPlayer', value === 'toggle' ? !settings.compactPlayer : value)}
-      onSetAmbient={value => setPreference('ambientBackground', value === 'toggle' ? !settings.ambientBackground : value)}
-      onSetSleepTimer={value => setPreference('sleepTimer', value)}
-      current={song}
-      queue={player.queue}
-      playing={player.playing}
-      shuffled={player.shuffled}
-      repeat={player.repeat}
-      volume={settings.volume}
-      time={player.time}
-      duration={player.duration}
-      isLiked={Boolean(song && likedIds.has(song.videoId))}
+      orbVisible={settings.valoOrbVisible}
+      wakeMode={settings.valoWakeMode}
+      wakeChime={settings.valoWakeChime}
+      voiceReply={settings.valoVoiceReply}
+      listenTimeout={settings.valoListenTimeout}
+      speechLang={settings.valoLanguage}
+      autoLoadAI={settings.valoAutoLoadAI}
+      {...valoSiteActions}
+      {...valoExecContext}
     />
     {toast && <div className="toast" role="status">{toast}</div>}
   </div>;
@@ -433,7 +575,7 @@ function Onboarding({ accent, setAccent, onBuddyChoice, onComplete }: { accent: 
     }
     setStep(current => Math.min(6, current + 1));
   };
-  const titles = ['Welcome', 'A better listening experience', 'Your colour', 'Your name', 'A note from the creator', 'Meet Buddy', 'You’re all set'];
+  const titles = ['Welcome', 'A better listening experience', 'Your colour', 'Your name', 'A note from the creator', 'Meet Valo', 'You’re all set'];
   return <main className="onboarding" style={{ '--onboard-accent': accent } as CSSProperties}>
     <div className="onboard-top"><span className="onboard-brand"><img src="/valotune-icon.svg" alt="" /> valo<span>tune</span></span><span className="onboard-count">{step + 1} / 7</span></div>
     <div className="onboard-progress" aria-label={`Step ${step + 1} of 7`}>{titles.map((title, i) => <i key={title} className={i <= step ? 'complete' : ''} />)}</div>
@@ -444,7 +586,7 @@ function Onboarding({ accent, setAccent, onBuddyChoice, onComplete }: { accent: 
       {step === 2 && <div><h1>Choose your <em>accent colour.</em></h1><p>Pick the colour you want to see across your player and controls.</p><div className="onboard-colours">{colours.map(colour => <button key={colour} type="button" style={{ background: colour }} className={accent.toLowerCase() === colour.toLowerCase() ? 'selected' : ''} aria-label={`Choose ${colour}`} aria-pressed={accent.toLowerCase() === colour.toLowerCase()} onClick={() => { setAccent(colour); setChoiceConfirmed(true); }} />)}</div>{choiceConfirmed && <p className="onboard-confirm">Great choice! That colour is yours.</p>}</div>}
       {step === 3 && <div><h1>What should we <em>call you?</em></h1><p>Choose a name for your ValoTune welcome. It stays on this device.</p><input className="onboard-name" value={name} maxLength={24} autoFocus placeholder="Your name" onChange={event => setName(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && name.trim()) next(); }} /></div>}
       {step === 4 && <div className="onboard-creator"><h1>A little about <em>the creator.</em></h1><p className="creator-copy">ValoTune is made by <b>Snappy / Girish</b>.</p><p className="creator-copy">I use AI to build useful websites and apps that help people escape privacy tracking and adware. I also make manual changes as I learn, experiment, and improve along the way.</p><p className="creator-signoff">Built independently, improved continuously.</p><div className="reading-timer">{secondsLeft > 0 ? `Please take a moment to read · ${secondsLeft}s` : 'Thanks for reading.'}</div></div>}
-      {step === 5 && <div className="onboard-buddy"><img src="/valotune-icon.svg" alt="Buddy mascot" /><h1>Meet <em>Buddy.</em></h1><p>A hands-free voice assistant that wakes when you say “Hey Buddy”. Instant commands run offline, with optional in-browser Qwen2.5 0.5B intelligence on WebGPU—no API keys needed.</p><div className="onboard-buddy-actions"><button type="button" className={buddyChoice ? 'selected' : ''} onClick={() => { setBuddyChoice(true); onBuddyChoice(true); }}>Enable Buddy</button><button type="button" className={!buddyChoice ? 'selected' : ''} onClick={() => { setBuddyChoice(false); onBuddyChoice(false); }}>Not now</button></div><small>Requires microphone permission. ValoTune does not record or store microphone audio. Your browser’s speech-recognition service may process audio to transcribe it.</small></div>}
+      {step === 5 && <div className="onboard-buddy"><img src="/valotune-icon.svg" alt="Valo mascot" /><h1>Meet <em>Valo.</em></h1><p>A hands-free AI voice assistant with full site access that wakes when you say “Hey Val” or “Hey Valo”, with optional local Qwen2.5 0.5B intelligence on WebGPU—no API keys needed.</p><div className="onboard-buddy-actions"><button type="button" className={buddyChoice ? 'selected' : ''} onClick={() => { setBuddyChoice(true); onBuddyChoice(true); }}>Enable Valo</button><button type="button" className={!buddyChoice ? 'selected' : ''} onClick={() => { setBuddyChoice(false); onBuddyChoice(false); }}>Not now</button></div><small>Requires microphone permission. ValoTune does not record or store microphone audio. You can also tap the bottom Valo orb or test AI commands in Settings anytime.</small></div>}
       {step === 6 && <div className="onboard-welcome"><div className="onboard-ready">♫</div><h1>Welcome, <em>{name.trim() || 'listener'}</em>, to ValoTune!</h1><p>Your setup is complete. Find something worth listening to.</p></div>}
       {settingUp && <div className="onboard-loading"><span className="onboard-spinner" /><b>Setting up your profile…</b><small>This may take a few seconds.</small></div>}
     </section>
@@ -524,7 +666,7 @@ function Library({ play, toggle, liked, toggleLike, currentId, playing, likedLis
   </section>;
 }
 
-function SettingsView({ settings, setPreference, clear, notifySettingsCleared, notify }: { settings: Settings; setPreference: <K extends keyof Settings>(field: K, value: Settings[K]) => void; clear: () => void; notifySettingsCleared: () => void; notify: (message: string) => void }) {
+function SettingsView({ settings, setPreference, clear, notifySettingsCleared, notify, requestedCategory, siteActions, execContext }: { settings: Settings; setPreference: <K extends keyof Settings>(field: K, value: Settings[K]) => void; clear: () => void; notifySettingsCleared: () => void; notify: (message: string) => void; requestedCategory?: { category: 'appearance' | 'player' | 'playback' | 'lyrics' | 'home' | 'accessibility' | 'privacy' | 'assistant' | 'backup' | 'about'; seq: number }; siteActions: ValoSiteActions; execContext: ValoExecutionContext }) {
   const categories = [
     { id: 'appearance', label: 'Appearance', hint: 'Theme, colour and ambience', icon: '◐' },
     { id: 'player', label: 'Player', hint: 'Player layout and controls', icon: '♫' },
@@ -533,7 +675,7 @@ function SettingsView({ settings, setPreference, clear, notifySettingsCleared, n
     { id: 'home', label: 'Home and Discover', hint: 'Shelves and music discovery', icon: '⌂' },
     { id: 'accessibility', label: 'Accessibility', hint: 'Motion and comfort', icon: '◉' },
     { id: 'privacy', label: 'Privacy and Data', hint: 'Local data and reset controls', icon: '⌑' },
-    { id: 'assistant', label: 'Assistant', hint: 'Buddy voice controls and microphone', icon: '◉' },
+    { id: 'assistant', label: 'Assistant', hint: 'Valo AI controls, test chat & microphone', icon: '✦' },
     { id: 'backup', label: 'Backup and Sync', hint: 'Export and move your data', icon: '⇧' },
     { id: 'about', label: 'About', hint: 'Version, credits and information', icon: 'ⓘ' },
   ] as const;
@@ -545,6 +687,9 @@ function SettingsView({ settings, setPreference, clear, notifySettingsCleared, n
   const [active, setActive] = useState<CategoryId | null>(routeCategory);
   const [lyricsTab, setLyricsTab] = useState<'normal' | 'immersive'>('normal');
   const [query, setQuery] = useState('');
+  useEffect(() => {
+    if (requestedCategory) setActive(requestedCategory.category);
+  }, [requestedCategory]);
   useEffect(() => {
     const sync = () => setActive(routeCategory());
     window.addEventListener('popstate', sync);
@@ -571,7 +716,7 @@ function SettingsView({ settings, setPreference, clear, notifySettingsCleared, n
     setPreference('ambientBackground', true); setPreference('showHomeShelves', true); setPreference('showGenres', true);
     setPreference('showNavLabels', true); setPreference('lyricsProvider', 'zarz');
     setPreference('sleepTimer', 'off'); setPreference('skipUnavailable', true); setPreference('keyboardShortcuts', true);
-    setPreference('lyricsAutoScroll', true); setPreference('lyricsSyncOffset', 0); setPreference('saveListeningHistory', true); setPreference('keepScreenAwake', false); setPreference('showRecentlyPlayed', true); setPreference('lyricsFontSize', 'medium'); setPreference('lyricsAlignment', 'left'); setPreference('amoledBlack', false); setPreference('highContrast', false); setPreference('saveSearchHistory', true); setPreference('resumeQueue', true); setPreference('buddyEnabled', false);
+    setPreference('lyricsAutoScroll', true); setPreference('lyricsSyncOffset', 0); setPreference('saveListeningHistory', true); setPreference('keepScreenAwake', false); setPreference('showRecentlyPlayed', true); setPreference('lyricsFontSize', 'medium'); setPreference('lyricsAlignment', 'left'); setPreference('amoledBlack', false); setPreference('highContrast', false); setPreference('saveSearchHistory', true); setPreference('resumeQueue', true); setPreference('buddyEnabled', false); setPreference('valoOrbVisible', true); setPreference('valoWakeMode', 'both'); setPreference('valoWakeChime', true); setPreference('valoVoiceReply', false); setPreference('valoListenTimeout', 10); setPreference('valoLanguage', 'en-US'); setPreference('valoConfirmUnclear', true); setPreference('valoAutoLoadAI', true);
     applyImmersivePatch(IMMERSIVE_LYRICS_DEFAULTS_FLAT);
   };
   const toggle = (label: string, description: string, field: 'compactPlayer' | 'reduceMotion' | 'ambientBackground' | 'amoledBlack' | 'highContrast' | 'saveSearchHistory' | 'showHomeShelves' | 'showGenres' | 'showNavLabels' | 'autoplay' | 'skipUnavailable' | 'keyboardShortcuts' | 'lyricsAutoScroll' | 'saveListeningHistory' | 'keepScreenAwake' | 'showRecentlyPlayed' | 'resumeQueue' | 'buddyEnabled' | 'kl3dNeonEnabled' | 'kl3dStrokeEnabled' | 'kl3dBgDots' | 'kl3dDockAutoHide') => (
@@ -703,7 +848,7 @@ function SettingsView({ settings, setPreference, clear, notifySettingsCleared, n
       {row('Clear library', 'Remove liked songs and listening history from this browser.', <button className="btn danger-btn" onClick={() => { if (window.confirm('Clear liked songs and listening history from this browser?')) clear(); }}>Clear data</button>)}
       {row('Reset preferences', 'Restore the default appearance and playback options.', <button className="btn danger-btn" onClick={resetPreferences}>Reset settings</button>)}
     </div></>,
-    assistant: <>{toggle('Enable Buddy', 'Listen strictly for “Hey Buddy” while this setting is on. Requires microphone permission and a browser that supports speech recognition.', 'buddyEnabled')}<div className="buddy-privacy-note"><b>Privacy, Wake Word, and Local AI</b><p>Buddy only wakes up when you say “Hey Buddy”, then listens for your command just like a hands-free assistant. ValoTune never records or uploads microphone audio; speech-to-text uses your browser’s speech service.</p><p>Optional local intelligence (Qwen2.5 0.5B Instruct via WebLLM & WebGPU) runs completely inside your browser and is cached locally after download—no OpenAI or Gemini API key is required.</p></div></>,
+    assistant: <AssistantSettings settings={settings} setPreference={setPreference} siteActions={siteActions} execContext={execContext} />,
     backup: <DeviceSync notify={notify} />,
     about: <div className="settings-about"><b>ValoTune</b><p>Ad-free online music player.</p><p>ValoTune uses YouTube Music search and the YouTube player. Playback availability depends on YouTube, regional restrictions, and the track.</p><p>Settings are saved locally in this browser.</p><p>Built by Snappy / Girish.</p></div>,
   };
@@ -711,7 +856,7 @@ function SettingsView({ settings, setPreference, clear, notifySettingsCleared, n
     appearance: 'theme accent colour ambient background amoled black oled', player: 'compact player controls layout keep screen awake display wake lock',
     playback: 'volume autoplay next song sleep timer skip unavailable remember queue position resume', lyrics: 'lyrics source lrclib youtube music zarz liriqo sync offset auto scroll font size alignment normal immersive 3d space zoom perspective depth spacing spread tilt camera speed glide float easing effects glow glitch neon stroke blur monochrome aurora oled vignette cinema presets',
     home: 'music shelves explore mood genres discover recently played', accessibility: 'reduce animations motion high contrast keyboard shortcuts',
-    privacy: 'clear library data reset preferences search history privacy', assistant: 'buddy voice assistant microphone wake word speech recognition commands', backup: 'backup sync export import',
+    privacy: 'clear library data reset preferences search history privacy', assistant: 'valo val buddy voice assistant microphone wake word hey val local ai qwen test chat orb commands', backup: 'backup sync export import',
     about: 'version credits information youtube',
   };
   const visible = categories.filter(item => !query.trim() || (item.label + ' ' + item.hint + ' ' + keywords[item.id]).toLowerCase().includes(query.toLowerCase()));

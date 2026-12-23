@@ -31,7 +31,7 @@ test('parseAndValidateBuddyAIJson rejects malformed JSON and downgrades unknown 
   assert.equal(Object.prototype.hasOwnProperty.call(badIntent?.parameters ?? {}, '__proto__'), false);
 });
 
-test('validateIntentToBuddyAction maps Step 5 AI outputs strictly to allowlisted ValoTune actions', () => {
+test('validateIntentToBuddyAction maps single, multi-song, full-site settings, sequence, and confirm intents safely', () => {
   const map = (json: string) => {
     const parsed = parseAndValidateBuddyAIJson(json);
     assert.ok(parsed);
@@ -45,39 +45,54 @@ test('validateIntentToBuddyAction maps Step 5 AI outputs strictly to allowlisted
     { type: 'navigate', target: 'lyrics3d' }
   );
   assert.deepEqual(
-    map('{"intent":"OPEN_VIEW","parameters":{"view":"lyrics"},"response":"Showing lyrics."}'),
-    { type: 'navigate', target: 'lyrics' }
+    map('{"intent":"OPEN_VIEW","parameters":{"view":"settings_assistant"},"response":"Opening assistant settings."}'),
+    { type: 'navigate', target: 'settings_assistant' }
   );
   assert.deepEqual(
-    map('{"intent":"PLAY","parameters":{"query":"3D"},"response":"Playing 3D."}'),
-    { type: 'searchPlay', query: '3D', mode: 'play' }
+    map('{"intent":"PLAY_MULTI","parameters":{"tracks":[{"song":"Dynamite","artist":"BTS"},{"song":"3D","artist":"Jungkook"}]},"response":"Playing mix."}'),
+    {
+      type: 'playMulti',
+      mode: 'play',
+      tracks: [
+        { query: 'Dynamite BTS', label: 'Dynamite · BTS' },
+        { query: '3D Jungkook', label: '3D · Jungkook' },
+      ],
+    }
   );
   assert.deepEqual(
-    map('{"intent":"PLAY","parameters":{"song":"3D","artist":"Jungkook"},"response":"Playing 3D by Jungkook."}'),
-    { type: 'searchPlay', query: '3D Jungkook', mode: 'play' }
-  );
-  assert.deepEqual(map('{"intent":"PAUSE","parameters":{},"response":"Paused."}'), { type: 'pause' });
-  assert.deepEqual(map('{"intent":"RESTART","parameters":{},"response":"Restarting."}'), { type: 'restart' });
-  assert.deepEqual(map('{"intent":"SIMILAR","parameters":{},"response":"Finding similar songs."}'), {
-    type: 'similarMusic',
-  });
-  assert.deepEqual(map('{"intent":"WHATS_NEXT","parameters":{},"response":"Checking queue."}'), {
-    type: 'whatsNext',
-  });
-  assert.deepEqual(
-    map('{"intent":"VOLUME","parameters":{"direction":"down","delta":-10},"response":"Turning down."}'),
-    { type: 'volumeDelta', delta: -10 }
+    map('{"intent":"SET_SETTING","parameters":{"setting":"amoled","value":true},"response":"AMOLED on."}'),
+    { type: 'amoled', value: true }
   );
   assert.deepEqual(
-    map('{"intent":"VOLUME","parameters":{"level":500},"response":"Setting max."}'),
-    { type: 'volumeSet', value: 100 }
-  );
-  assert.deepEqual(
-    map('{"intent":"DISCOVER","parameters":{"query":"peaceful relaxing music","mode":"play"},"response":"Playing peaceful music."}'),
-    { type: 'searchPlay', query: 'peaceful relaxing music', mode: 'play' }
+    map('{"intent":"SEQUENCE","parameters":{"steps":[{"intent":"PAUSE","parameters":{}},{"intent":"OPEN_VIEW","parameters":{"view":"home"}}]},"response":"Done."}'),
+    {
+      type: 'sequence',
+      steps: [{ type: 'pause' }, { type: 'navigate', target: 'home' }],
+    }
   );
   assert.deepEqual(
     map('{"intent":"OPEN_VIEW","parameters":{"view":"javascript:alert(1)"},"response":"Bad view."}'),
     { type: 'unknown', response: 'Which screen would you like to open?' }
   );
+  assert.deepEqual(
+    map('{"intent":"CHAT","parameters":{"message":"Hi! I am Valo."},"response":"Hi! I am Valo."}'),
+    { type: 'chat', message: 'Hi! I am Valo.' }
+  );
+  assert.deepEqual(
+    map('{"intent":"INSPECT","parameters":{"target":"playlists"},"response":"Checking playlists."}'),
+    { type: 'inspectState', target: 'playlists' }
+  );
+  assert.deepEqual(
+    map('{"intent":"BUILD_PLAYLIST","parameters":{"name":"Focus","query":"deep focus beats","count":99,"play":true},"response":"Building."}'),
+    { type: 'playlistBuild', name: 'Focus', query: 'deep focus beats', count: 12, playAfter: true, openPlaylist: true }
+  );
+  assert.deepEqual(
+    map('{"intent":"DISCOVER","parameters":{"query":"chill lofi","count":3,"mode":"queue","openDiscover":true},"response":"Finding."}'),
+    { type: 'discoverPick', query: 'chill lofi', count: 3, mode: 'queue', openDiscover: true }
+  );
+  assert.deepEqual(
+    map('{"intent":"REMOVE_FROM_QUEUE","parameters":{"index":2},"response":"Removing."}'),
+    { type: 'removeQueueIndex', index: 2 }
+  );
 });
+

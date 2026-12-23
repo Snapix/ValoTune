@@ -25,13 +25,11 @@ const RIPPLE_SELECTOR = [
   '.discover-dropdown-row',
   '.discover-genre-tile',
   '.discover-artist-card',
-  '.buddy-commands-btn',
-  '.buddy-quick-btn',
-  '.buddy-category-tabs button',
-  '.buddy-catalog-item',
-  '.buddy-icon-btn',
-  '.buddy-ai-action',
-  '.buddy-wake-btn',
+  '.valo-mini-btn',
+  '.valo-confirm-btn',
+  '.assistant-prompt-btn',
+  '.assistant-category-tabs button',
+  '.assistant-catalog-item',
 ].join(',');
 
 /**

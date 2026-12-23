@@ -80,7 +80,7 @@ export async function startLoadValoAI(): Promise<BuddyAIStatus> {
       return 'unsupported';
     }
     if (isBuddyAILoaded()) {
-      setState({ status: 'ready', progress: 1, progressText: 'Valo Ready · ${getBuddyAIModelLabel()} active', cached: true, error: '' });
+      setState({ status: 'ready', progress: 1, progressText: `Valo Ready · ${getBuddyAIModelLabel()} active`, cached: true, error: '' });
       return 'ready';
     }
     setState({ status: 'downloading', progress: 0.02, progressText: `Connecting ${getBuddyAIModelLabel()} (WebGPU)…`, error: '' });
@@ -95,7 +95,7 @@ export async function startLoadValoAI(): Promise<BuddyAIStatus> {
       setState({
         status: 'ready',
         progress: 1,
-        progressText: 'Valo Ready · ${getBuddyAIModelLabel()} active',
+        progressText: `Valo Ready · ${getBuddyAIModelLabel()} active`,
         cached: true,
         error: '',
       });

@@ -97,27 +97,6 @@ export interface ValoDispatchResult {
   };
 }
 
-function buildAIContextString(ctx: ValoExecutionContext): string {
-  const queuePreview = (ctx.queue ?? [])
-    .slice(0, 6)
-    .map((s, idx) => `${idx + 1}. ${s.name} (${s.artist})`)
-    .join('; ');
-  const playlistPreview = (ctx.playlists ?? [])
-    .slice(0, 8)
-    .map((p) => `${p.name} (${p.count})`)
-    .join(', ');
-
-  return [
-    `Active UI: ${ctx.fullscreenOpen ? 'Fullscreen Player / Lyrics' : ctx.activeTab || 'home'}`,
-    `Current song: ${ctx.current ? `${ctx.current.name} by ${ctx.current.artist}` : 'none'}`,
-    `Playing: ${ctx.playing}, Shuffle: ${ctx.shuffled}, Repeat: ${ctx.repeat}, Volume: ${ctx.volume}%`,
-    `Queue (${ctx.queue?.length ?? 0} tracks): ${queuePreview || 'empty'}`,
-    `Playlists (${ctx.playlists?.length ?? 0}): ${playlistPreview || 'none yet'}`,
-    `Liked songs: ${ctx.likedCount ?? 0} | Recently played: ${ctx.recentCount ?? 0}`,
-    `Theme: ${ctx.theme || 'dark'}, AMOLED: ${Boolean(ctx.amoled)}, 3D Preset: ${ctx.kl3dPreset || 'cinematic'}`,
-    'Runtime AI: Built-in Valo Agent',
-  ].join('\n');
-}
 
 /**
  * Resolves user speech or text using the built-in deterministic command and agent engines.

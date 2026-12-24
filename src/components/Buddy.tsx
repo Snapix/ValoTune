@@ -10,7 +10,6 @@ import {
   type BuddyNavTarget,
   type ConfirmOption,
 } from '../utils/buddyCommands';
-import { probeValoAICache } from '../lib/buddy/ai-store';
 import {
   dispatchValoAction,
   interpretValoCommand,
@@ -31,7 +30,6 @@ type Props = ValoSiteActions &
     voiceReply: boolean;
     listenTimeout: 6 | 10 | 15;
     speechLang: string;
-    autoLoadAI: boolean;
   };
 
 type SpeechAlternative = { transcript?: string; confidence?: number };
@@ -89,7 +87,6 @@ export default function Buddy(props: Props) {
     listenTimeout,
     speechLang,
     confirmUnclear,
-    autoLoadAI,
     current,
     queue = [],
     playing,
@@ -199,11 +196,6 @@ export default function Buddy(props: Props) {
       volume,
     ]
   );
-
-  // Warm up cached WebLLM Qwen model cleanly on background if enabled
-  useEffect(() => {
-    void probeValoAICache(autoLoadAI);
-  }, [autoLoadAI]);
 
   const scheduleAutoHide = useCallback(
     (ms: number) => {
@@ -340,7 +332,7 @@ export default function Buddy(props: Props) {
         }
 
         setOrbPhase('executing');
-        setStatusLabel(interpreted.source === 'qwen-ai' ? 'Executing AI command…' : 'Executing…');
+        setStatusLabel('Executing…');
 
         const res = await dispatchValoAction(interpreted.action, props, execCtx, interpreted.aiResponse);
         if (res.toolSteps?.length) setToolTrace(res.toolSteps);

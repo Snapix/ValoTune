@@ -41,7 +41,6 @@ export interface Settings {
   valoListenTimeout: 6 | 10 | 15;
   valoLanguage: string;
   valoConfirmUnclear: boolean;
-  valoAutoLoadAI: boolean;
   // Immersive 3D space lyrics settings
   kl3dZoom: number;
   kl3dPerspective: number;

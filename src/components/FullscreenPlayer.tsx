@@ -42,6 +42,7 @@ export default function FullscreenPlayer({
   accentColor,
   themeMode = 'dark',
   amoled = false,
+  playerControls = 'sling',
   immersiveConfig,
   requestedView,
   requestedViewSeq,
@@ -64,6 +65,7 @@ export default function FullscreenPlayer({
   accentColor?: string;
   themeMode?: 'dark' | 'light';
   amoled?: boolean;
+  playerControls?: Settings['playerControls'];
   immersiveConfig?: Partial<ImmersiveLyricsConfig>;
   requestedView?: 'player' | 'lyrics' | 'kinetic';
   requestedViewSeq?: number;
@@ -199,6 +201,7 @@ export default function FullscreenPlayer({
           onToggleLike={onLike}
           onOpenPlaylist={() => setPlaylistPicker(true)}
           onToggleShuffle={player.toggleShuffle ?? (() => setLocalShuffled((prev) => !prev))}
+          controlMode={playerControls}
         />
 
         <div className="m3p-lyrics-col">

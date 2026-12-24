@@ -13,6 +13,7 @@ export interface Settings {
   autoplay: boolean;
   theme: 'dark' | 'light' | 'system';
   compactPlayer: boolean;
+  playerControls: 'sling' | 'material';
   reduceMotion: boolean;
   ambientBackground: boolean;
   showHomeShelves: boolean;

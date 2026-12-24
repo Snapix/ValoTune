@@ -48,7 +48,7 @@ export default function App() {
     scheme.addEventListener?.('change', onScheme);
     return () => scheme.removeEventListener?.('change', onScheme);
   }, []);
-  const [settings, setSettings] = useLocal<Settings>('vt:settings', { accent: ACCENTS[0], volume: 70, autoplay: true, theme: 'dark', compactPlayer: false, reduceMotion: false, ambientBackground: true, showHomeShelves: true, showGenres: true, showNavLabels: true, lyricsProvider: 'auto', sleepTimer: 'off', skipUnavailable: true, keyboardShortcuts: true, lyricsAutoScroll: true, lyricsSyncOffset: 0, saveListeningHistory: true, keepScreenAwake: false, showRecentlyPlayed: true, lyricsFontSize: 'medium', lyricsAlignment: 'left', amoledBlack: false, highContrast: false, saveSearchHistory: true, resumeQueue: true, buddyEnabled: false, valoOrbVisible: true, valoWakeMode: 'both', valoWakeChime: true, valoVoiceReply: false, valoListenTimeout: 10, valoLanguage: 'en-US', valoConfirmUnclear: true, ...IMMERSIVE_LYRICS_DEFAULTS_FLAT });
+  const [settings, setSettings] = useLocal<Settings>('vt:settings', { accent: ACCENTS[0], volume: 70, autoplay: true, theme: 'dark', compactPlayer: false, playerControls: 'sling', reduceMotion: false, ambientBackground: true, showHomeShelves: true, showGenres: true, showNavLabels: true, lyricsProvider: 'auto', sleepTimer: 'off', skipUnavailable: true, keyboardShortcuts: true, lyricsAutoScroll: true, lyricsSyncOffset: 0, saveListeningHistory: true, keepScreenAwake: false, showRecentlyPlayed: true, lyricsFontSize: 'medium', lyricsAlignment: 'left', amoledBlack: false, highContrast: false, saveSearchHistory: true, resumeQueue: true, buddyEnabled: false, valoOrbVisible: true, valoWakeMode: 'both', valoWakeChime: true, valoVoiceReply: false, valoListenTimeout: 10, valoLanguage: 'en-US', valoConfirmUnclear: true, ...IMMERSIVE_LYRICS_DEFAULTS_FLAT });
   const [liked, setLiked] = useLocal<Song[]>('vt:liked', []);
   const [recent, setRecent] = useLocal<Song[]>('vt:recent', []);
   const [playlists, setPlaylists] = useLocal<Playlist[]>('vt:playlists', []);
@@ -79,6 +79,14 @@ export default function App() {
       setPreference('lyricsProvider', 'auto');
       localStorage.setItem('vt:lyrics-provider-choice', 'custom');
     }
+  }, []);
+  useEffect(() => {
+    try {
+      if (localStorage.getItem('vt:player-controls-v1') !== 'done') {
+        setPreference('playerControls', 'sling');
+        localStorage.setItem('vt:player-controls-v1', 'done');
+      }
+    } catch { /* storage may be unavailable */ }
   }, []);
   useEffect(() => {
     if (!settings.keepScreenAwake || !player.playing) return;
@@ -530,7 +538,7 @@ export default function App() {
       </div>
       <div className="volume"><VolumeIcon size={20} aria-hidden="true" /><ElasticSlider value={settings.volume} onChange={changeVolume} ariaLabel="Playback volume" /></div>
     </footer>}
-    {fullscreenPlayer && song && <FullscreenPlayer player={player} song={song} liked={likedIds.has(song.videoId)} onLike={() => toggleLike(song)} playlists={playlists} onAddToPlaylist={(playlistId) => { setPlaylists(items => items.map(item => item.id === playlistId && !item.songs.some(track => track.videoId === song.videoId) ? { ...item, songs: [...item.songs, song], updatedAt: new Date().toISOString() } : item)); notify('Added to playlist.'); }} onCreatePlaylist={(name) => { const clean = name.trim().slice(0, 48); if (!clean) return; const created = { id: crypto.randomUUID(), name: clean, songs: [song], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }; setPlaylists(items => [...items, created]); notify(`Created “${clean}” and added the song.`); }} volume={settings.volume} onVolume={changeVolume} provider={settings.lyricsProvider} lyricsAutoScroll={settings.lyricsAutoScroll} lyricsSyncOffset={settings.lyricsSyncOffset} lyricsFontSize={settings.lyricsFontSize} lyricsAlignment={settings.lyricsAlignment} accentColor={activePalette.primary} themeMode={theme} amoled={settings.amoledBlack && theme === 'dark'} immersiveConfig={immersiveConfig} requestedView={fsViewRequest?.view} requestedViewSeq={fsViewRequest?.seq} onClose={() => setFullscreenPlayer(false)} />}
+    {fullscreenPlayer && song && <FullscreenPlayer player={player} song={song} liked={likedIds.has(song.videoId)} onLike={() => toggleLike(song)} playlists={playlists} onAddToPlaylist={(playlistId) => { setPlaylists(items => items.map(item => item.id === playlistId && !item.songs.some(track => track.videoId === song.videoId) ? { ...item, songs: [...item.songs, song], updatedAt: new Date().toISOString() } : item)); notify('Added to playlist.'); }} onCreatePlaylist={(name) => { const clean = name.trim().slice(0, 48); if (!clean) return; const created = { id: crypto.randomUUID(), name: clean, songs: [song], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }; setPlaylists(items => [...items, created]); notify(`Created “${clean}” and added the song.`); }} volume={settings.volume} onVolume={changeVolume} provider={settings.lyricsProvider} lyricsAutoScroll={settings.lyricsAutoScroll} lyricsSyncOffset={settings.lyricsSyncOffset} lyricsFontSize={settings.lyricsFontSize} lyricsAlignment={settings.lyricsAlignment} accentColor={activePalette.primary} themeMode={theme} amoled={settings.amoledBlack && theme === 'dark'} playerControls={settings.playerControls} immersiveConfig={immersiveConfig} requestedView={fsViewRequest?.view} requestedViewSeq={fsViewRequest?.seq} onClose={() => setFullscreenPlayer(false)} />}
     <Buddy
       enabled={settings.buddyEnabled}
       orbVisible={settings.valoOrbVisible}
@@ -712,7 +720,7 @@ function SettingsView({ settings, setPreference, clear, notifySettingsCleared, n
   const resetPreferences = () => {
     if (!window.confirm('Reset appearance and playback preferences to their defaults?')) return;
     setPreference('accent', ACCENTS[0]); setPreference('volume', 70); setPreference('autoplay', true);
-    setPreference('theme', 'dark'); setPreference('compactPlayer', false); setPreference('reduceMotion', false);
+    setPreference('theme', 'dark'); setPreference('compactPlayer', false); setPreference('playerControls', 'sling'); setPreference('reduceMotion', false);
     setPreference('ambientBackground', true); setPreference('showHomeShelves', true); setPreference('showGenres', true);
     setPreference('showNavLabels', true); setPreference('lyricsProvider', 'auto');
     setPreference('sleepTimer', 'off'); setPreference('skipUnavailable', true); setPreference('keyboardShortcuts', true);
@@ -755,7 +763,11 @@ function SettingsView({ settings, setPreference, clear, notifySettingsCleared, n
       {row('Accent colour', 'Used across navigation, highlights, buttons, and playback controls.', <div className="swatches">{ACCENTS.map(color => <button key={color} className={settings.accent === color ? 'on' : ''} style={{ background: color }} onClick={() => setPreference('accent', color)} aria-label={'Accent ' + color} aria-pressed={settings.accent === color} />)}</div>)}
       {toggle('Ambient background', 'Keep the subtle colour wash behind the page.', 'ambientBackground')}{toggle('AMOLED black', 'Use true black surfaces on dark theme to reduce screen power on OLED displays.', 'amoledBlack')}
     </>,
-    player: <>{toggle('Compact player', 'Use a shorter bottom player on larger screens.', 'compactPlayer')}{toggle('Keep screen awake', 'Prevent the display from sleeping while music is playing when your browser supports it.', 'keepScreenAwake')}</>,
+    player: <>
+      {row('Fullscreen player controls', 'Slingshot: tap to play/pause, throw left for previous, right for next, up for +20% volume, down for −20%.', <select className="settings-select" value={settings.playerControls} onChange={event => setPreference('playerControls', event.target.value as Settings['playerControls'])} aria-label="Fullscreen player controls"><option value="sling">Slingshot (tap & throw)</option><option value="material">Material buttons & slider</option></select>)}
+      {toggle('Compact player', 'Use a shorter bottom player on larger screens.', 'compactPlayer')}
+      {toggle('Keep screen awake', 'Prevent the display from sleeping while music is playing when your browser supports it.', 'keepScreenAwake')}
+    </>,
     playback: <>
       {row('Default volume', settings.volume + '%', <div className="panel-slider"><ElasticSlider value={settings.volume} onChange={value => setPreference('volume', value)} ariaLabel="Default volume" /></div>)}
       {toggle('Autoplay next', 'Continue to the next song when a track ends.', 'autoplay')}{toggle('Remember queue and position', 'Restore your queue and last playback position after a refresh on this device.', 'resumeQueue')}
@@ -854,7 +866,7 @@ function SettingsView({ settings, setPreference, clear, notifySettingsCleared, n
     about: <div className="settings-about"><b>ValoTune</b><p>Ad-free online music player.</p><p>ValoTune uses YouTube Music search and the YouTube player. Playback availability depends on YouTube, regional restrictions, and the track.</p><p>Settings are saved locally in this browser.</p><p>Built by Snappy / Girish.</p></div>,
   };
   const keywords: Record<CategoryId, string> = {
-    appearance: 'theme accent colour ambient background amoled black oled', player: 'compact player controls layout keep screen awake display wake lock',
+    appearance: 'theme accent colour ambient background amoled black oled', player: 'compact player fullscreen controls slingshot slingbutton gesture throw material layout keep screen awake display wake lock',
     playback: 'volume autoplay next song sleep timer skip unavailable remember queue position resume', lyrics: 'lyrics source auto lrcmux lrcred binimum betterlyrics unison simpmusic kugou lyricsdb lrclib youtube music zarz liriqo cache ttml word sync offset auto scroll font size alignment normal immersive 3d space zoom perspective depth spacing spread tilt camera speed glide float easing effects glow glitch neon stroke blur monochrome aurora oled vignette cinema presets',
     home: 'music shelves explore mood genres discover recently played', accessibility: 'reduce animations motion high contrast keyboard shortcuts',
     privacy: 'clear library data reset preferences search history privacy', assistant: 'valo val buddy voice assistant microphone wake word hey val pre made commands tester orb', backup: 'backup sync export import',

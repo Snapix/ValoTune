@@ -12,6 +12,17 @@
   gap: 10px;
   max-width: calc(100vw - 24px);
   pointer-events: none;
+  transition: opacity 220ms ease, transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+html.fs-open .valo-dock:not(:has(.valo-bubble)) {
+  opacity: 0;
+  transform: translate(-50%, 16px) scale(0.92);
+  pointer-events: none;
+}
+
+html.fs-open .valo-dock:not(:has(.valo-bubble)) > * {
+  pointer-events: none;
 }
 
 .valo-dock > * {

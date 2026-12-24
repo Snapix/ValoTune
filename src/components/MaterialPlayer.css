@@ -155,6 +155,10 @@
   transition: background-color 520ms var(--m3-ease-effects), border-color 420ms var(--m3-ease-effects);
 }
 
+.m3p-card[data-has-sling='true'] {
+  overflow: visible;
+}
+
 .m3p-card::-webkit-scrollbar {
   display: none;
 }
@@ -357,6 +361,103 @@
 
 .m3p-play-btn:hover {
   filter: brightness(1.06);
+}
+
+/* 3b. Slingshot Control Deck */
+.m3p-sling-section {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 0 4px;
+  position: relative;
+  overflow: visible;
+}
+
+.m3p-sling-deck {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 6px 0 4px;
+  position: relative;
+  overflow: visible;
+}
+
+.m3p-sling-mid {
+  width: 100%;
+  max-width: 280px;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  justify-items: center;
+  gap: 14px;
+  overflow: visible;
+}
+
+.m3p-sling-cue {
+  position: relative;
+  z-index: 6;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--m3-surface-container-low) 84%, transparent);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--m3-on-surface-variant);
+  opacity: 0.72;
+  transition: color 180ms ease, opacity 180ms ease, transform 200ms var(--m3-spring-fast), background-color 180ms ease;
+  pointer-events: none;
+  user-select: none;
+  white-space: nowrap;
+}
+
+.m3p-sling-section[data-aiming='true'] .m3p-sling-cue:not(.is-aim) {
+  opacity: 0.28;
+}
+
+.m3p-sling-cue-left {
+  justify-self: end;
+}
+
+.m3p-sling-cue-right {
+  justify-self: start;
+}
+
+.m3p-sling-cue.is-aim {
+  color: var(--m3-on-surface);
+  opacity: 1;
+}
+
+.m3p-sling-cue.is-armed {
+  color: var(--m3-primary);
+  background: color-mix(in srgb, var(--m3-primary-container) 62%, var(--m3-surface-container-low));
+  opacity: 1;
+  transform: scale(1.06);
+}
+
+.m3p-sling-status {
+  position: relative;
+  z-index: 6;
+  margin: 0;
+  min-height: 18px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.3;
+  text-align: center;
+  color: var(--m3-on-surface-variant);
+  font-variant-numeric: tabular-nums;
+  transition: color 180ms ease;
+}
+
+.m3p-sling-status.is-armed {
+  color: var(--m3-primary);
 }
 
 /* 4. Secondary Action Row */
@@ -688,6 +789,13 @@
   }
   .m3p-action-btn {
     height: 42px;
+  }
+  .m3p-sling-deck {
+    gap: 4px;
+    padding: 0;
+  }
+  .m3p-sling-section {
+    gap: 2px;
   }
 }
 

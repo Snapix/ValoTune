@@ -16,7 +16,6 @@ import {
   type ValoExecutionContext,
   type ValoSiteActions,
 } from '../lib/buddy/executor';
-type BuddyChatTurn = { role: 'user' | 'assistant'; content: string };
 import ValoLogoOrb, { type ValoOrbState } from './ValoLogoOrb';
 import './AssistantSettings.css';
 
@@ -93,11 +92,6 @@ export default function AssistantSettings({
     });
   }, [cmdCategory, cmdFilter]);
 
-  const buildHistory = (items: ChatMessage[]): BuddyChatTurn[] =>
-    items
-      .filter((m) => m.id !== 'welcome' && m.id !== 'reset')
-      .slice(-6)
-      .map((m) => ({ role: m.role, content: m.text }));
 
   const appendMsg = (msg: Omit<ChatMessage, 'id'>) => {
     setMessages((prev) => [...prev, { ...msg, id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}` }]);
@@ -134,7 +128,6 @@ export default function AssistantSettings({
     const trimmed = rawText.trim();
     if (!trimmed || chatBusy) return;
     setChatInput('');
-    const nextHistory = buildHistory([...messages, { id: 'tmp', role: 'user', text: trimmed }]);
     appendMsg({ role: 'user', text: trimmed });
 
     if (pendingConfirm) {
@@ -159,9 +152,7 @@ export default function AssistantSettings({
     setChatPhase('thinking');
 
     try {
-      const interpreted = await interpretValoCommand(trimmed, execContext, {
-        history: nextHistory,
-      });
+      const interpreted = await interpretValoCommand(trimmed, execContext);
       const action: BuddyAction = interpreted.action;
       const summary = describeValoAction(action);
       const engineLabel = interpreted.source === 'agent'

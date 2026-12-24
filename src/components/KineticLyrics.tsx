@@ -56,6 +56,7 @@ export interface KineticLyrics3DProps {
   /** Optional status label & state when driven by ValoTune's Lyrics hook */
   statusOverride?: 'loading' | 'ready' | 'empty' | 'error';
   sourceLabel?: string;
+  sourceUrl?: string;
   /** Dominant track accent color to match album art */
   accentColor?: string;
   liriqoBaseUrl?: string;
@@ -933,6 +934,8 @@ export const KineticLyrics3D: React.FC<KineticLyrics3DProps> = ({
   onNextTrack,
   onClose,
   statusOverride,
+  sourceLabel,
+  sourceUrl,
   accentColor,
   liriqoBaseUrl = 'https://api.liriqo-alfarrizi.my.id',
   clientId,
@@ -1522,7 +1525,21 @@ export const KineticLyrics3D: React.FC<KineticLyrics3DProps> = ({
             )}
             <div className="kl3d-dock-copy">
               <div className="kl3d-dock-title">{title || 'Now Playing'}</div>
-              <div className="kl3d-dock-artist">{artist || 'ValoTune'}</div>
+              <div className="kl3d-dock-artist">
+                {artist || 'ValoTune'}
+                {sourceLabel && (
+                  <>
+                    {' · '}
+                    {sourceUrl ? (
+                      <a href={sourceUrl} target="_blank" rel="noreferrer" style={{ color: 'inherit', textDecoration: 'underline', opacity: 0.85 }}>
+                        {sourceLabel}
+                      </a>
+                    ) : (
+                      <span style={{ opacity: 0.78 }}>{sourceLabel}</span>
+                    )}
+                  </>
+                )}
+              </div>
             </div>
           </div>
 

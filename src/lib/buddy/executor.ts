@@ -81,9 +81,7 @@ export interface ValoExecutionContext {
 
 export interface ValoInterpretResult {
   action: BuddyAction;
-  source: 'fast' | 'agent' | 'confirm';
-  aiResponse?: string;
-  rawJson?: string;
+  source: 'fast' | 'command' | 'confirm';
 }
 
 export interface ValoDispatchResult {
@@ -97,20 +95,25 @@ export interface ValoDispatchResult {
   };
 }
 
-
 /**
- * Resolves user speech or text using the built-in deterministic command and agent engines.
- * No local model, WebGPU, model download, or external API is required.
+ * Resolves user speech or text using Valo's instant pre-made command engine:
+ * 1) Deterministic Fast Command, Multi-Song & Workflow engine (<1ms)
+ * 2) Built-in conversational & app-state replies
+ * 3) Explicit user confirmation when ambiguous/unclear
  */
 export async function interpretValoCommand(
   rawText: string,
-  ctx: ValoExecutionContext,
+  ctx: ValoExecutionContext
 ): Promise<ValoInterpretResult> {
   const fast = parseFastBuddyCommand(rawText, { currentArtist: ctx.current?.artist });
-  if (fast) return { action: fast, source: 'fast' };
+  if (fast) {
+    return { action: fast, source: 'fast' };
+  }
 
   const convo = parseConversationalFallback(rawText);
-  if (convo) return { action: convo, source: 'agent' };
+  if (convo) {
+    return { action: convo, source: 'command' };
+  }
 
   const fallback = parseBuddyCommand(rawText, {
     confirmUnclear: ctx.confirmUnclear,
@@ -235,10 +238,11 @@ function formatInspectResponse(
 ): { feedback: string; toolSteps: AgentToolStep[] } {
   if (target === 'model') {
     return {
-      feedback: 'I’m Valo, ValoTune’s built-in assistant. I use the built-in command and agent engines; no local model download, WebGPU, or API key is required. Connected tools: Discover search, Queue editor, Playlist builder, UI navigation, Playback, and Appearance / 3D Lyrics settings.',
+      feedback:
+        'I’m Valo, running on fast built-in pre-made voice commands directly in your browser—no AI model download or API keys required. Supported commands cover playback, multi-song queues, Discover search, playlist creation, UI navigation, themes, and 3D lyrics.',
       toolSteps: [
-        { tool: 'agent.runtime', detail: 'Built-in Valo Agent', status: 'ok' },
-        { tool: 'agent.tools', detail: 'discover, queue, playlists, playback, ui, settings', status: 'ok' },
+        { tool: 'engine.mode', detail: 'Pre-made commands (no AI)', status: 'info' },
+        { tool: 'engine.tools', detail: 'discover, queue, playlists, playback, ui, settings', status: 'ok' },
       ],
     };
   }

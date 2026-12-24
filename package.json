@@ -16,7 +16,6 @@
   "dependencies": {
     "@capacitor/android": "^7.4.3",
     "@capacitor/core": "^7.4.3",
-    "@mlc-ai/web-llm": "^0.2.89",
     "cors": "^2.8.5",
     "express": "^4.21.2",
     "gsap": "^3.15.1",

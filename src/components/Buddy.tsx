@@ -143,7 +143,6 @@ export default function Buddy(props: Props) {
   const lastCommand = useRef({ value: '', at: 0 });
   const commandBuffer = useRef('');
   const commandTimer = useRef<number | undefined>(undefined);
-  const historyRef = useRef<Array<{ role: 'user' | 'assistant'; content: string }>>([]);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const execCtx = useMemo<ValoExecutionContext>(
@@ -334,7 +333,7 @@ export default function Buddy(props: Props) {
         setOrbPhase('executing');
         setStatusLabel('Executing…');
 
-        const res = await dispatchValoAction(interpreted.action, props, execCtx, interpreted.aiResponse);
+        const res = await dispatchValoAction(interpreted.action, props, execCtx);
         if (res.toolSteps?.length) setToolTrace(res.toolSteps);
 
         if (res.confirmation) {
@@ -351,11 +350,6 @@ export default function Buddy(props: Props) {
 
         if (res.feedback) {
           setFeedback(res.feedback);
-          historyRef.current = [
-            ...historyRef.current,
-            { role: 'user' as const, content: text },
-            { role: 'assistant' as const, content: res.feedback },
-          ].slice(-6);
           if (voiceReply) speakFeedback(res.feedback, speechLang);
         }
 
@@ -677,9 +671,9 @@ export default function Buddy(props: Props) {
                   setPromptOpen(false);
                   onNavigate('settings_assistant');
                 }}
-                title="Open Assistant Settings & Local AI Chat"
+                title="Open Assistant Settings & Commands"
               >
-                AI Chat
+                Commands
               </button>
               <button
                 type="button"

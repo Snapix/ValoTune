@@ -139,6 +139,7 @@ export default function FullscreenPlayer({
         onBackToPlayer={() => setView('player')}
         statusOverride={lyricsState.status}
         sourceLabel={lyricsState.rec?.source}
+        sourceUrl={lyricsState.rec?.sourceUrl}
         accentColor={accentColor}
         immersiveConfig={immersiveConfig}
         fullscreen
@@ -205,6 +206,7 @@ export default function FullscreenPlayer({
             className="fs-lyrics"
             song={song}
             time={player.time}
+            getTime={player.getTime}
             provider={provider}
             onSeek={player.seek}
             autoScroll={lyricsAutoScroll}

@@ -24,7 +24,6 @@ interface ChatMessage {
   role: 'user' | 'assistant';
   text: string;
   meta?: string;
-  rawJson?: string;
   toolSteps?: AgentToolStep[];
   confirmation?: {
     suggestion?: ConfirmOption;
@@ -40,14 +39,14 @@ interface AssistantSettingsProps {
 }
 
 const TEST_PROMPTS = [
-  'Hi Valo',
-  'What model are you?',
-  "What's ValoTune?",
+  'Open threed lyrics',
+  'Play 3D by Jungkook',
+  'Play Dynamite, Butter by BTS, 3D by Jungkook',
   'Find 3 chill lofi songs on discover and queue them',
   'Create a workout playlist with 5 upbeat songs',
   "What's in my queue?",
-  'Open threed lyrics',
   'AMOLED on, set accent color to cyan',
+  'Blorgflorp test confirmation',
 ];
 
 export default function AssistantSettings({
@@ -68,8 +67,8 @@ export default function AssistantSettings({
     {
       id: 'welcome',
       role: 'assistant',
-      text: 'Hi! I’m Valo (Val), your ValoTune music agent. I have direct access to Discover, Queue, Playlists, Library, Playback, Themes, and 3D Lyrics. Ask me a question or give me a multi-step music command.',
-      meta: 'Agent tools connected · discover, queue, playlists, ui, settings',
+      text: 'Hi! I’m Valo (Val). I run instant pre-made voice & text commands with direct access to Discover, Queue, Playlists, Library, Playback, Themes, and 3D Lyrics—no AI download required.',
+      meta: `${BUDDY_COMMAND_CATALOG.length} pre-made commands ready`,
     },
   ]);
 
@@ -91,7 +90,6 @@ export default function AssistantSettings({
       return entry.phrase.toLowerCase().includes(q) || entry.summary.toLowerCase().includes(q);
     });
   }, [cmdCategory, cmdFilter]);
-
 
   const appendMsg = (msg: Omit<ChatMessage, 'id'>) => {
     setMessages((prev) => [...prev, { ...msg, id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}` }]);
@@ -155,11 +153,12 @@ export default function AssistantSettings({
       const interpreted = await interpretValoCommand(trimmed, execContext);
       const action: BuddyAction = interpreted.action;
       const summary = describeValoAction(action);
-      const engineLabel = interpreted.source === 'agent'
-        ? 'Built-in Agent'
-        : interpreted.source === 'fast'
-          ? 'Fast Tool Engine'
-          : 'Clarification Engine';
+      const engineLabel =
+        interpreted.source === 'fast'
+          ? 'Command Engine'
+          : interpreted.source === 'command'
+            ? 'Valo Info'
+            : 'Clarification';
 
       if (action.type === 'confirm' || action.type === 'unknown') {
         setChatPhase('confirming');
@@ -173,7 +172,6 @@ export default function AssistantSettings({
           role: 'assistant',
           text: question,
           meta: `${engineLabel} · Confirmation requested`,
-          rawJson: interpreted.rawJson,
           confirmation: confirmData,
         });
         return;
@@ -182,26 +180,24 @@ export default function AssistantSettings({
       setChatPhase('executing');
       const isReadOnlyOrChat = action.type === 'chat' || action.type === 'inspectState';
       if (liveExecution || isReadOnlyOrChat) {
-        const res = await dispatchValoAction(action, siteActions, execContext, interpreted.aiResponse);
+        const res = await dispatchValoAction(action, siteActions, execContext);
         appendMsg({
           role: 'assistant',
           text: res.feedback || summary,
           meta: isReadOnlyOrChat ? engineLabel : `${engineLabel} · ${summary}`,
-          rawJson: interpreted.rawJson,
           toolSteps: res.toolSteps,
         });
       } else {
         appendMsg({
           role: 'assistant',
-          text: interpreted.aiResponse || `Would execute: ${summary}`,
+          text: `Would execute: ${summary}`,
           meta: `${engineLabel} · Dry-run preview · ${summary}`,
-          rawJson: interpreted.rawJson,
         });
       }
     } catch {
       appendMsg({
         role: 'assistant',
-        text: 'Could not interpret that command cleanly. Please try again.',
+        text: 'Could not run that command cleanly. Please try again.',
         meta: 'Error',
       });
     } finally {
@@ -240,13 +236,15 @@ export default function AssistantSettings({
 
   return (
     <div className="assistant-settings">
-      {/* Built-in Valo Agent Chat */}
-      {/* Built-in Agent Chat */}
-      <section className="assistant-card assistant-chat-card" aria-label="Built-in Valo assistant chat">
+      {/* 1. Command Tester */}
+      <section className="assistant-card assistant-chat-card" aria-label="Valo command tester">
         <div className="assistant-chat-head">
-          <div>
-            <h3>Valo Music Agent Chat</h3>
-            <p>Full access to Discover, Queue, Playlists, Library, UI Navigation, Themes &amp; 3D Lyrics.</p>
+          <div className="assistant-card-id">
+            <ValoLogoOrb state={chatPhase} size={38} />
+            <div>
+              <h3>Valo Command Tester</h3>
+              <p>Instant pre-made voice &amp; text commands for Discover, Queue, Playlists, UI Navigation, Themes &amp; 3D Lyrics.</p>
+            </div>
           </div>
           <div className="assistant-chat-controls">
             <label className="assistant-live-switch">
@@ -266,8 +264,8 @@ export default function AssistantSettings({
                   {
                     id: 'reset',
                     role: 'assistant',
-                    text: 'Chat cleared. Ask Valo a question or give a music-app command.',
-                    meta: 'Built-in Valo Agent active',
+                    text: 'Cleared. Pick a command below or type one to test.',
+                    meta: `${BUDDY_COMMAND_CATALOG.length} pre-made commands ready`,
                   },
                 ]);
               }}
@@ -277,14 +275,7 @@ export default function AssistantSettings({
           </div>
         </div>
 
-        <div className="assistant-connection-bar is-ready">
-          <span className="assistant-status-text">
-            <i className="assistant-status-dot is-ready" aria-hidden="true" />
-            <span>Built-in Valo Agent active · No model download required</span>
-          </span>
-        </div>
-
-        <div className="assistant-test-prompts" aria-label="Sample prompts">
+        <div className="assistant-test-prompts" aria-label="Sample commands">
           {TEST_PROMPTS.map((prompt) => (
             <button
               key={prompt}
@@ -302,7 +293,7 @@ export default function AssistantSettings({
             <div key={msg.id} className={`assistant-msg is-${msg.role}`}>
               <div className="assistant-msg-bubble">
                 {msg.toolSteps && msg.toolSteps.length > 0 && (
-                  <div className="assistant-tool-trace" aria-label="Executed tools">
+                  <div className="assistant-tool-trace" aria-label="Executed actions">
                     {msg.toolSteps.map((step, idx) => (
                       <span key={`${step.tool}-${idx}`} className={`assistant-tool-chip is-${step.status}`}>
                         <b>{step.tool}</b>
@@ -313,12 +304,6 @@ export default function AssistantSettings({
                 )}
                 <p>{msg.text}</p>
                 {msg.meta && <span className="assistant-msg-meta">{msg.meta}</span>}
-                {msg.rawJson && (
-                  <details className="assistant-msg-json">
-                    <summary>Validated model JSON</summary>
-                    <pre>{msg.rawJson}</pre>
-                  </details>
-                )}
                 {msg.confirmation && (
                   <div className="assistant-msg-confirm">
                     {msg.confirmation.suggestion && (
@@ -357,16 +342,16 @@ export default function AssistantSettings({
           <input
             value={chatInput}
             onChange={(e) => setChatInput(e.target.value)}
-            placeholder="Ask Valo (e.g. Find 3 lofi songs on discover and queue them)…"
-            aria-label="Test message for Valo AI"
+            placeholder="Try a command (e.g. Find 3 lofi songs on discover and queue them)…"
+            aria-label="Test command for Valo"
           />
           <button type="submit" className="btn sync-primary" disabled={!chatInput.trim() || chatBusy}>
-            {chatBusy ? 'Working…' : 'Send'}
+            {chatBusy ? 'Running…' : 'Run'}
           </button>
         </form>
       </section>
 
-      {/* 3. Voice, Wake Word & Behavior Settings */}
+      {/* 2. Voice, Wake Word & Behavior Settings */}
       <div className="assistant-toggles">
         {toggleRow(
           'Enable Valo voice wake',
@@ -448,12 +433,12 @@ export default function AssistantSettings({
         )}
       </div>
 
-      {/* Full Command Reference */}
+      {/* 3. Full Command Reference */}
       <section className="assistant-card" aria-label="Valo command reference">
         <div className="assistant-chat-head">
           <div>
             <h3>Command Reference ({BUDDY_COMMAND_CATALOG.length})</h3>
-            <p>Click any command below to run it right in the chat.</p>
+            <p>Click any pre-made command below to run it immediately.</p>
           </div>
           <input
             type="search"

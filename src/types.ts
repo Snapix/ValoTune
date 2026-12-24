@@ -18,7 +18,20 @@ export interface Settings {
   showHomeShelves: boolean;
   showGenres: boolean;
   showNavLabels: boolean;
-  lyricsProvider: 'zarz' | 'lrclib' | 'liriqo' | 'ytmusic';
+  lyricsProvider:
+    | 'auto'
+    | 'lrcmux'
+    | 'lrcred'
+    | 'binimum'
+    | 'betterlyrics'
+    | 'unison'
+    | 'simpmusic'
+    | 'kugou'
+    | 'lyricsdb'
+    | 'zarz'
+    | 'liriqo'
+    | 'lrclib'
+    | 'ytmusic';
   sleepTimer: 'off' | '15' | '30' | '60' | 'end';
   skipUnavailable: boolean;
   keyboardShortcuts: boolean;

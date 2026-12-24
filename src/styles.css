@@ -211,7 +211,8 @@ img{display:block;max-width:100%}
 .lyrics-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:6px}
 .lyrics-heading small{font-size:10px;letter-spacing:.16em;font-weight:800;color:var(--accent)}
 .lyrics-heading h2{margin:4px 0 0;font-size:22px;letter-spacing:-.035em}
-.lyrics-heading>span{border:1px solid var(--line);border-radius:999px;padding:6px 10px;color:var(--muted);font-size:10px;white-space:nowrap}
+.lyrics-heading>span,.lyrics-source-link{border:1px solid var(--line);border-radius:999px;padding:6px 10px;color:var(--muted);font-size:10px;white-space:nowrap;text-decoration:none}
+.lyrics-source-link:hover{color:var(--ink);border-color:var(--line-strong)}
 .lyrics-state{padding:18px 0;color:var(--muted);font-size:13px;line-height:1.6}.lyrics-state p{margin:0 0 8px}
 .lyrics-retry{border:1px solid var(--line-strong);border-radius:999px;padding:7px 12px;background:transparent;font-size:12px}
 .lyrics-scroll{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:0;scrollbar-width:none;mask-image:linear-gradient(transparent,#000 14%,#000 86%,transparent);-webkit-mask-image:linear-gradient(transparent,#000 14%,#000 86%,transparent)}

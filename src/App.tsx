@@ -24,6 +24,7 @@ import {
   detectActivePresetId,
   extractImmersiveConfig,
 } from './utils/immersiveLyricsConfig';
+import { clearLyricsCache } from './utils/lyricsCache';
 import { fmt, type Artist, type Settings, type Song } from './types';
 
 const ACCENTS = ['#a3a3a3', '#8b5cf6', '#ec4899', '#22d3ee', '#34d399', '#f59e0b', '#f43f5e'];
@@ -47,7 +48,7 @@ export default function App() {
     scheme.addEventListener?.('change', onScheme);
     return () => scheme.removeEventListener?.('change', onScheme);
   }, []);
-  const [settings, setSettings] = useLocal<Settings>('vt:settings', { accent: ACCENTS[0], volume: 70, autoplay: true, theme: 'dark', compactPlayer: false, reduceMotion: false, ambientBackground: true, showHomeShelves: true, showGenres: true, showNavLabels: true, lyricsProvider: 'zarz', sleepTimer: 'off', skipUnavailable: true, keyboardShortcuts: true, lyricsAutoScroll: true, lyricsSyncOffset: 0, saveListeningHistory: true, keepScreenAwake: false, showRecentlyPlayed: true, lyricsFontSize: 'medium', lyricsAlignment: 'left', amoledBlack: false, highContrast: false, saveSearchHistory: true, resumeQueue: true, buddyEnabled: false, valoOrbVisible: true, valoWakeMode: 'both', valoWakeChime: true, valoVoiceReply: false, valoListenTimeout: 10, valoLanguage: 'en-US', valoConfirmUnclear: true, ...IMMERSIVE_LYRICS_DEFAULTS_FLAT });
+  const [settings, setSettings] = useLocal<Settings>('vt:settings', { accent: ACCENTS[0], volume: 70, autoplay: true, theme: 'dark', compactPlayer: false, reduceMotion: false, ambientBackground: true, showHomeShelves: true, showGenres: true, showNavLabels: true, lyricsProvider: 'auto', sleepTimer: 'off', skipUnavailable: true, keyboardShortcuts: true, lyricsAutoScroll: true, lyricsSyncOffset: 0, saveListeningHistory: true, keepScreenAwake: false, showRecentlyPlayed: true, lyricsFontSize: 'medium', lyricsAlignment: 'left', amoledBlack: false, highContrast: false, saveSearchHistory: true, resumeQueue: true, buddyEnabled: false, valoOrbVisible: true, valoWakeMode: 'both', valoWakeChime: true, valoVoiceReply: false, valoListenTimeout: 10, valoLanguage: 'en-US', valoConfirmUnclear: true, ...IMMERSIVE_LYRICS_DEFAULTS_FLAT });
   const [liked, setLiked] = useLocal<Song[]>('vt:liked', []);
   const [recent, setRecent] = useLocal<Song[]>('vt:recent', []);
   const [playlists, setPlaylists] = useLocal<Playlist[]>('vt:playlists', []);
@@ -75,7 +76,7 @@ export default function App() {
   const setPreference = useCallback(<K extends keyof Settings,>(field: K, value: Settings[K]) => setSettings(current => ({ ...current, [field]: value })), [setSettings]);
   useEffect(() => {
     if (settings.lyricsProvider === 'lrclib' && localStorage.getItem('vt:lyrics-provider-choice') !== 'custom') {
-      setPreference('lyricsProvider', 'zarz');
+      setPreference('lyricsProvider', 'auto');
       localStorage.setItem('vt:lyrics-provider-choice', 'custom');
     }
   }, []);
@@ -585,7 +586,7 @@ function Onboarding({ accent, setAccent, onBuddyChoice, onComplete }: { accent: 
       {step === 2 && <div><h1>Choose your <em>accent colour.</em></h1><p>Pick the colour you want to see across your player and controls.</p><div className="onboard-colours">{colours.map(colour => <button key={colour} type="button" style={{ background: colour }} className={accent.toLowerCase() === colour.toLowerCase() ? 'selected' : ''} aria-label={`Choose ${colour}`} aria-pressed={accent.toLowerCase() === colour.toLowerCase()} onClick={() => { setAccent(colour); setChoiceConfirmed(true); }} />)}</div>{choiceConfirmed && <p className="onboard-confirm">Great choice! That colour is yours.</p>}</div>}
       {step === 3 && <div><h1>What should we <em>call you?</em></h1><p>Choose a name for your ValoTune welcome. It stays on this device.</p><input className="onboard-name" value={name} maxLength={24} autoFocus placeholder="Your name" onChange={event => setName(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && name.trim()) next(); }} /></div>}
       {step === 4 && <div className="onboard-creator"><h1>A little about <em>the creator.</em></h1><p className="creator-copy">ValoTune is made by <b>Snappy / Girish</b>.</p><p className="creator-copy">I use AI to build useful websites and apps that help people escape privacy tracking and adware. I also make manual changes as I learn, experiment, and improve along the way.</p><p className="creator-signoff">Built independently, improved continuously.</p><div className="reading-timer">{secondsLeft > 0 ? `Please take a moment to read · ${secondsLeft}s` : 'Thanks for reading.'}</div></div>}
-      {step === 5 && <div className="onboard-buddy"><img src="/valotune-icon.svg" alt="Valo mascot" /><h1>Meet <em>Valo.</em></h1><p>A hands-free Valo voice assistant with access to your music controls and library. Say “Hey Val” or “Hey Valo” to give commands.</p><div className="onboard-buddy-actions"><button type="button" className={buddyChoice ? 'selected' : ''} onClick={() => { setBuddyChoice(true); onBuddyChoice(true); }}>Enable Valo</button><button type="button" className={!buddyChoice ? 'selected' : ''} onClick={() => { setBuddyChoice(false); onBuddyChoice(false); }}>Not now</button></div><small>Requires microphone permission. ValoTune does not record or store microphone audio. You can also tap the bottom Valo orb or test AI commands in Settings anytime.</small></div>}
+      {step === 5 && <div className="onboard-buddy"><img src="/valotune-icon.svg" alt="Valo mascot" /><h1>Meet <em>Valo.</em></h1><p>A fast, hands-free voice assistant that wakes when you say “Hey Val” or “Hey Valo” with pre-made music, queue, playlist, and navigation commands—no downloads or API keys needed.</p><div className="onboard-buddy-actions"><button type="button" className={buddyChoice ? 'selected' : ''} onClick={() => { setBuddyChoice(true); onBuddyChoice(true); }}>Enable Valo</button><button type="button" className={!buddyChoice ? 'selected' : ''} onClick={() => { setBuddyChoice(false); onBuddyChoice(false); }}>Not now</button></div><small>Requires microphone permission. ValoTune does not record or store microphone audio. You can also tap the bottom Valo orb or try commands in Settings anytime.</small></div>}
       {step === 6 && <div className="onboard-welcome"><div className="onboard-ready">♫</div><h1>Welcome, <em>{name.trim() || 'listener'}</em>, to ValoTune!</h1><p>Your setup is complete. Find something worth listening to.</p></div>}
       {settingUp && <div className="onboard-loading"><span className="onboard-spinner" /><b>Setting up your profile…</b><small>This may take a few seconds.</small></div>}
     </section>
@@ -674,7 +675,7 @@ function SettingsView({ settings, setPreference, clear, notifySettingsCleared, n
     { id: 'home', label: 'Home and Discover', hint: 'Shelves and music discovery', icon: '⌂' },
     { id: 'accessibility', label: 'Accessibility', hint: 'Motion and comfort', icon: '◉' },
     { id: 'privacy', label: 'Privacy and Data', hint: 'Local data and reset controls', icon: '⌑' },
-    { id: 'assistant', label: 'Assistant', hint: 'Valo AI controls, test chat & microphone', icon: '✦' },
+    { id: 'assistant', label: 'Assistant', hint: 'Valo voice commands, tester & microphone', icon: '✦' },
     { id: 'backup', label: 'Backup and Sync', hint: 'Export and move your data', icon: '⇧' },
     { id: 'about', label: 'About', hint: 'Version, credits and information', icon: 'ⓘ' },
   ] as const;
@@ -713,7 +714,7 @@ function SettingsView({ settings, setPreference, clear, notifySettingsCleared, n
     setPreference('accent', ACCENTS[0]); setPreference('volume', 70); setPreference('autoplay', true);
     setPreference('theme', 'dark'); setPreference('compactPlayer', false); setPreference('reduceMotion', false);
     setPreference('ambientBackground', true); setPreference('showHomeShelves', true); setPreference('showGenres', true);
-    setPreference('showNavLabels', true); setPreference('lyricsProvider', 'zarz');
+    setPreference('showNavLabels', true); setPreference('lyricsProvider', 'auto');
     setPreference('sleepTimer', 'off'); setPreference('skipUnavailable', true); setPreference('keyboardShortcuts', true);
     setPreference('lyricsAutoScroll', true); setPreference('lyricsSyncOffset', 0); setPreference('saveListeningHistory', true); setPreference('keepScreenAwake', false); setPreference('showRecentlyPlayed', true); setPreference('lyricsFontSize', 'medium'); setPreference('lyricsAlignment', 'left'); setPreference('amoledBlack', false); setPreference('highContrast', false); setPreference('saveSearchHistory', true); setPreference('resumeQueue', true); setPreference('buddyEnabled', false); setPreference('valoOrbVisible', true); setPreference('valoWakeMode', 'both'); setPreference('valoWakeChime', true); setPreference('valoVoiceReply', false); setPreference('valoListenTimeout', 10); setPreference('valoLanguage', 'en-US'); setPreference('valoConfirmUnclear', true);
     applyImmersivePatch(IMMERSIVE_LYRICS_DEFAULTS_FLAT);
@@ -785,11 +786,12 @@ function SettingsView({ settings, setPreference, clear, notifySettingsCleared, n
 
       {lyricsTab === 'normal' ? (
         <div className="settings-subgroup" role="tabpanel" aria-label="Normal lyrics settings">
-          {row('Lyrics source', 'Choose the preferred lyrics provider. ValoTune automatically falls back to the other providers when a source has no match.', <select className="settings-select" value={settings.lyricsProvider} onChange={event => { localStorage.setItem('vt:lyrics-provider-choice', 'custom'); setPreference('lyricsProvider', event.target.value as Settings['lyricsProvider']); }} aria-label="Lyrics source"><option value="zarz">Zarz-LRC (word sync)</option><option value="lrclib">LRCLIB</option><option value="liriqo">LiriQo (karaoke)</option><option value="ytmusic">YouTube Music</option></select>)}
+          {row('Lyrics source', 'Auto races all word-by-word and synced providers simultaneously for the fastest match. Results are cached temporarily in your browser.', <select className="settings-select" value={settings.lyricsProvider} onChange={event => { localStorage.setItem('vt:lyrics-provider-choice', 'custom'); setPreference('lyricsProvider', event.target.value as Settings['lyricsProvider']); }} aria-label="Lyrics source"><option value="auto">Fastest word-by-word (All)</option><option value="lrcmux">LrcMux (word sync)</option><option value="lrcred">lrc.red (TTML word sync)</option><option value="binimum">Binimum (TTML word sync)</option><option value="betterlyrics">BetterLyrics (TTML word sync)</option><option value="unison">Unison (community synced)</option><option value="simpmusic">SimpMusic (video ID)</option><option value="kugou">KuGou (LRC)</option><option value="lyricsdb">LyricsDB</option><option value="zarz">Zarz-LRC (word sync)</option><option value="liriqo">LiriQo (karaoke)</option><option value="lrclib">LRCLIB</option><option value="ytmusic">YouTube Music</option></select>)}
           {toggle('Auto-scroll lyrics', 'Keep the currently sung line centred while playing.', 'lyricsAutoScroll')}
           {row('Lyrics sync offset', (settings.lyricsSyncOffset > 0 ? '+' : '') + settings.lyricsSyncOffset + ' ms', <div className="settings-stepper"><button type="button" aria-label="Decrease lyrics offset" onClick={() => setPreference('lyricsSyncOffset', Math.max(-5000, settings.lyricsSyncOffset - 100))}>−</button><button type="button" aria-label="Increase lyrics offset" onClick={() => setPreference('lyricsSyncOffset', Math.min(5000, settings.lyricsSyncOffset + 100))}>+</button></div>)}
           {row('Lyrics text size', 'Adjust the size of lyric lines.', <select className="settings-select" value={settings.lyricsFontSize} onChange={event => setPreference('lyricsFontSize', event.target.value as Settings['lyricsFontSize'])} aria-label="Lyrics text size"><option value="small">Small</option><option value="medium">Medium</option><option value="large">Large</option></select>)}
           {row('Lyrics alignment', 'Choose how lyrics are aligned in the fullscreen player.', <select className="settings-select" value={settings.lyricsAlignment} onChange={event => setPreference('lyricsAlignment', event.target.value as Settings['lyricsAlignment'])} aria-label="Lyrics alignment"><option value="left">Left</option><option value="center">Center</option></select>)}
+          {row('Lyrics cache', 'Clear temporarily cached lyrics from this browser to force fresh fetches.', <button type="button" className="btn" onClick={() => { clearLyricsCache(); notify('Lyrics cache cleared.'); }}>Clear lyrics cache</button>)}
         </div>
       ) : (
         <div className="settings-subgroup" role="tabpanel" aria-label="Immersive 3D lyrics settings">
@@ -853,9 +855,9 @@ function SettingsView({ settings, setPreference, clear, notifySettingsCleared, n
   };
   const keywords: Record<CategoryId, string> = {
     appearance: 'theme accent colour ambient background amoled black oled', player: 'compact player controls layout keep screen awake display wake lock',
-    playback: 'volume autoplay next song sleep timer skip unavailable remember queue position resume', lyrics: 'lyrics source lrclib youtube music zarz liriqo sync offset auto scroll font size alignment normal immersive 3d space zoom perspective depth spacing spread tilt camera speed glide float easing effects glow glitch neon stroke blur monochrome aurora oled vignette cinema presets',
+    playback: 'volume autoplay next song sleep timer skip unavailable remember queue position resume', lyrics: 'lyrics source auto lrcmux lrcred binimum betterlyrics unison simpmusic kugou lyricsdb lrclib youtube music zarz liriqo cache ttml word sync offset auto scroll font size alignment normal immersive 3d space zoom perspective depth spacing spread tilt camera speed glide float easing effects glow glitch neon stroke blur monochrome aurora oled vignette cinema presets',
     home: 'music shelves explore mood genres discover recently played', accessibility: 'reduce animations motion high contrast keyboard shortcuts',
-    privacy: 'clear library data reset preferences search history privacy', assistant: 'valo val buddy voice assistant microphone wake word hey val local ai qwen test chat orb commands', backup: 'backup sync export import',
+    privacy: 'clear library data reset preferences search history privacy', assistant: 'valo val buddy voice assistant microphone wake word hey val pre made commands tester orb', backup: 'backup sync export import',
     about: 'version credits information youtube',
   };
   const visible = categories.filter(item => !query.trim() || (item.label + ' ' + item.hint + ' ' + keywords[item.id]).toLowerCase().includes(query.toLowerCase()));

@@ -1083,12 +1083,12 @@ export function parseConversationalFallback(raw: string): BuddyAction | null {
     return {
       type: 'chat',
       message:
-        'Hi! I’m Valo, your ValoTune music agent. Ask me to search Discover, build playlists, edit your queue, switch themes or 3D lyrics, or inspect what’s playing.',
+        'Hi! I’m Valo. I run fast pre-made voice & text commands for Discover, Queue, Playlists, themes, and 3D lyrics.',
     };
   }
 
   if (
-    /^(?:what(?:'s|\s+s|s|\s+is|\s+are)?\s+(?:your\s+)?model|which\s+model\s+are\s+(?:you|u)|what\s+model\s+are\s+(?:you|u)|what\s+ai\s+(?:is\s+this|are\s+(?:you|u))|are\s+(?:you|u)\s+(?:qwen|ai|chatgpt|gemini)|who\s+are\s+(?:you|u)|what\s+(?:r|are)\s+(?:u|you)|who\s+(?:r|are)\s+(?:u|you)|tell\s+me\s+about\s+(?:you|yourself))$/i.test(
+    /^(?:what(?:'s|\s+s|s|\s+is|\s+are)?\s+(?:your\s+)?model|which\s+model\s+are\s+(?:you|u)|what\s+model\s+are\s+(?:you|u)|what\s+ai\s+(?:is\s+this|are\s+(?:you|u))|are\s+(?:you|u)\s+(?:ai|chatgpt|gemini)|who\s+are\s+(?:you|u)|tell\s+me\s+about\s+(?:you|yourself))$/i.test(
       lower
     )
   ) {
@@ -1103,7 +1103,7 @@ export function parseConversationalFallback(raw: string): BuddyAction | null {
     return {
       type: 'chat',
       message:
-        'ValoTune is an ad-free, privacy-first music player built by Snappy / Girish. It streams via YouTube Music & YouTube, includes synced & 3D kinetic lyrics, local playlists, AMOLED/Material themes, and runs Qwen2.5 0.5B Instruct privately in your browser on WebGPU.',
+        'ValoTune is an ad-free, privacy-first music player built by Snappy / Girish. It streams via YouTube Music & YouTube, includes synced & 3D kinetic lyrics with multi-provider caching, local playlists, AMOLED/Material themes, and hands-free voice commands.',
     };
   }
 
@@ -1116,16 +1116,6 @@ export function parseConversationalFallback(raw: string): BuddyAction | null {
       type: 'chat',
       message:
         'I have direct access across ValoTune: Discover search & queueing (“find 3 chill lofi songs on discover and queue them”), Playlists (“create a workout playlist with 5 songs”), Queue (“what’s in my queue?”, “remove track 2 from queue”), UI navigation (“open 3D lyrics”, “open assistant settings”), and full Appearance/3D presets.',
-    };
-  }
-
-  if (
-    /^(?:testing(?:\s+(?:ai|valo|val|assistant))?|test(?:ing)?\s+(?:the\s+)?(?:ai|assistant)|ping|are\s+you\s+(?:working|online|there)|can\s+you\s+hear\s+me)$/i.test(lower)
-  ) {
-    return {
-      type: 'chat',
-      message:
-        'I’m online and responding. Valo’s local Qwen2.5 0.5B model is connected; I can help search and queue music, manage playlists, control playback, navigate ValoTune, and change appearance or 3D lyrics settings.',
     };
   }
 

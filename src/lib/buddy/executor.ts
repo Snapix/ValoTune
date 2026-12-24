@@ -9,13 +9,6 @@ import {
   type BuddyNavTarget,
   type ConfirmOption,
 } from '../../utils/buddyCommands';
-import { ensureValoAIReady, getValoAIState } from './ai-store';
-import {
-  getBuddyAIModelLabel,
-  interpretWithBuddyAI,
-  isBuddyAILoaded,
-  type BuddyChatTurn,
-} from './local-ai';
 
 export interface ValoSiteActions {
   onToggleEnabled: (enabled: boolean) => void;
@@ -88,7 +81,7 @@ export interface ValoExecutionContext {
 
 export interface ValoInterpretResult {
   action: BuddyAction;
-  source: 'fast' | 'qwen-ai' | 'agent' | 'confirm';
+  source: 'fast' | 'agent' | 'confirm';
   aiResponse?: string;
   rawJson?: string;
 }
@@ -122,64 +115,23 @@ function buildAIContextString(ctx: ValoExecutionContext): string {
     `Playlists (${ctx.playlists?.length ?? 0}): ${playlistPreview || 'none yet'}`,
     `Liked songs: ${ctx.likedCount ?? 0} | Recently played: ${ctx.recentCount ?? 0}`,
     `Theme: ${ctx.theme || 'dark'}, AMOLED: ${Boolean(ctx.amoled)}, 3D Preset: ${ctx.kl3dPreset || 'cinematic'}`,
-    `Runtime AI: ${isBuddyAILoaded() ? getBuddyAIModelLabel() : 'Built-in Valo Agent'}`,
+    'Runtime AI: Built-in Valo Agent',
   ].join('\n');
 }
 
 /**
- * Resolves user speech or text using:
- * 1) Deterministic Fast Command, Multi-Song & Agent Workflow engine (<1ms)
- * 2) Auto-connecting (when opted in) & querying Local Qwen2.5 3B Instruct (WebGPU), with 0.5B fallback
- * 3) Conversational / Inspection fallback before asking user confirmation
+ * Resolves user speech or text using the built-in deterministic command and agent engines.
+ * No local model, WebGPU, model download, or external API is required.
  */
 export async function interpretValoCommand(
   rawText: string,
   ctx: ValoExecutionContext,
-  options?: { history?: BuddyChatTurn[]; autoConnectAI?: boolean }
 ): Promise<ValoInterpretResult> {
   const fast = parseFastBuddyCommand(rawText, { currentArtist: ctx.current?.artist });
-  if (fast) {
-    return { action: fast, source: 'fast' };
-  }
+  if (fast) return { action: fast, source: 'fast' };
 
-  // Resolve common conversation locally before consulting the small on-device model.
-  // Greetings, identity questions and capability questions must not depend on WebGPU,
-  // model quality, cache state, or the model's ability to emit valid JSON.
   const convo = parseConversationalFallback(rawText);
-  if (convo) {
-    return { action: convo, source: 'agent' };
-  }
-
-  // In chat mode, connect a cached 3B model (or cached 0.5B fallback) without forcing a cold download.
-  if (options?.autoConnectAI && !isBuddyAILoaded()) {
-    const aiState = getValoAIState();
-    if (aiState.cached && (aiState.status === 'idle' || aiState.status === 'error')) {
-      await ensureValoAIReady();
-    }
-  }
-
-  if (isBuddyAILoaded()) {
-    try {
-      const aiResult = await interpretWithBuddyAI(
-        rawText,
-        buildAIContextString(ctx),
-        { currentTrack: ctx.current ? { name: ctx.current.name, artist: ctx.current.artist } : null },
-        options?.history ?? []
-      );
-      if (aiResult && aiResult.action.type !== 'unknown' && aiResult.action.type !== 'empty') {
-        return {
-          action: aiResult.action,
-          source: 'qwen-ai',
-          aiResponse: aiResult.response,
-          rawJson: aiResult.rawJson,
-        };
-      }
-      // If Qwen returns UNKNOWN or empty, continue to the deterministic fallback
-      // below instead of allowing the model's classification to veto supported commands.
-    } catch {
-      /* gracefully fall back below */
-    }
-  }
+  if (convo) return { action: convo, source: 'agent' };
 
   const fallback = parseBuddyCommand(rawText, {
     confirmUnclear: ctx.confirmUnclear,

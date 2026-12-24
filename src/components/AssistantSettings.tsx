@@ -219,7 +219,6 @@ export default function AssistantSettings({
       | 'valoWakeChime'
       | 'valoVoiceReply'
       | 'valoConfirmUnclear'
-      | 'valoAutoLoadAI'
   ) => (
     <div className="panel" key={field}>
       <div>
@@ -243,7 +242,7 @@ export default function AssistantSettings({
     <div className="assistant-settings">
       {/* Built-in Valo Agent Chat */}
       {/* Built-in Agent Chat */}
-      <section className="assistant-card assistant-chat-card" aria-label="Local AI test chat">
+      <section className="assistant-card assistant-chat-card" aria-label="Built-in Valo assistant chat">
         <div className="assistant-chat-head">
           <div>
             <h3>Valo Music Agent Chat</h3>

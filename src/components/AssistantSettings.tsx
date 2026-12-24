@@ -10,20 +10,13 @@ import {
   type ConfirmOption,
 } from '../utils/buddyCommands';
 import {
-  cancelLoadValoAI,
-  probeValoAICache,
-  startLoadValoAI,
-  unloadValoAI,
-  useValoAI,
-} from '../lib/buddy/ai-store';
-import {
   describeValoAction,
   dispatchValoAction,
   interpretValoCommand,
   type ValoExecutionContext,
   type ValoSiteActions,
 } from '../lib/buddy/executor';
-import { getBuddyAIModelLabel, type BuddyChatTurn } from '../lib/buddy/local-ai';
+type BuddyChatTurn = { role: 'user' | 'assistant'; content: string };
 import ValoLogoOrb, { type ValoOrbState } from './ValoLogoOrb';
 import './AssistantSettings.css';
 
@@ -64,7 +57,6 @@ export default function AssistantSettings({
   siteActions,
   execContext,
 }: AssistantSettingsProps) {
-  const ai = useValoAI();
   const [liveExecution, setLiveExecution] = useState(true);
   const [chatInput, setChatInput] = useState('');
   const [chatBusy, setChatBusy] = useState(false);
@@ -85,10 +77,6 @@ export default function AssistantSettings({
   const [cmdCategory, setCmdCategory] = useState<'all' | BuddyCommandCategory>('all');
   const [cmdFilter, setCmdFilter] = useState('');
   const threadRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    void probeValoAICache(settings.valoAutoLoadAI);
-  }, [settings.valoAutoLoadAI]);
 
   useEffect(() => {
     if (threadRef.current) {
@@ -173,18 +161,14 @@ export default function AssistantSettings({
     try {
       const interpreted = await interpretValoCommand(trimmed, execContext, {
         history: nextHistory,
-        autoConnectAI: settings.valoAutoLoadAI && ai.status !== 'unsupported' && ai.status !== 'cancelled',
       });
       const action: BuddyAction = interpreted.action;
       const summary = describeValoAction(action);
-      const engineLabel =
-        interpreted.source === 'qwen-ai'
-          ? getBuddyAIModelLabel() + ' (WebGPU)'
-          : interpreted.source === 'agent'
-            ? 'Built-in Agent'
-            : interpreted.source === 'fast'
-              ? 'Fast Tool Engine'
-              : 'Clarification Engine';
+      const engineLabel = interpreted.source === 'agent'
+        ? 'Built-in Agent'
+        : interpreted.source === 'fast'
+          ? 'Fast Tool Engine'
+          : 'Clarification Engine';
 
       if (action.type === 'confirm' || action.type === 'unknown') {
         setChatPhase('confirming');
@@ -235,21 +219,6 @@ export default function AssistantSettings({
     }
   };
 
-  const progressPct = Math.max(1, Math.min(100, Math.round(ai.progress * 100)));
-
-  const statusText =
-    ai.status === 'ready'
-      ? `${getBuddyAIModelLabel()} connected (WebGPU)`
-      : ai.status === 'downloading'
-        ? `Downloading ${getBuddyAIModelLabel()}… ${progressPct}%`
-        : ai.status === 'unsupported'
-          ? 'WebGPU unavailable · Built-in Agent active'
-          : ai.status === 'error'
-            ? 'Model error · Built-in Agent active'
-            : ai.cached
-              ? `${getBuddyAIModelLabel()} cached · Ready to connect`
-              : `${getBuddyAIModelLabel()} not loaded yet · Built-in Agent active`;
-
   const toggleRow = (
     title: string,
     description: string,
@@ -281,68 +250,8 @@ export default function AssistantSettings({
 
   return (
     <div className="assistant-settings">
-      {/* 1. Local AI Engine Manager */}
-      <section className="assistant-card" aria-label="Local AI model">
-        <div className="assistant-card-head">
-          <div className="assistant-card-id">
-            <ValoLogoOrb state={ai.status === 'downloading' ? 'thinking' : chatPhase} size={40} />
-            <div>
-              <h3>Local AI Intelligence · Qwen2.5 3B</h3>
-              <p>
-                {ai.status === 'ready'
-                  ? 'Valo Ready · Running privately in browser on WebGPU'
-                  : ai.status === 'unsupported'
-                    ? ai.error || 'WebGPU unavailable in this browser · Built-in Agent & tool controls remain active'
-                    : ai.status === 'downloading'
-                      ? 'Downloading & compiling Qwen2.5-3B-Instruct-q4f16_1-MLC (~2.5 GB VRAM)…'
-                      : ai.cached
-                        ? 'Cached locally in browser · Connect immediately without re-downloading'
-                        : 'Primary: Qwen2.5 3B (~2.5 GB VRAM). Automatic 0.5B fallback · Zero API keys required'}
-              </p>
-            </div>
-          </div>
-
-          <div className="assistant-card-actions">
-            {ai.status === 'downloading' ? (
-              <button type="button" className="btn" onClick={cancelLoadValoAI}>
-                Cancel
-              </button>
-            ) : ai.status === 'ready' ? (
-              <button type="button" className="btn" onClick={() => void unloadValoAI()}>
-                Unload
-              </button>
-            ) : ai.status !== 'unsupported' ? (
-              <button type="button" className="btn sync-primary" onClick={() => void startLoadValoAI()}>
-                {ai.status === 'error' ? 'Retry' : ai.cached ? 'Connect AI Model' : 'Download & Connect AI'}
-              </button>
-            ) : null}
-          </div>
-        </div>
-
-        {ai.status === 'downloading' && (
-          <div className="assistant-ai-progress">
-            <div className="assistant-ai-progress-head">
-              <span>{ai.progressText}</span>
-              <b>{progressPct}%</b>
-            </div>
-            <div
-              className="assistant-ai-track"
-              role="progressbar"
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={progressPct}
-            >
-              <div className="assistant-ai-fill" style={{ width: `${progressPct}%` }} />
-            </div>
-          </div>
-        )}
-
-        {ai.status === 'error' && ai.error && (
-          <p className="assistant-ai-error">{ai.error}</p>
-        )}
-      </section>
-
-      {/* 2. Local AI Agent Chat */}
+      {/* Built-in Valo Agent Chat */}
+      {/* Built-in Agent Chat */}
       <section className="assistant-card assistant-chat-card" aria-label="Local AI test chat">
         <div className="assistant-chat-head">
           <div>
@@ -368,7 +277,7 @@ export default function AssistantSettings({
                     id: 'reset',
                     role: 'assistant',
                     text: 'Chat cleared. Ask Valo a question or give a music-app command.',
-                    meta: statusText,
+                    meta: 'Built-in Valo Agent active',
                   },
                 ]);
               }}
@@ -378,20 +287,11 @@ export default function AssistantSettings({
           </div>
         </div>
 
-        <div className={`assistant-connection-bar is-${ai.status}`}>
+        <div className="assistant-connection-bar is-ready">
           <span className="assistant-status-text">
-            <i className={`assistant-status-dot is-${ai.status}`} aria-hidden="true" />
-            <span>{statusText}</span>
+            <i className="assistant-status-dot is-ready" aria-hidden="true" />
+            <span>Built-in Valo Agent active · No model download required</span>
           </span>
-          {ai.status !== 'ready' && ai.status !== 'downloading' && ai.status !== 'unsupported' && (
-            <button
-              type="button"
-              className="assistant-connect-btn"
-              onClick={() => void startLoadValoAI()}
-            >
-              {ai.cached ? 'Connect now' : 'Load Qwen2.5 3B'}
-            </button>
-          )}
         </div>
 
         <div className="assistant-test-prompts" aria-label="Sample prompts">
@@ -556,14 +456,9 @@ export default function AssistantSettings({
           'Prompt you to confirm ambiguous or unclear commands instead of guessing blindly.',
           'valoConfirmUnclear'
         )}
-        {toggleRow(
-          'Auto-connect local AI',
-          'Automatically connect cached Qwen2.5 3B weights (or the 0.5B fallback) on open-ended chat when WebGPU is supported.',
-          'valoAutoLoadAI'
-        )}
       </div>
 
-      {/* 4. Full Command Reference */}
+      {/* Full Command Reference */}
       <section className="assistant-card" aria-label="Valo command reference">
         <div className="assistant-chat-head">
           <div>

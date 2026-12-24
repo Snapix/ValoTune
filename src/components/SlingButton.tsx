@@ -50,10 +50,18 @@ interface BurstParticle {
   id: number;
   angle: number;
   reach: number;
-  size: number;
+  width: number;
+  height: number;
   drift: number;
   duration: number;
   delay: number;
+  rotateDeg: number;
+  isStreak: boolean;
+}
+
+interface PulseRing {
+  id: number;
+  kind: 'launch' | 'tap';
 }
 
 const SVG_HALF = 180;
@@ -75,8 +83,8 @@ export default function SlingButton({
   launchSpeed = 2600,
   recoil = 0.2,
   flight = 120,
-  particles = 14,
-  spread = 60,
+  particles = 20,
+  spread = 64,
   axis = 'any',
   tapSends = true,
   disabled = false,
@@ -86,17 +94,21 @@ export default function SlingButton({
   const prefersReduced = useReducedMotion();
   const x = useMotionValue(0);
   const y = useMotionValue(0);
+  const padScale = useMotionValue(1);
 
   const [dragging, setDragging] = useState(false);
   const [armed, setArmed] = useState(false);
   const [bursts, setBursts] = useState<BurstParticle[]>([]);
+  const [rings, setRings] = useState<PulseRing[]>([]);
 
   const leftBandRef = useRef<SVGLineElement>(null);
   const rightBandRef = useRef<SVGLineElement>(null);
   const progressArcRef = useRef<SVGCircleElement>(null);
   const aimDotRef = useRef<HTMLSpanElement>(null);
-  const particleSeqRef = useRef(0);
+  const seqRef = useRef(0);
   const burstTimerRef = useRef<number | undefined>(undefined);
+  const ringTimerRef = useRef<number | undefined>(undefined);
+  const chargeTimerRef = useRef<number | undefined>(undefined);
   const activePointerRef = useRef<number | null>(null);
   const gestureRef = useRef({
     startX: 0,
@@ -115,7 +127,7 @@ export default function SlingButton({
   useEffect(() => { onSendRef.current = onSend; }, [onSend]);
   useEffect(() => { onAimChangeRef.current = onAimChange; }, [onAimChange]);
 
-  const arcRadius = (size + 20) / 2;
+  const arcRadius = (size + 18) / 2;
   const arcCirc = 2 * Math.PI * arcRadius;
 
   const paintVisuals = useCallback(
@@ -123,9 +135,8 @@ export default function SlingButton({
       const progress = Math.max(0, Math.min(1, armAt > 0 ? dist / armAt : 0));
       const anchorRadius = (size + 6) * 0.42;
       const strokeColor = isArmed ? accentColor : bandColor;
-      const thinnedWidth = Math.max(1.2, strokeWidth * (1 - Math.min(0.45, (dist / Math.max(1, maxPull)) * 0.45)));
+      const thinnedWidth = Math.max(1.25, strokeWidth * (1 - Math.min(0.42, (dist / Math.max(1, maxPull)) * 0.42)));
 
-      // Perpendicular anchor offsets around the well so two rubber bands hug the pad
       const len = Math.hypot(ux, uy) || 1;
       const px = -uy / len;
       const py = ux / len;
@@ -141,7 +152,7 @@ export default function SlingButton({
       const txR = SVG_HALF + dx - px * padEdgeScale;
       const tyR = SVG_HALF + dy - py * padEdgeScale;
 
-      const bandOpacity = showBands && dist > 1 ? String(Math.min(1, dist / 14)) : '0';
+      const bandOpacity = showBands && dist > 1 ? String(Math.min(1, dist / 12)) : '0';
 
       if (leftBandRef.current) {
         leftBandRef.current.setAttribute('x1', String(axL));
@@ -169,18 +180,18 @@ export default function SlingButton({
       }
 
       if (aimDotRef.current) {
-        if (dist > 8) {
-          const aimDist = size * 0.56 + progress * 8;
-          const ax = -ux * aimDist;
-          const ay = -uy * aimDist;
-          aimDotRef.current.style.transform = `translate(${ax.toFixed(1)}px, ${ay.toFixed(1)}px) scale(${isArmed ? 1.15 : 0.72})`;
-          aimDotRef.current.style.opacity = isArmed ? '1' : String((progress * 0.6).toFixed(2));
+        if (dist > 6) {
+          const aimDist = arcRadius;
+          const ax = ux * aimDist;
+          const ay = uy * aimDist;
+          aimDotRef.current.style.transform = `translate(${ax.toFixed(1)}px, ${ay.toFixed(1)}px) scale(${isArmed ? 1.25 : 0.75})`;
+          aimDotRef.current.style.opacity = isArmed ? '1' : String((progress * 0.68).toFixed(2));
         } else {
           aimDotRef.current.style.opacity = '0';
         }
       }
     },
-    [accentColor, arcCirc, armAt, bandColor, maxPull, size, strokeWidth]
+    [accentColor, arcCirc, arcRadius, armAt, bandColor, maxPull, size, strokeWidth]
   );
 
   const resetVisuals = useCallback(() => {
@@ -188,32 +199,83 @@ export default function SlingButton({
   }, [paintVisuals]);
 
   const spawnBurst = useCallback(
-    (launchUx: number, launchUy: number) => {
+    (launchUx: number, launchUy: number, radial = false) => {
       if (prefersReduced || particles <= 0) return;
       const baseAngle = Math.atan2(launchUy, launchUx);
-      const halfSpread = ((spread * Math.PI) / 180) * 0.5;
+      const halfSpread = radial ? Math.PI : ((spread * Math.PI) / 180) * 0.5;
+      const count = radial ? Math.max(10, Math.round(particles * 0.65)) : particles;
       const next: BurstParticle[] = [];
-      for (let i = 0; i < particles; i++) {
-        const isLead = i === 0;
-        const angle = baseAngle + (isLead ? 0 : (Math.random() * 2 - 1) * halfSpread);
-        const reach = isLead ? flight : flight * (0.42 + Math.random() * 0.68);
-        const pSize = isLead ? 7 : 3 + Math.random() * 4.5;
+      for (let i = 0; i < count; i++) {
+        const isLead = !radial && i === 0;
+        const angle = radial
+          ? (i / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.25
+          : baseAngle + (isLead ? 0 : (Math.random() * 2 - 1) * halfSpread);
+        const reach = radial
+          ? flight * (0.42 + Math.random() * 0.34)
+          : isLead
+            ? flight * 1.12
+            : flight * (0.42 + Math.random() * 0.8);
+        const isStreak = !radial && (isLead || Math.random() > 0.42);
+        const width = isStreak ? (isLead ? 16 : 9 + Math.random() * 8) : (isLead ? 7 : 3 + Math.random() * 4.5);
+        const height = isStreak ? (isLead ? 3.5 : 2 + Math.random() * 2) : width;
         next.push({
-          id: ++particleSeqRef.current,
+          id: ++seqRef.current,
           angle,
           reach,
-          size: pSize,
-          drift: isLead ? 0 : (Math.random() * 2 - 1) * 14,
-          duration: isLead ? 0.42 : 0.32 + Math.random() * 0.28,
-          delay: isLead ? 0 : Math.random() * 0.06,
+          width,
+          height,
+          drift: isLead ? 0 : (Math.random() * 2 - 1) * (radial ? 6 : 16),
+          duration: radial ? 0.46 + Math.random() * 0.16 : isLead ? 0.44 : 0.3 + Math.random() * 0.32,
+          delay: isLead ? 0 : Math.random() * (radial ? 0.04 : 0.08),
+          rotateDeg: (angle * 180) / Math.PI,
+          isStreak,
         });
       }
-      setBursts(next);
+      setBursts((prev) => [...prev.slice(-24), ...next]);
       window.clearTimeout(burstTimerRef.current);
-      burstTimerRef.current = window.setTimeout(() => setBursts([]), 760);
+      burstTimerRef.current = window.setTimeout(() => setBursts([]), 880);
     },
     [flight, particles, prefersReduced, spread]
   );
+
+  const spawnRing = useCallback(
+    (kind: 'launch' | 'tap') => {
+      if (prefersReduced) return;
+      const id = ++seqRef.current;
+      setRings((prev) => [...prev.slice(-3), { id, kind }]);
+      window.clearTimeout(ringTimerRef.current);
+      ringTimerRef.current = window.setTimeout(() => setRings([]), 720);
+    },
+    [prefersReduced]
+  );
+
+  // Subtle charge sparks emitting toward launch side while armed
+  useEffect(() => {
+    if (!armed || prefersReduced) {
+      window.clearInterval(chargeTimerRef.current);
+      return;
+    }
+    chargeTimerRef.current = window.setInterval(() => {
+      const g = gestureRef.current;
+      if (!g.armed) return;
+      const baseAngle = Math.atan2(g.uy, g.ux);
+      const sparkAngle = baseAngle + (Math.random() * 2 - 1) * 0.55;
+      const spark: BurstParticle = {
+        id: ++seqRef.current,
+        angle: sparkAngle,
+        reach: size * 0.72 + Math.random() * 22,
+        width: 3 + Math.random() * 2.5,
+        height: 3 + Math.random() * 2.5,
+        drift: (Math.random() * 2 - 1) * 6,
+        duration: 0.42,
+        delay: 0,
+        rotateDeg: 0,
+        isStreak: false,
+      };
+      setBursts((prev) => [...prev.slice(-20), spark]);
+    }, 110);
+    return () => window.clearInterval(chargeTimerRef.current);
+  }, [armed, prefersReduced, size]);
 
   useEffect(() => {
     resetVisuals();
@@ -222,6 +284,8 @@ export default function SlingButton({
   useEffect(() => {
     return () => {
       window.clearTimeout(burstTimerRef.current);
+      window.clearTimeout(ringTimerRef.current);
+      window.clearInterval(chargeTimerRef.current);
       onAimChangeRef.current?.(null);
     };
   }, []);
@@ -231,28 +295,33 @@ export default function SlingButton({
       if (prefersReduced) {
         x.set(0);
         y.set(0);
+        padScale.set(1);
         resetVisuals();
         return;
       }
-      const bounce = Math.max(0, Math.min(0.6, recoil));
-      const damping = Math.round(28 - bounce * 26);
+      const bounce = Math.max(0, Math.min(0.65, recoil));
+      const damping = Math.round(26 - bounce * 26);
       animate(x, 0, {
         type: 'spring',
-        stiffness: 480,
-        damping: Math.max(11, damping),
-        mass: 0.72,
+        stiffness: 500,
+        damping: Math.max(10, damping),
+        mass: 0.7,
         velocity: velX,
       });
       animate(y, 0, {
         type: 'spring',
-        stiffness: 480,
-        damping: Math.max(11, damping),
-        mass: 0.72,
+        stiffness: 500,
+        damping: Math.max(10, damping),
+        mass: 0.7,
         velocity: velY,
+      });
+      animate(padScale, [0.9, 1.09, 1], {
+        duration: 0.36,
+        ease: [0.22, 1, 0.36, 1],
       });
       resetVisuals();
     },
-    [prefersReduced, recoil, resetVisuals, x, y]
+    [padScale, prefersReduced, recoil, resetVisuals, x, y]
   );
 
   const handlePointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
@@ -274,6 +343,7 @@ export default function SlingButton({
     setArmed(false);
     x.stop();
     y.stop();
+    if (!prefersReduced) animate(padScale, 0.94, { duration: 0.14 });
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLButtonElement>) => {
@@ -302,6 +372,9 @@ export default function SlingButton({
 
     if (isArmed !== armed) {
       setArmed(isArmed);
+      if (isArmed && !prefersReduced) {
+        animate(padScale, [0.94, 1.07, 1.02], { duration: 0.24 });
+      }
     }
 
     if (gestureRef.current.moved && pulled.dist > 6) {
@@ -335,6 +408,8 @@ export default function SlingButton({
     if (!g.moved) {
       springReturn(0, 0);
       if (tapSends) {
+        spawnRing('tap');
+        spawnBurst(0, -1, true);
         onSendRef.current?.({
           kind: 'tap',
           direction: 'none',
@@ -348,11 +423,12 @@ export default function SlingButton({
 
     if (g.armed) {
       const power = Math.max(0, Math.min(1, maxPull > 0 ? g.dist / maxPull : 1));
-      const launchUx = -g.ux;
-      const launchUy = -g.uy;
-      const speed = launchSpeed * (0.45 + 0.55 * power);
-      spawnBurst(launchUx, launchUy);
-      springReturn(launchUx * speed * 0.45, launchUy * speed * 0.45);
+      const returnUx = -g.ux;
+      const returnUy = -g.uy;
+      const speed = launchSpeed * (0.48 + 0.52 * power);
+      spawnRing('launch');
+      spawnBurst(g.ux, g.uy, false);
+      springReturn(returnUx * speed * 0.45, returnUy * speed * 0.45);
       onSendRef.current?.({
         kind: 'throw',
         direction: resolveThrowDirection(g.ux, g.uy),
@@ -366,8 +442,9 @@ export default function SlingButton({
   };
 
   const handleClick = (e: React.MouseEvent<HTMLButtonElement>) => {
-    // Only handle keyboard activation here; pointer taps fire in finishGesture
     if (disabled || e.detail !== 0) return;
+    spawnRing('tap');
+    spawnBurst(0, -1, true);
     onSendRef.current?.({
       kind: 'tap',
       direction: 'none',
@@ -394,6 +471,17 @@ export default function SlingButton({
       data-sling-dragging={dragging ? 'true' : 'false'}
     >
       <div className="sling-well" aria-hidden="true" />
+
+      {rings.map((ring) => (
+        <motion.span
+          key={ring.id}
+          className={`sling-shockwave${ring.kind === 'launch' ? ' is-launch' : ''}`}
+          aria-hidden="true"
+          initial={{ scale: 0.72, opacity: ring.kind === 'launch' ? 0.92 : 0.65 }}
+          animate={{ scale: ring.kind === 'launch' ? 2.35 : 1.75, opacity: 0 }}
+          transition={{ duration: ring.kind === 'launch' ? 0.54 : 0.42, ease: [0.16, 1, 0.3, 1] }}
+        />
+      ))}
 
       <svg
         className="sling-arc-svg"
@@ -434,10 +522,14 @@ export default function SlingButton({
           return (
             <motion.span
               key={p.id}
-              className="sling-particle"
-              style={{ width: p.size, height: p.size }}
-              initial={{ x: 0, y: 0, scale: 1, opacity: 0.95 }}
-              animate={{ x: tx, y: ty, scale: 0.12, opacity: 0 }}
+              className={`sling-particle${p.isStreak ? ' is-streak' : ''}`}
+              style={{
+                width: p.width,
+                height: p.height,
+                rotate: p.rotateDeg,
+              }}
+              initial={{ x: 0, y: 0, scale: 1, opacity: 1 }}
+              animate={{ x: tx, y: ty, scale: p.isStreak ? 0.25 : 0.1, opacity: 0 }}
               transition={{ duration: p.duration, delay: p.delay, ease: [0.16, 1, 0.3, 1] }}
             />
           );
@@ -447,7 +539,7 @@ export default function SlingButton({
       <motion.button
         type="button"
         className="sling-pad"
-        style={{ x, y }}
+        style={{ x, y, scale: padScale }}
         disabled={disabled}
         aria-label={ariaLabel}
         onPointerDown={handlePointerDown}

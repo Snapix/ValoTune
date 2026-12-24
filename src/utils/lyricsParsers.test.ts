@@ -23,8 +23,10 @@ describe('lyricsParsers', () => {
   it('cleans titles and extracts primary artist', () => {
     assert.equal(cleanTitle('Blinding Lights (Official Video) [4K]'), 'Blinding Lights');
     assert.equal(cleanTitle('Starboy - Official Audio'), 'Starboy');
+    assert.equal(cleanTitle('Tum Hi Ho | Official Video Song'), 'Tum Hi Ho');
     assert.equal(firstArtist('The Weeknd, Daft Punk'), 'The Weeknd');
     assert.equal(firstArtist('Drake & Future'), 'Drake');
+    assert.equal(firstArtist('Ed Sheeran - Topic'), 'Ed Sheeran');
   });
 
   it('parses standard LRC and skips metadata tags', () => {

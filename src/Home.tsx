@@ -163,7 +163,7 @@ function Shelf({ section, currentId, act, reduceMotion }: { section: Section; cu
         ? <DepthCarousel items={songs.map(song => ({ image: hiRes(song.thumb, 600), alt: song.name, label: song.name, sublabel: song.artist }))}
             depth={170} spread={240} tilt={22} tiltDirection="right" perspective={2200} visibleCards={6} falloff={0.17} blur={0}
             autoplay={!reduceMotion} loop cardHeight={345} radius={24} ease="back.out(1.4)" onSelect={i => act(songs[i], songs)} />
-        : <div className="skeleton-row">{songs.map(song => <PosterImage key={song.videoId} className="sk" src={song.thumb} alt={song.name} />)}</div>}
+        : <div className="skeleton-row">{songs.map(song => <PosterImage key={song.videoId} className="sk" src={song.thumb} videoId={song.videoId} titleText={song.name} artistName={song.artist} fallbackText={song.name} alt={song.name} />)}</div>}
     </div>
   </section>;
 }

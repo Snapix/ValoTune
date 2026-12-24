@@ -27,14 +27,17 @@ export const normMatch = (s: string) =>
 
 export const cleanTitle = (t: string) =>
   String(t || '')
-    .replace(/[([][^)\]]*(official|video|audio|lyric|remaster|visuali[sz]er|hd|4k|feat|ft\.?|prod|from)[^)\]]*[)\]]/gi, '')
-    .replace(/\s+-\s+(official|lyric|audio|video|remaster).*$/i, '')
+    .replace(/[([][^)\]]*(official|video|audio|lyric|remaster|visuali[sz]er|hd|4k|uhd|feat|ft\.?|prod\.?|from\s+"?|original\s+motion\s+picture)[^)\]]*[)\]]/gi, '')
+    .replace(/\s+(?:-|\|)\s+(official|lyric|audio|video|remaster|music\s+video|visuali[sz]er).*$/i, '')
+    .replace(/\s+-\s+(single|ep)$/i, '')
     .replace(/\s{2,}/g, ' ')
-    .trim() || String(t || '');
+    .trim() || String(t || '').trim();
 
 export const firstArtist = (a: string) =>
   String(a || '')
-    .split(/,|&| x | feat\.? | ft\.? /i)[0]
+    .replace(/\s*-\s*Topic\s*$/i, '')
+    .split(/\s*(?:,|&|\/|•|;|\bx\b|\bfeat\.?\b|\bft\.?\b|\bwith\b)\s*/i)[0]
+    .replace(/\s*-\s*Topic\s*$/i, '')
     .trim();
 
 export const wordSeparator = (previous: string, next: string) =>

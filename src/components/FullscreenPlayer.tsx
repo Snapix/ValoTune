@@ -46,6 +46,7 @@ export default function FullscreenPlayer({
   immersiveConfig,
   requestedView,
   requestedViewSeq,
+  onOpenArtist,
 }: {
   player: P;
   song: Song;
@@ -69,6 +70,7 @@ export default function FullscreenPlayer({
   immersiveConfig?: Partial<ImmersiveLyricsConfig>;
   requestedView?: 'player' | 'lyrics' | 'kinetic';
   requestedViewSeq?: number;
+  onOpenArtist?: (artist: { name: string; artistId?: string; thumb?: string }) => void;
 }) {
   const [view, setView] = useState<'player' | 'lyrics' | 'kinetic'>(requestedView || 'player');
   useEffect(() => {
@@ -201,6 +203,7 @@ export default function FullscreenPlayer({
           onToggleLike={onLike}
           onOpenPlaylist={() => setPlaylistPicker(true)}
           onToggleShuffle={player.toggleShuffle ?? (() => setLocalShuffled((prev) => !prev))}
+          onOpenArtist={onOpenArtist ? () => { onClose(); onOpenArtist({ name: song.artist, artistId: song.artistId }); } : undefined}
           controlMode={playerControls}
         />
 

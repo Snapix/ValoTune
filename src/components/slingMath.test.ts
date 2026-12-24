@@ -2,29 +2,29 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { applyRubberPull, resolveThrowDirection, stepSlingVolume } from './slingMath';
 
-test('resolveThrowDirection maps pull opposite to launch direction', () => {
-  // Pull right (+x) -> throws left (Previous track)
-  assert.equal(resolveThrowDirection(1, 0), 'left');
-  // Pull left (-x) -> throws right (Next track)
-  assert.equal(resolveThrowDirection(-1, 0), 'right');
-  // Pull down (+y) -> throws up (Volume +20%)
-  assert.equal(resolveThrowDirection(0, 1), 'up');
-  // Pull up (-y) -> throws down (Volume -20%)
-  assert.equal(resolveThrowDirection(0, -1), 'down');
+test('resolveThrowDirection maps pull direction directly to control direction', () => {
+  // Pull left (-x) -> left (Previous track)
+  assert.equal(resolveThrowDirection(-1, 0), 'left');
+  // Pull right (+x) -> right (Next track)
+  assert.equal(resolveThrowDirection(1, 0), 'right');
+  // Pull up (-y) -> up (Volume +20%)
+  assert.equal(resolveThrowDirection(0, -1), 'up');
+  // Pull down (+y) -> down (Volume -20%)
+  assert.equal(resolveThrowDirection(0, 1), 'down');
 });
 
 test('resolveThrowDirection handles zero pull and diagonal ties', () => {
   assert.equal(resolveThrowDirection(0, 0), 'none');
   assert.equal(resolveThrowDirection(0.002, -0.002), 'none');
   // Dominant horizontal pull
-  assert.equal(resolveThrowDirection(0.85, 0.3), 'left');
-  assert.equal(resolveThrowDirection(-0.85, -0.3), 'right');
+  assert.equal(resolveThrowDirection(-0.85, -0.3), 'left');
+  assert.equal(resolveThrowDirection(0.85, 0.3), 'right');
   // Dominant vertical pull
-  assert.equal(resolveThrowDirection(0.25, 0.9), 'up');
-  assert.equal(resolveThrowDirection(-0.25, -0.9), 'down');
+  assert.equal(resolveThrowDirection(-0.25, -0.9), 'up');
+  assert.equal(resolveThrowDirection(0.25, 0.9), 'down');
   // Exact 45deg tie favors horizontal
-  assert.equal(resolveThrowDirection(1, 1), 'left');
-  assert.equal(resolveThrowDirection(-1, -1), 'right');
+  assert.equal(resolveThrowDirection(-1, -1), 'left');
+  assert.equal(resolveThrowDirection(1, 1), 'right');
 });
 
 test('applyRubberPull limits pull distance smoothly below maxPull', () => {

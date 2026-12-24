@@ -179,7 +179,48 @@
   animation: m3p-art-enter 380ms var(--m3-spring-default) forwards;
 }
 
+.m3p-art-glow {
+  position: absolute;
+  inset: -8%;
+  border-radius: 9999px;
+  background: radial-gradient(circle, color-mix(in srgb, var(--m3-primary) 26%, transparent) 0%, transparent 68%);
+  opacity: 0;
+  transform: scale(0.92);
+  pointer-events: none;
+  transition: opacity 480ms ease, transform 520ms var(--m3-spring-fast);
+}
+
+.m3p-art-outer.is-playing .m3p-art-glow {
+  opacity: 0.9;
+  transform: scale(1.04);
+  animation: m3p-glow-pulse 4.4s ease-in-out infinite;
+}
+
+.m3p-art-motes {
+  position: absolute;
+  inset: -10%;
+  pointer-events: none;
+  overflow: visible;
+  z-index: 0;
+}
+
+.m3p-art-mote {
+  position: absolute;
+  border-radius: 9999px;
+  background: var(--m3-primary);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--m3-primary) 80%, transparent);
+  opacity: 0;
+}
+
+.m3p-art-outer.is-playing .m3p-art-mote {
+  animation-name: m3p-mote-float;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+}
+
 .m3p-art-scale {
+  position: relative;
+  z-index: 1;
   width: 100%;
   height: 100%;
   transition: transform 600ms var(--m3-spring-fast);
@@ -225,6 +266,34 @@
   text-overflow: ellipsis;
 }
 
+.m3p-artist-link {
+  display: inline-block;
+  max-width: 100%;
+  margin: 4px 0 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: clamp(13px, 1.2vw, 14.5px);
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--m3-on-surface-variant);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: left;
+  cursor: pointer;
+  transition: color 0.16s ease;
+}
+
+.m3p-artist-link:hover,
+.m3p-artist-link:focus-visible {
+  color: var(--m3-primary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  outline: none;
+}
+
 /* 2. Wavy Progress Scrubber */
 .m3p-scrubber {
   width: 100%;
@@ -247,27 +316,85 @@
   outline-offset: 3px;
 }
 
+.m3p-scrubber-particles {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 100%;
+  height: 64px;
+  transform: translateY(-50%);
+  pointer-events: none;
+  z-index: 2;
+}
+
 .m3p-scrubber-svg {
+  position: relative;
+  z-index: 1;
   width: 100%;
   height: 24px;
   overflow: visible;
   display: block;
 }
 
+.m3p-scrubber-glow {
+  filter: blur(3px);
+  opacity: 0;
+  transition: opacity 280ms ease;
+}
+
+.m3p-scrubber.is-playing .m3p-scrubber-glow,
+.m3p-scrubber.is-dragging .m3p-scrubber-glow {
+  opacity: 1;
+}
+
 .m3p-thumb-anchor {
   position: absolute;
   top: 50%;
+  z-index: 3;
   transform: translate(-50%, -50%);
   pointer-events: none;
 }
 
+.m3p-thumb-halo {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 24px;
+  height: 24px;
+  border-radius: 9999px;
+  background: radial-gradient(circle, color-mix(in srgb, var(--m3-primary) 52%, transparent) 0%, transparent 72%);
+  transform: translate(-50%, -50%) scale(0.7);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 240ms ease, transform 240ms var(--m3-spring-fast);
+}
+
+.m3p-scrubber.is-playing .m3p-thumb-halo {
+  opacity: 0.75;
+  transform: translate(-50%, -50%) scale(1);
+  animation: m3p-halo-breathe 2.4s ease-in-out infinite;
+}
+
+.m3p-scrubber.is-dragging .m3p-thumb-halo {
+  opacity: 1;
+  transform: translate(-50%, -50%) scale(1.5);
+  animation: none;
+}
+
 .m3p-thumb-pill {
+  position: relative;
   border-radius: 9999px;
   background-color: var(--m3-primary);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--m3-primary) 45%, transparent);
   transition:
     width 200ms var(--m3-spring-fast),
     height 200ms var(--m3-spring-fast),
-    background-color 360ms var(--m3-ease-effects);
+    background-color 360ms var(--m3-ease-effects),
+    box-shadow 220ms ease;
+}
+
+.m3p-scrubber.is-dragging .m3p-thumb-pill {
+  box-shadow: 0 0 16px color-mix(in srgb, var(--m3-primary) 85%, transparent);
 }
 
 .m3p-times {
@@ -363,13 +490,12 @@
   filter: brightness(1.06);
 }
 
-/* 3b. Slingshot Control Deck */
+/* 3b. Slingshot Control Deck (compact mini-icon cues, zero text) */
 .m3p-sling-section {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
-  padding: 2px 0 4px;
+  padding: 0;
   position: relative;
   overflow: visible;
 }
@@ -380,84 +506,92 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 10px;
-  padding: 6px 0 4px;
+  gap: 2px;
+  padding: 0;
   position: relative;
   overflow: visible;
 }
 
 .m3p-sling-mid {
-  width: 100%;
-  max-width: 280px;
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  display: inline-grid;
+  grid-template-columns: auto auto auto;
   align-items: center;
   justify-items: center;
-  gap: 14px;
+  gap: 4px;
   overflow: visible;
 }
 
 .m3p-sling-cue {
   position: relative;
   z-index: 6;
+  width: 28px;
+  height: 28px;
+  border-radius: 9999px;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 2px 7px;
-  border-radius: 9999px;
-  background: color-mix(in srgb, var(--m3-surface-container-low) 84%, transparent);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
+  justify-content: center;
+  background: color-mix(in srgb, var(--m3-surface-container-high) 70%, transparent);
   color: var(--m3-on-surface-variant);
-  opacity: 0.72;
-  transition: color 180ms ease, opacity 180ms ease, transform 200ms var(--m3-spring-fast), background-color 180ms ease;
+  opacity: 0.7;
+  transition:
+    color 180ms ease,
+    opacity 180ms ease,
+    transform 220ms var(--m3-spring-fast),
+    background-color 180ms ease,
+    box-shadow 200ms ease;
   pointer-events: none;
   user-select: none;
-  white-space: nowrap;
 }
 
 .m3p-sling-section[data-aiming='true'] .m3p-sling-cue:not(.is-aim) {
-  opacity: 0.28;
-}
-
-.m3p-sling-cue-left {
-  justify-self: end;
-}
-
-.m3p-sling-cue-right {
-  justify-self: start;
+  opacity: 0.24;
+  transform: scale(0.88);
 }
 
 .m3p-sling-cue.is-aim {
   color: var(--m3-on-surface);
   opacity: 1;
+  transform: scale(1.08);
 }
 
 .m3p-sling-cue.is-armed {
-  color: var(--m3-primary);
-  background: color-mix(in srgb, var(--m3-primary-container) 62%, var(--m3-surface-container-low));
+  color: var(--m3-on-primary-container);
+  background: var(--m3-primary-container);
+  box-shadow: 0 0 14px color-mix(in srgb, var(--m3-primary) 50%, transparent);
   opacity: 1;
-  transform: scale(1.06);
+  transform: scale(1.22);
 }
 
-.m3p-sling-status {
+.m3p-sling-cue.is-fired {
+  animation: m3p-cue-pop 420ms var(--m3-spring-fast);
+}
+
+/* Action particle burst wrapper */
+.m3p-action-wrap {
   position: relative;
-  z-index: 6;
-  margin: 0;
-  min-height: 18px;
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 1.3;
-  text-align: center;
-  color: var(--m3-on-surface-variant);
-  font-variant-numeric: tabular-nums;
-  transition: color 180ms ease;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
-.m3p-sling-status.is-armed {
-  color: var(--m3-primary);
+.m3p-action-burst {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  z-index: 8;
+}
+
+.m3p-action-spark {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border-radius: 9999px;
+  transform: translate(-50%, -50%);
+  box-shadow: 0 0 8px currentColor;
+  animation: m3p-action-spark 480ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 /* 4. Secondary Action Row */
@@ -706,6 +840,67 @@
   }
 }
 
+@keyframes m3p-glow-pulse {
+  0%, 100% {
+    opacity: 0.55;
+    transform: scale(0.98);
+  }
+  50% {
+    opacity: 0.95;
+    transform: scale(1.06);
+  }
+}
+
+@keyframes m3p-mote-float {
+  0% {
+    opacity: 0;
+    transform: translate(0, 6px) scale(0.5);
+  }
+  28% {
+    opacity: 0.72;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--mote-x, 8px), var(--mote-y, -18px)) scale(1.1);
+  }
+}
+
+@keyframes m3p-halo-breathe {
+  0%, 100% {
+    transform: translate(-50%, -50%) scale(0.88);
+    opacity: 0.5;
+  }
+  50% {
+    transform: translate(-50%, -50%) scale(1.22);
+    opacity: 0.92;
+  }
+}
+
+@keyframes m3p-cue-pop {
+  0% {
+    transform: scale(1.28);
+    background-color: var(--m3-primary);
+    color: var(--m3-on-primary);
+  }
+  55% {
+    transform: scale(0.92);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes m3p-action-spark {
+  0% {
+    opacity: 0.98;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--spark-x, 18px)), calc(-50% + var(--spark-y, -18px))) scale(0.15);
+  }
+}
+
 /* Mobile / narrow screens */
 @media (max-width: 859px) {
   .m3p-close span {
@@ -803,6 +998,11 @@
   .m3p-shell,
   .m3p-art-outer,
   .m3p-art-svg.is-playing,
+  .m3p-art-outer.is-playing .m3p-art-glow,
+  .m3p-art-outer.is-playing .m3p-art-mote,
+  .m3p-scrubber.is-playing .m3p-thumb-halo,
+  .m3p-sling-cue.is-fired,
+  .m3p-action-spark,
   .m3p-heart-pop,
   .m3p-burst-ring,
   .m3p-toast {
@@ -813,4 +1013,10 @@
   .m3p-thumb-pill {
     transition: none;
   }
+}
+
+.app[data-reduce-motion='true'] .m3p-art-motes,
+.app[data-reduce-motion='true'] .m3p-scrubber-particles,
+.app[data-reduce-motion='true'] .m3p-action-burst {
+  display: none;
 }

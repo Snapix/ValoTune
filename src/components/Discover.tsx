@@ -80,15 +80,15 @@ function GenreIcon({ index }: { index: number }) {
 }
 
 function ArtistPortrait({ artist }: { artist: Artist }) {
-  if (!artist.thumb) {
-    const initial = (artist.name.trim()[0] || 'A').toUpperCase();
-    return (
-      <span className="discover-artist-fallback" aria-hidden="true">
-        <span>{initial}</span>
-      </span>
-    );
-  }
-  return <PosterImage src={hiRes(artist.thumb, 320)} alt="" />;
+  return (
+    <PosterImage
+      src={artist.thumb ? hiRes(artist.thumb, 320) : ''}
+      artistName={artist.name}
+      fallbackText={artist.name}
+      size={320}
+      alt=""
+    />
+  );
 }
 
 export default function Discover(v: DiscoverProps) {
@@ -248,6 +248,11 @@ export default function Discover(v: DiscoverProps) {
     else v.play(song, queueList);
   };
 
+  const openArtistFromSong = (song: Song) => {
+    if (v.onOpenArtist) v.onOpenArtist({ name: song.artist, artistId: song.artistId });
+    else void run(song.artist);
+  };
+
   const renderSongRow = (song: Song, queueList: Song[], compact = false) => {
     const isActive = v.currentId === song.videoId;
     const isPlayingRow = isActive && v.playing;
@@ -259,22 +264,30 @@ export default function Discover(v: DiscoverProps) {
           onClick={() => playOrToggle(song, queueList)}
           aria-label={isPlayingRow ? `Pause ${song.name}` : `Play ${song.name}`}
         >
-          {song.thumb || song.videoId ? (
-            <PosterImage
-              src={song.thumb ? hiRes(song.thumb, 200) : `https://i.ytimg.com/vi/${song.videoId}/hqdefault.jpg`}
-              fallbackSrc={`https://i.ytimg.com/vi/${song.videoId}/hqdefault.jpg`}
-              loading="eager"
-              alt=""
-            />
-          ) : (
-            <span className="discover-art-fallback" aria-hidden="true">♫</span>
-          )}
+          <PosterImage
+            src={song.thumb ? hiRes(song.thumb, 200) : ''}
+            videoId={song.videoId}
+            titleText={song.name}
+            artistName={song.artist}
+            fallbackText={song.name}
+            size={200}
+            loading="eager"
+            alt=""
+          />
           <span>{isPlayingRow ? <PauseIcon size={16} /> : <PlayIcon size={16} />}</span>
         </button>
-        <button type="button" className="result-info" onClick={() => playOrToggle(song, queueList)}>
-          <b>{song.name}</b>
-          <span>{song.artist}</span>
-        </button>
+        <div className="result-info">
+          <button type="button" className="result-title-btn" onClick={() => playOrToggle(song, queueList)}>
+            <b>{song.name}</b>
+          </button>
+          <button
+            type="button"
+            className="artist-inline-link"
+            onClick={() => openArtistFromSong(song)}
+          >
+            {song.artist}
+          </button>
+        </div>
         <span className="result-duration">{fmt(song.duration)}</span>
         <LikeButton liked={v.liked.has(song.videoId)} onToggle={() => v.toggleLike(song)} />
       </div>
@@ -449,8 +462,12 @@ export default function Discover(v: DiscoverProps) {
                           aria-label={isPlayingCard ? `Pause ${song.name}` : `Play ${song.name}`}
                         >
                           <PosterImage
-                            src={song.thumb ? hiRes(song.thumb, 320) : `https://i.ytimg.com/vi/${song.videoId}/hqdefault.jpg`}
-                            fallbackSrc={`https://i.ytimg.com/vi/${song.videoId}/hqdefault.jpg`}
+                            src={song.thumb ? hiRes(song.thumb, 320) : ''}
+                            videoId={song.videoId}
+                            titleText={song.name}
+                            artistName={song.artist}
+                            fallbackText={song.name}
+                            size={320}
                             loading="eager"
                             alt=""
                           />
@@ -459,10 +476,18 @@ export default function Discover(v: DiscoverProps) {
                           </span>
                         </button>
                         <div className="discover-trend-meta">
-                          <button type="button" className="discover-trend-copy" onClick={() => playOrToggle(song, trendingSongs)}>
-                            <b>{song.name}</b>
-                            <span>{song.artist} · {fmt(song.duration)}</span>
-                          </button>
+                          <div className="discover-trend-copy">
+                            <button type="button" className="discover-trend-title" onClick={() => playOrToggle(song, trendingSongs)}>
+                              <b>{song.name}</b>
+                            </button>
+                            <span className="discover-trend-sub">
+                              <button type="button" className="artist-inline-link" onClick={() => openArtistFromSong(song)}>
+                                {song.artist}
+                              </button>
+                              {' · '}
+                              {fmt(song.duration)}
+                            </span>
+                          </div>
                           <LikeButton liked={v.liked.has(song.videoId)} onToggle={() => v.toggleLike(song)} />
                         </div>
                       </article>
@@ -568,22 +593,30 @@ export default function Discover(v: DiscoverProps) {
                 <div className={`discover-spotlight-grid${parted.topSongs.length === 0 ? ' is-solo' : ''}`}>
                   <article className={`discover-top-match${v.currentId === parted.topMatch.videoId ? ' is-active' : ''}`}>
                     <div className="discover-top-match-media">
-                      {parted.topMatch.thumb || parted.topMatch.videoId ? (
-                        <PosterImage
-                          key={parted.topMatch.videoId}
-                          src={parted.topMatch.thumb ? hiRes(parted.topMatch.thumb, 420) : `https://i.ytimg.com/vi/${parted.topMatch.videoId}/hqdefault.jpg`}
-                          fallbackSrc={`https://i.ytimg.com/vi/${parted.topMatch.videoId}/hqdefault.jpg`}
-                          loading="eager"
-                          alt=""
-                        />
-                      ) : (
-                        <span className="discover-art-fallback" aria-hidden="true">♫</span>
-                      )}
+                      <PosterImage
+                        key={parted.topMatch.videoId}
+                        src={parted.topMatch.thumb ? hiRes(parted.topMatch.thumb, 420) : ''}
+                        videoId={parted.topMatch.videoId}
+                        titleText={parted.topMatch.name}
+                        artistName={parted.topMatch.artist}
+                        fallbackText={parted.topMatch.name}
+                        size={420}
+                        loading="eager"
+                        alt=""
+                      />
                     </div>
                     <div className="discover-top-match-body">
                       <span className="discover-top-kicker">Top match · Song · {fmt(parted.topMatch.duration)}</span>
                       <h3>{parted.topMatch.name}</h3>
-                      <p>{parted.topMatch.artist}</p>
+                      <p>
+                        <button
+                          type="button"
+                          className="artist-inline-link discover-top-match-artist"
+                          onClick={() => openArtistFromSong(parted.topMatch!)}
+                        >
+                          {parted.topMatch.artist}
+                        </button>
+                      </p>
                       <div className="discover-top-match-actions">
                         <Magnet padding={64} magnetStrength={4.5} maxOffset={10}>
                           <button
@@ -633,7 +666,12 @@ export default function Discover(v: DiscoverProps) {
                   </div>
                   <div className="discover-artist-strip">
                     {parted.topArtists.map(artist => (
-                      <button key={artist.name} type="button" className="discover-artist-card" onClick={() => void run(artist.name)}>
+                      <button
+                        key={`${artist.artistId || artist.name}`}
+                        type="button"
+                        className="discover-artist-card"
+                        onClick={() => v.onOpenArtist ? v.onOpenArtist({ name: artist.name, artistId: artist.artistId, thumb: artist.thumb }) : void run(artist.name)}
+                      >
                         <ArtistPortrait artist={artist} />
                         <b>{artist.name}</b>
                         <span>Artist</span>
@@ -667,10 +705,15 @@ export default function Discover(v: DiscoverProps) {
           {!busy && result && filter === 'artists' && artists.length > 0 && (
             <div className="discover-artist-grid">
               {artists.map(artist => (
-                <button key={artist.name} type="button" className="discover-artist-card" onClick={() => void run(artist.name)}>
+                <button
+                  key={`${artist.artistId || artist.name}`}
+                  type="button"
+                  className="discover-artist-card"
+                  onClick={() => v.onOpenArtist ? v.onOpenArtist({ name: artist.name, artistId: artist.artistId, thumb: artist.thumb }) : void run(artist.name)}
+                >
                   <ArtistPortrait artist={artist} />
                   <b>{artist.name}</b>
-                  <span>Explore tracks</span>
+                  <span>Open artist</span>
                 </button>
               ))}
             </div>

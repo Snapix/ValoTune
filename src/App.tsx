@@ -12,6 +12,7 @@ import { type ValoExecutionContext, type ValoSiteActions } from './lib/buddy/exe
 import { PlayIcon, PauseIcon, VolumeIcon, NextIcon, PreviousIcon } from './components/PlayerIcons';
 import Home from './Home';
 import Discover from './components/Discover';
+import ArtistView, { type ArtistSelection } from './components/ArtistView';
 import DeviceSync from './components/DeviceSync';
 import { api, type ViewProps } from './shared';
 import { usePlayer } from './player';
@@ -55,11 +56,28 @@ export default function App() {
   const [toast, setToast] = useState('');
   const lastAudibleVolume = useRef(settings.volume || 70);
   const [fullscreenPlayer, setFullscreenPlayer] = useState(false);
+  const [artistStack, setArtistStack] = useState<ArtistSelection[]>([]);
   const [libraryModeRequest, setLibraryModeRequest] = useState<{ mode: 'playlists' | 'liked' | 'recent'; seq: number } | undefined>(undefined);
   const [fsViewRequest, setFsViewRequest] = useState<{ view: 'player' | 'lyrics' | 'kinetic'; seq: number } | undefined>(undefined);
   const [settingsCategoryRequest, setSettingsCategoryRequest] = useState<{ category: 'appearance' | 'player' | 'playback' | 'lyrics' | 'home' | 'accessibility' | 'privacy' | 'assistant' | 'backup' | 'about'; seq: number } | undefined>(undefined);
   const toastTimer = useRef<number | undefined>(undefined);
   const footerRef = useRef<HTMLElement>(null);
+  const openArtist = useCallback((artist: ArtistSelection) => {
+    const cleanName = artist.name?.trim();
+    if (!cleanName && !artist.artistId) return;
+    setFullscreenPlayer(false);
+    setArtistStack((prev) => {
+      const top = prev[prev.length - 1];
+      if (top && ((artist.artistId && top.artistId === artist.artistId) || (!artist.artistId && top.name.toLowerCase() === cleanName.toLowerCase()))) {
+        return prev;
+      }
+      return [...prev, { ...artist, name: cleanName || 'Artist' }];
+    });
+  }, []);
+  const popArtist = useCallback(() => {
+    setArtistStack((prev) => prev.slice(0, -1));
+  }, []);
+  const activeArtist = artistStack.length ? artistStack[artistStack.length - 1] : null;
   const notify = useCallback((message: string) => {
     setToast(message);
     window.clearTimeout(toastTimer.current);
@@ -250,7 +268,7 @@ export default function App() {
       window.setTimeout(() => destination.classList.remove('np-arrival'), 760);
     }));
   }, [player.play, settings.reduceMotion]);
-    const view: ViewProps = { play: playWithFlight, toggle: player.toggle, liked: likedIds, toggleLike, currentId: player.current?.videoId, playing: player.playing };
+    const view: ViewProps = { play: playWithFlight, toggle: player.toggle, liked: likedIds, toggleLike, currentId: player.current?.videoId, playing: player.playing, onOpenArtist: openArtist };
   const changeVolume = (v: number) => { setPreference('volume', v); player.setVolume(v); };
   const song = player.current;
   const openFs = () => setFullscreenPlayer(true);
@@ -315,12 +333,14 @@ export default function App() {
     },
     onDiscoverSearch: query => {
       setFullscreenPlayer(false);
+      setArtistStack([]);
       setPendingSearch(query);
       setTab(2);
     },
     onFindSimilar: async seed => {
       const q = seed ? `${seed.artist} ${seed.name} similar mix` : 'discover fresh music mix';
       setFullscreenPlayer(false);
+      setArtistStack([]);
       setPendingSearch(q);
       setTab(2);
       try {
@@ -369,22 +389,24 @@ export default function App() {
       if (value === 'toggle' || value !== currentlyLiked) toggleLike(song);
     },
     onNavigate: (target: BuddyNavTarget) => {
-      if (target === 'home') { setFullscreenPlayer(false); setTab(0); }
-      else if (target === 'library') { setFullscreenPlayer(false); setTab(1); }
+      if (target === 'home') { setFullscreenPlayer(false); setArtistStack([]); setTab(0); }
+      else if (target === 'library') { setFullscreenPlayer(false); setArtistStack([]); setTab(1); }
       else if (target === 'playlists' || target === 'liked' || target === 'recent') {
         setFullscreenPlayer(false);
+        setArtistStack([]);
         setLibraryModeRequest(prev => ({ mode: target, seq: (prev?.seq ?? 0) + 1 }));
         setTab(1);
       }
-      else if (target === 'discover') { setFullscreenPlayer(false); setTab(2); }
-      else if (target === 'settings') { setFullscreenPlayer(false); setTab(3); }
+      else if (target === 'discover') { setFullscreenPlayer(false); setArtistStack([]); setTab(2); }
+      else if (target === 'settings') { setFullscreenPlayer(false); setArtistStack([]); setTab(3); }
       else if (target.startsWith('settings_')) {
         const cat = target.slice('settings_'.length) as 'appearance' | 'player' | 'playback' | 'lyrics' | 'home' | 'accessibility' | 'privacy' | 'assistant' | 'backup' | 'about';
         setFullscreenPlayer(false);
+        setArtistStack([]);
         setSettingsCategoryRequest(prev => ({ category: cat, seq: (prev?.seq ?? 0) + 1 }));
         setTab(3);
       }
-      else if (target === 'app' && showAppMenu) { setFullscreenPlayer(false); setTab(4); }
+      else if (target === 'app' && showAppMenu) { setFullscreenPlayer(false); setArtistStack([]); setTab(4); }
       else if (target === 'minimize') { setFullscreenPlayer(false); }
       else if (target === 'player' || target === 'lyrics' || target === 'lyrics3d') {
         if (!song) return;
@@ -395,9 +417,10 @@ export default function App() {
     },
     onGoBack: () => {
       if (fullscreenPlayer) setFullscreenPlayer(false);
+      else if (artistStack.length > 0) popArtist();
       else if (tab !== 0) setTab(0);
     },
-    onRefreshHome: () => { setFullscreenPlayer(false); setTab(0); setHomeRefresh(n => n + 1); },
+    onRefreshHome: () => { setFullscreenPlayer(false); setArtistStack([]); setTab(0); setHomeRefresh(n => n + 1); },
     onSetTheme: value => setPreference('theme', value),
     onSetAmoled: value => setPreference('amoledBlack', value === 'toggle' ? !settings.amoledBlack : value),
     onSetCompactPlayer: value => setPreference('compactPlayer', value === 'toggle' ? !settings.compactPlayer : value),
@@ -474,7 +497,7 @@ export default function App() {
     onClearQueue: player.clearQueue,
     onPlayQueueIndex: player.playQueueIndex,
     onRemoveQueueIndex: player.removeQueueIndex,
-  }), [changeVolume, fullscreenPlayer, liked, likedIds, player, playWithFlight, playlists, recent, setPlaylists, setPreference, settings.amoledBlack, settings.ambientBackground, settings.autoplay, settings.compactPlayer, settings.highContrast, settings.reduceMotion, settings.volume, showAppMenu, song, tab]);
+  }), [artistStack.length, changeVolume, fullscreenPlayer, liked, likedIds, player, playWithFlight, playlists, popArtist, recent, setPlaylists, setPreference, settings.amoledBlack, settings.ambientBackground, settings.autoplay, settings.compactPlayer, settings.highContrast, settings.reduceMotion, settings.volume, showAppMenu, song, tab]);
 
   const activeTabName: ValoExecutionContext['activeTab'] = tab === 1 ? 'library' : tab === 2 ? 'discover' : tab === 3 ? 'settings' : tab === 4 ? 'app' : 'home';
   const activeKl3dPreset = useMemo(() => detectActivePresetId(immersiveConfig) || 'custom', [immersiveConfig]);
@@ -507,23 +530,43 @@ export default function App() {
   return <div className="app" data-player-layout={settings.compactPlayer ? 'compact' : 'default'} data-reduce-motion={settings.reduceMotion ? 'true' : 'false'} data-ambient={settings.ambientBackground ? 'true' : 'false'}>
     {!onboardingDone && <div className="onboarding-overlay"><Onboarding accent={settings.accent} setAccent={value => setPreference('accent', value)} onBuddyChoice={value => setPreference('buddyEnabled', value)} onComplete={() => { localStorage.setItem('vt:onboarding-complete', 'true'); setOnboardingDone(true); }} /></div>}
     <header className="top">
-      <button className="brand" onClick={() => { if (tab === 0) setHomeRefresh(n => n + 1); else setTab(0); }} aria-label="ValoTune home"><span className="logo"><img className="logo-bloub" src="/valotune-icon.svg" alt="" aria-hidden="true" /></span><span>valo<span className="brand-light">tune</span></span></button>
-      <GooeyNav items={navItems} activeIndex={tab} onChange={index => { if (index === 0 && tab === 0) setHomeRefresh(n => n + 1); else setTab(index); }} color="var(--accent)" size="md" frame particleCount={16} spread={56} animationTime={700} timeVariance={220} gooeyness={0.8} wobble={0.75} hoverEffect className="top-nav" />
+      <button className="brand" onClick={() => { setArtistStack([]); if (tab === 0) setHomeRefresh(n => n + 1); else setTab(0); }} aria-label="ValoTune home"><span className="logo"><img className="logo-bloub" src="/valotune-icon.svg" alt="" aria-hidden="true" /></span><span>valo<span className="brand-light">tune</span></span></button>
+      <GooeyNav items={navItems} activeIndex={tab} onChange={index => { setArtistStack([]); if (index === 0 && tab === 0) setHomeRefresh(n => n + 1); else setTab(index); }} color="var(--accent)" size="md" frame particleCount={16} spread={56} animationTime={700} timeVariance={220} gooeyness={0.8} wobble={0.75} hoverEffect className="top-nav" />
     </header>
-    <main className="content" key={tab}>
-      {tab === 0 && <Home {...view} refreshToken={homeRefresh} likedList={liked} recent={recent} reduceMotion={settings.reduceMotion} showHomeShelves={settings.showHomeShelves} showGenres={settings.showGenres} showRecentlyPlayed={settings.showRecentlyPlayed} onExplore={term => { setPendingSearch(term); setTab(2); }} />}
-      {tab === 1 && <Library {...view} likedList={liked} recent={recent} playlists={playlists} setPlaylists={setPlaylists} notify={notify} requestedMode={libraryModeRequest} />}
-      {tab === 2 && <Discover {...view} notify={notify} initialQuery={pendingSearch} onConsumed={() => setPendingSearch('')} saveSearchHistory={settings.saveSearchHistory} />}
-      {tab === 3 && <SettingsView settings={settings} setPreference={setPreference} clear={() => { setLiked([]); setRecent([]); notify('Library cleared.'); }} notifySettingsCleared={() => notify('Search history cleared.')} notify={notify} requestedCategory={settingsCategoryRequest} siteActions={valoSiteActions} execContext={valoExecContext} />}
-      {tab === 4 && showAppMenu && <AppDownloads />}
+    <main className="content" key={activeArtist ? `artist:${activeArtist.artistId || activeArtist.name}` : tab}>
+      {activeArtist ? (
+        <ArtistView {...view} artist={activeArtist} onBack={popArtist} onOpenArtist={openArtist} notify={notify} />
+      ) : (
+        <>
+          {tab === 0 && <Home {...view} refreshToken={homeRefresh} likedList={liked} recent={recent} reduceMotion={settings.reduceMotion} showHomeShelves={settings.showHomeShelves} showGenres={settings.showGenres} showRecentlyPlayed={settings.showRecentlyPlayed} onExplore={term => { setArtistStack([]); setPendingSearch(term); setTab(2); }} />}
+          {tab === 1 && <Library {...view} likedList={liked} recent={recent} playlists={playlists} setPlaylists={setPlaylists} notify={notify} requestedMode={libraryModeRequest} />}
+          {tab === 2 && <Discover {...view} notify={notify} initialQuery={pendingSearch} onConsumed={() => setPendingSearch('')} saveSearchHistory={settings.saveSearchHistory} />}
+          {tab === 3 && <SettingsView settings={settings} setPreference={setPreference} clear={() => { setLiked([]); setRecent([]); notify('Library cleared.'); }} notifySettingsCleared={() => notify('Search history cleared.')} notify={notify} requestedCategory={settingsCategoryRequest} siteActions={valoSiteActions} execContext={valoExecContext} />}
+          {tab === 4 && showAppMenu && <AppDownloads />}
+        </>
+      )}
     </main>
     <div className="yt-host" aria-hidden="true"><div ref={player.host} /></div>
     {song && <footer ref={footerRef} className="player" aria-label="Music player" onClick={event => { if (!(event.target as HTMLElement).closest('button,input,label')) openFs(); }}>
       <div className="np">
-        <button className="np-open" onClick={openFs} aria-label="Open fullscreen player">
-          <PosterImage src={song.thumb} alt="" loading="eager" />
-          <span className="np-text"><b title={song.name}>{song.name}</b><span>{song.artist}</span></span>
-        </button>
+        <div className="np-open">
+          <button type="button" className="np-cover-btn" onClick={openFs} aria-label="Open fullscreen player">
+            <PosterImage src={song.thumb} videoId={song.videoId} titleText={song.name} artistName={song.artist} fallbackText={song.name} size={160} alt="" loading="eager" />
+          </button>
+          <div className="np-text">
+            <button type="button" className="np-title-btn" onClick={openFs} aria-label="Open fullscreen player">
+              <b title={song.name}>{song.name}</b>
+            </button>
+            <button
+              type="button"
+              className="artist-inline-link np-artist-link"
+              onClick={() => openArtist({ name: song.artist, artistId: song.artistId })}
+              aria-label={`View artist ${song.artist}`}
+            >
+              {song.artist}
+            </button>
+          </div>
+        </div>
         <LikeButton liked={likedIds.has(song.videoId)} onToggle={() => toggleLike(song)} />
       </div>
       <div className="controls">
@@ -538,7 +581,7 @@ export default function App() {
       </div>
       <div className="volume"><VolumeIcon size={20} aria-hidden="true" /><ElasticSlider value={settings.volume} onChange={changeVolume} ariaLabel="Playback volume" /></div>
     </footer>}
-    {fullscreenPlayer && song && <FullscreenPlayer player={player} song={song} liked={likedIds.has(song.videoId)} onLike={() => toggleLike(song)} playlists={playlists} onAddToPlaylist={(playlistId) => { setPlaylists(items => items.map(item => item.id === playlistId && !item.songs.some(track => track.videoId === song.videoId) ? { ...item, songs: [...item.songs, song], updatedAt: new Date().toISOString() } : item)); notify('Added to playlist.'); }} onCreatePlaylist={(name) => { const clean = name.trim().slice(0, 48); if (!clean) return; const created = { id: crypto.randomUUID(), name: clean, songs: [song], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }; setPlaylists(items => [...items, created]); notify(`Created “${clean}” and added the song.`); }} volume={settings.volume} onVolume={changeVolume} provider={settings.lyricsProvider} lyricsAutoScroll={settings.lyricsAutoScroll} lyricsSyncOffset={settings.lyricsSyncOffset} lyricsFontSize={settings.lyricsFontSize} lyricsAlignment={settings.lyricsAlignment} accentColor={activePalette.primary} themeMode={theme} amoled={settings.amoledBlack && theme === 'dark'} playerControls={settings.playerControls} immersiveConfig={immersiveConfig} requestedView={fsViewRequest?.view} requestedViewSeq={fsViewRequest?.seq} onClose={() => setFullscreenPlayer(false)} />}
+    {fullscreenPlayer && song && <FullscreenPlayer player={player} song={song} liked={likedIds.has(song.videoId)} onLike={() => toggleLike(song)} playlists={playlists} onAddToPlaylist={(playlistId) => { setPlaylists(items => items.map(item => item.id === playlistId && !item.songs.some(track => track.videoId === song.videoId) ? { ...item, songs: [...item.songs, song], updatedAt: new Date().toISOString() } : item)); notify('Added to playlist.'); }} onCreatePlaylist={(name) => { const clean = name.trim().slice(0, 48); if (!clean) return; const created = { id: crypto.randomUUID(), name: clean, songs: [song], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }; setPlaylists(items => [...items, created]); notify(`Created “${clean}” and added the song.`); }} volume={settings.volume} onVolume={changeVolume} provider={settings.lyricsProvider} lyricsAutoScroll={settings.lyricsAutoScroll} lyricsSyncOffset={settings.lyricsSyncOffset} lyricsFontSize={settings.lyricsFontSize} lyricsAlignment={settings.lyricsAlignment} accentColor={activePalette.primary} themeMode={theme} amoled={settings.amoledBlack && theme === 'dark'} playerControls={settings.playerControls} immersiveConfig={immersiveConfig} requestedView={fsViewRequest?.view} requestedViewSeq={fsViewRequest?.seq} onOpenArtist={openArtist} onClose={() => setFullscreenPlayer(false)} />}
     <Buddy
       enabled={settings.buddyEnabled}
       orbVisible={settings.valoOrbVisible}
@@ -608,7 +651,7 @@ function Onboarding({ accent, setAccent, onBuddyChoice, onComplete }: { accent: 
   </main>;
 }
 
-function Library({ play, toggle, liked, toggleLike, currentId, playing, likedList, recent, playlists, setPlaylists, notify, requestedMode }: ViewProps & { likedList: Song[]; recent: Song[]; playlists: Playlist[]; setPlaylists: Dispatch<SetStateAction<Playlist[]>>; notify: (message: string) => void; requestedMode?: { mode: 'playlists' | 'liked' | 'recent'; seq: number } }) {
+function Library({ play, toggle, liked, toggleLike, currentId, playing, onOpenArtist, likedList, recent, playlists, setPlaylists, notify, requestedMode }: ViewProps & { likedList: Song[]; recent: Song[]; playlists: Playlist[]; setPlaylists: Dispatch<SetStateAction<Playlist[]>>; notify: (message: string) => void; requestedMode?: { mode: 'playlists' | 'liked' | 'recent'; seq: number } }) {
   const [mode, setMode] = useState<'playlists' | 'liked' | 'recent'>('playlists');
   const [activePlaylist, setActivePlaylist] = useState<string | null>(null);
   const [newName, setNewName] = useState('');
@@ -668,9 +711,9 @@ function Library({ play, toggle, liked, toggleLike, currentId, playing, likedLis
     </>}
     {mode === 'playlists' && selected && <>
       <div className="playlist-detail-heading"><button className="btn" onClick={() => setActivePlaylist(null)}>← All playlists</button><div className="playlist-detail-copy">{renaming ? <form onSubmit={event => { event.preventDefault(); renamePlaylist(); }}><input value={renameValue} onChange={event => setRenameValue(event.target.value)} maxLength={48} aria-label="Playlist name" /><button className="btn" type="submit">Save</button><button className="btn" type="button" onClick={() => setRenaming(false)}>Cancel</button></form> : <><h2>{selected.name}</h2><span>{selected.songs.length} songs</span></>}</div><div className="playlist-detail-actions"><button className="btn" onClick={() => { setRenameValue(selected.name); setRenaming(true); }}>Rename</button><button className="btn danger-btn" onClick={() => removePlaylist(selected)}>Delete</button><Magnet padding={58} magnetStrength={4.8} maxOffset={9} disabled={!selected.songs.length}><button className="btn sync-primary" disabled={!selected.songs.length} onClick={() => play(selected.songs[0], selected.songs)}>▶ Play all</button></Magnet></div></div>
-      {selected.songs.length ? <div className="result-list">{selected.songs.map(song => <div className="result-row" key={song.videoId}><button className="result-play" onClick={() => currentId === song.videoId ? toggle() : play(song, selected.songs)} aria-label={`Play ${song.name}`}><PosterImage src={song.thumb} alt="" /><span>{currentId === song.videoId && playing ? 'Ⅱ' : '▶'}</span></button><button className="result-info" onClick={() => currentId === song.videoId ? toggle() : play(song, selected.songs)}><b>{song.name}</b><span>{song.artist}</span></button><span className="result-duration">{fmt(song.duration)}</span><button className="btn danger-btn playlist-remove" onClick={() => removeSong(song)} aria-label={`Remove ${song.name} from playlist`}>Remove</button></div>)}</div> : <div className="empty"><span>♫</span><b>This playlist is empty</b><p>Play a song and use “Add to playlist” in the fullscreen player to add it here.</p></div>}
+      {selected.songs.length ? <div className="result-list">{selected.songs.map(song => <div className="result-row" key={song.videoId}><button className="result-play" onClick={() => currentId === song.videoId ? toggle() : play(song, selected.songs)} aria-label={`Play ${song.name}`}><PosterImage src={song.thumb} videoId={song.videoId} titleText={song.name} artistName={song.artist} fallbackText={song.name} size={200} alt="" /><span>{currentId === song.videoId && playing ? 'Ⅱ' : '▶'}</span></button><div className="result-info"><button type="button" className="result-title-btn" onClick={() => currentId === song.videoId ? toggle() : play(song, selected.songs)}><b>{song.name}</b></button><button type="button" className="artist-inline-link" onClick={() => onOpenArtist?.({ name: song.artist, artistId: song.artistId })}>{song.artist}</button></div><span className="result-duration">{fmt(song.duration)}</span><button className="btn danger-btn playlist-remove" onClick={() => removeSong(song)} aria-label={`Remove ${song.name} from playlist`}>Remove</button></div>)}</div> : <div className="empty"><span>♫</span><b>This playlist is empty</b><p>Play a song and use “Add to playlist” in the fullscreen player to add it here.</p></div>}
     </>}
-    {(mode === 'liked' || mode === 'recent') && (songs.length ? <div className="result-list">{songs.map(song => <div className="result-row" key={song.videoId}><button className="result-play" onClick={() => currentId === song.videoId ? toggle() : play(song, songs)} aria-label={`Play ${song.name}`}><PosterImage src={song.thumb} alt="" /><span>{currentId === song.videoId && playing ? 'Ⅱ' : '▶'}</span></button><button className="result-info" onClick={() => currentId === song.videoId ? toggle() : play(song, songs)}><b>{song.name}</b><span>{song.artist}</span></button><span className="result-duration">{fmt(song.duration)}</span>{mode === 'liked' && <LikeButton liked label="Remove from liked songs" onToggle={() => toggleLike(song)} />}</div>)}</div> : <div className="empty"><span>♫</span><b>{mode === 'liked' ? 'Your liked songs live here' : 'Nothing played yet'}</b><p>{mode === 'liked' ? 'Save tracks with the heart button and they will appear here.' : 'Play a song and it will show up in your listening history.'}</p></div>)}
+    {(mode === 'liked' || mode === 'recent') && (songs.length ? <div className="result-list">{songs.map(song => <div className="result-row" key={song.videoId}><button className="result-play" onClick={() => currentId === song.videoId ? toggle() : play(song, songs)} aria-label={`Play ${song.name}`}><PosterImage src={song.thumb} videoId={song.videoId} titleText={song.name} artistName={song.artist} fallbackText={song.name} size={200} alt="" /><span>{currentId === song.videoId && playing ? 'Ⅱ' : '▶'}</span></button><div className="result-info"><button type="button" className="result-title-btn" onClick={() => currentId === song.videoId ? toggle() : play(song, songs)}><b>{song.name}</b></button><button type="button" className="artist-inline-link" onClick={() => onOpenArtist?.({ name: song.artist, artistId: song.artistId })}>{song.artist}</button></div><span className="result-duration">{fmt(song.duration)}</span>{mode === 'liked' && <LikeButton liked label="Remove from liked songs" onToggle={() => toggleLike(song)} />}</div>)}</div> : <div className="empty"><span>♫</span><b>{mode === 'liked' ? 'Your liked songs live here' : 'Nothing played yet'}</b><p>{mode === 'liked' ? 'Save tracks with the heart button and they will appear here.' : 'Play a song and it will show up in your listening history.'}</p></div>)}
   </section>;
 }
 
@@ -764,7 +807,7 @@ function SettingsView({ settings, setPreference, clear, notifySettingsCleared, n
       {toggle('Ambient background', 'Keep the subtle colour wash behind the page.', 'ambientBackground')}{toggle('AMOLED black', 'Use true black surfaces on dark theme to reduce screen power on OLED displays.', 'amoledBlack')}
     </>,
     player: <>
-      {row('Fullscreen player controls', 'Slingshot: tap to play/pause, throw left for previous, right for next, up for +20% volume, down for −20%.', <select className="settings-select" value={settings.playerControls} onChange={event => setPreference('playerControls', event.target.value as Settings['playerControls'])} aria-label="Fullscreen player controls"><option value="sling">Slingshot (tap & throw)</option><option value="material">Material buttons & slider</option></select>)}
+      {row('Fullscreen player controls', 'Slingshot: tap to play/pause, pull left for previous, right for next, up for +20% volume, down for −20%.', <select className="settings-select" value={settings.playerControls} onChange={event => setPreference('playerControls', event.target.value as Settings['playerControls'])} aria-label="Fullscreen player controls"><option value="sling">Slingshot (tap & pull)</option><option value="material">Material buttons & slider</option></select>)}
       {toggle('Compact player', 'Use a shorter bottom player on larger screens.', 'compactPlayer')}
       {toggle('Keep screen awake', 'Prevent the display from sleeping while music is playing when your browser supports it.', 'keepScreenAwake')}
     </>,

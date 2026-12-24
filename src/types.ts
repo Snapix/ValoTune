@@ -2,11 +2,32 @@ export interface Song {
   videoId: string;
   name: string;
   artist: string;
+  artistId?: string;
   thumb: string;
   duration: number;
 }
 export interface Section { title: string; songs: Song[] }
-export interface Artist { name: string; thumb: string }
+export interface Artist { name: string; thumb: string; artistId?: string }
+export interface AlbumSummary {
+  albumId: string;
+  playlistId?: string;
+  name: string;
+  artist: string;
+  artistId?: string;
+  year?: number | null;
+  thumb: string;
+}
+export interface ArtistProfile {
+  artistId: string;
+  name: string;
+  thumb: string;
+  banner?: string;
+  subscribers?: string;
+  topSongs: Song[];
+  albums: AlbumSummary[];
+  singles: AlbumSummary[];
+  similarArtists: Artist[];
+}
 export interface Settings {
   accent: string;
   volume: number;

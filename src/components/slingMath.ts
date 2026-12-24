@@ -22,22 +22,20 @@ export interface SlingAimState {
 
 /**
  * Given the user's pull vector `(pullUx, pullUy)` from the slingshot center,
- * compute the cardinal direction the pad will LAUNCH/THROW toward (`(-ux, -uy)`).
+ * compute the direct cardinal control direction.
  *
  * Mapping:
- * - Pull right → throws `'left'`  (Previous track)
- * - Pull left  → throws `'right'` (Next track)
- * - Pull down  → throws `'up'`    (Volume +20%)
- * - Pull up    → throws `'down'`  (Volume -20%)
+ * - Pull left  → `'left'`  (Previous track)
+ * - Pull right → `'right'` (Next track)
+ * - Pull up    → `'up'`    (Volume +20%)
+ * - Pull down  → `'down'`  (Volume -20%)
  */
 export function resolveThrowDirection(pullUx: number, pullUy: number): SlingDirection {
-  const throwX = -pullUx;
-  const throwY = -pullUy;
-  if (Math.hypot(throwX, throwY) < 0.01) return 'none';
-  if (Math.abs(throwX) >= Math.abs(throwY)) {
-    return throwX < 0 ? 'left' : 'right';
+  if (Math.hypot(pullUx, pullUy) < 0.01) return 'none';
+  if (Math.abs(pullUx) >= Math.abs(pullUy)) {
+    return pullUx < 0 ? 'left' : 'right';
   }
-  return throwY < 0 ? 'up' : 'down';
+  return pullUy < 0 ? 'up' : 'down';
 }
 
 /**

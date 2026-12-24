@@ -23,6 +23,7 @@ type SongKeyLike = {
 
 const memCache = new Map<string, CachedLyricsEntry>();
 const inFlight = new Map<string, Promise<LyricsRec | null>>();
+const wordUpgradeTried = new Set<string>();
 let storageLoaded = false;
 
 function hasStorage(): boolean {
@@ -144,6 +145,18 @@ export function getCachedLyrics(song: SongKeyLike, provider: string): CachedLyri
   return null;
 }
 
+export function shouldAttemptWordUpgrade(song: SongKeyLike, provider: string, entry: CachedLyricsEntry | null): boolean {
+  if (provider !== 'auto' || !entry || entry.status !== 'ready' || !entry.rec) return false;
+  if (entry.rec.hasWords || entry.rec.instrumental) return false;
+  const trackKey = buildLyricsTrackKey(song);
+  if (wordUpgradeTried.has(trackKey)) return false;
+  return true;
+}
+
+export function markWordUpgradeTried(song: SongKeyLike): void {
+  wordUpgradeTried.add(buildLyricsTrackKey(song));
+}
+
 export function setCachedLyrics(song: SongKeyLike, provider: string, rec: LyricsRec | null): CachedLyricsEntry {
   loadFromStorage();
   const now = Date.now();
@@ -183,6 +196,7 @@ export function getOrFetchLyrics(key: string, fetcher: () => Promise<LyricsRec |
 export function clearLyricsCache(): void {
   memCache.clear();
   inFlight.clear();
+  wordUpgradeTried.clear();
   storageLoaded = true;
   if (hasStorage()) {
     try {
@@ -208,5 +222,6 @@ export function getLyricsCacheStats(): { count: number; max: number } {
 export function _resetLyricsCacheForTests(): void {
   memCache.clear();
   inFlight.clear();
+  wordUpgradeTried.clear();
   storageLoaded = false;
 }

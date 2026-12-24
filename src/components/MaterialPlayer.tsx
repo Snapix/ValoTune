@@ -1,15 +1,27 @@
-import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { HugeiconsIcon } from '@hugeicons/react';
 import {
   ArrowDown02Icon,
   ArrowLeft02Icon,
   ArrowRight02Icon,
   ArrowUp02Icon,
+  NextIcon,
+  PreviousIcon,
+  VolumeMinusIcon,
+  VolumeUpIcon,
 } from '@hugeicons/core-free-icons';
 import Magnet from './Magnet';
-import SlingButton, { type SlingAimState, type SlingSendPayload } from './SlingButton';
+import SlingButton, { type SlingAimState, type SlingDirection, type SlingSendPayload } from './SlingButton';
 import { stepSlingVolume } from './slingMath';
 import { formatMaterialTime, type MaterialArtType, type MaterialPalette } from './materialPalette';
+import {
+  buildPosterCandidates,
+  markPosterFailed,
+  markPosterLoaded,
+  resolvePosterUrl,
+  setCachedPosterUrl,
+  songPosterKey,
+} from '../utils/posterCache';
 import './MaterialPlayer.css';
 
 /* ── Inline Lucide-style icons (zero extra dependencies) ── */
@@ -262,14 +274,65 @@ function ProceduralArt({ artType, colors }: { artType: MaterialArtType; colors: 
   }
 }
 
+function ActionBurst({ triggerKey, color = 'var(--m3-primary)', count = 8 }: { triggerKey: number; color?: string; count?: number }) {
+  const dots = useMemo(() => {
+    if (!triggerKey) return [];
+    return Array.from({ length: count }, (_, i) => {
+      const angle = (i / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.35;
+      const dist = 20 + Math.random() * 14;
+      const size = 3 + Math.random() * 2.5;
+      return {
+        id: `${triggerKey}-${i}`,
+        tx: Math.cos(angle) * dist,
+        ty: Math.sin(angle) * dist,
+        size,
+      };
+    });
+  }, [triggerKey, count]);
+
+  if (!dots.length) return null;
+  return (
+    <span className="m3p-action-burst" aria-hidden="true">
+      {dots.map((d) => (
+        <span
+          key={d.id}
+          className="m3p-action-spark"
+          style={
+            {
+              width: d.size,
+              height: d.size,
+              backgroundColor: color,
+              '--spark-x': `${d.tx.toFixed(1)}px`,
+              '--spark-y': `${d.ty.toFixed(1)}px`,
+            } as React.CSSProperties
+          }
+        />
+      ))}
+    </span>
+  );
+}
+
+const ART_MOTES = [
+  { x: '12%', y: '18%', size: 4, dur: '6.2s', delay: '0s', dx: '12px', dy: '-18px' },
+  { x: '88%', y: '22%', size: 3.5, dur: '5.4s', delay: '0.8s', dx: '-10px', dy: '-16px' },
+  { x: '8%', y: '72%', size: 3, dur: '7.1s', delay: '1.4s', dx: '10px', dy: '-20px' },
+  { x: '92%', y: '76%', size: 4.5, dur: '6.6s', delay: '0.4s', dx: '-14px', dy: '-18px' },
+  { x: '26%', y: '6%', size: 3, dur: '5.8s', delay: '1.9s', dx: '6px', dy: '-14px' },
+  { x: '76%', y: '92%', size: 3.5, dur: '6.4s', delay: '1.1s', dx: '-8px', dy: '-16px' },
+];
+
 function ExpressiveAlbumArt({
   trackKey,
+  title,
+  artist,
   artworkUrl,
   alt,
   colors,
   isPlaying,
 }: {
   trackKey: string;
+  title?: string;
+  artist?: string;
   artworkUrl?: string;
   alt: string;
   colors: MaterialPalette;
@@ -277,16 +340,66 @@ function ExpressiveAlbumArt({
 }) {
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const clipId = `m3p-squircle-${uid}`;
-  const [imgFailed, setImgFailed] = useState(false);
+  const [resolvedUrl, setResolvedUrl] = useState('');
+  const [candIdx, setCandIdx] = useState(0);
+
+  const candidates = useMemo(
+    () =>
+      buildPosterCandidates({
+        src: resolvedUrl || artworkUrl,
+        videoId: trackKey,
+        artistName: artist,
+        size: 800,
+      }),
+    [resolvedUrl, artworkUrl, trackKey, artist]
+  );
+
+  const activeUrl = candidates[candIdx] || '';
 
   useEffect(() => {
-    setImgFailed(false);
+    setResolvedUrl('');
+    setCandIdx(0);
   }, [artworkUrl, trackKey]);
 
-  const showRealImage = Boolean(artworkUrl && !imgFailed);
+  useEffect(() => {
+    if (artworkUrl || resolvedUrl || !trackKey) return;
+    const ctrl = new AbortController();
+    resolvePosterUrl({ videoId: trackKey, title, artist, kind: 'song', signal: ctrl.signal })
+      .then((url) => {
+        if (!ctrl.signal.aborted && url) {
+          setCandIdx(0);
+          setResolvedUrl(url);
+        }
+      })
+      .catch(() => {});
+    return () => ctrl.abort();
+  }, [artworkUrl, resolvedUrl, trackKey, title, artist]);
+
+  const showRealImage = Boolean(activeUrl);
 
   return (
-    <div key={trackKey} className="m3p-art-outer">
+    <div key={trackKey} className={`m3p-art-outer${isPlaying ? ' is-playing' : ''}`}>
+      <div className="m3p-art-glow" aria-hidden="true" />
+      <div className="m3p-art-motes" aria-hidden="true">
+        {ART_MOTES.map((m, i) => (
+          <span
+            key={i}
+            className="m3p-art-mote"
+            style={
+              {
+                left: m.x,
+                top: m.y,
+                width: m.size,
+                height: m.size,
+                animationDuration: m.dur,
+                animationDelay: m.delay,
+                '--mote-x': m.dx,
+                '--mote-y': m.dy,
+              } as React.CSSProperties
+            }
+          />
+        ))}
+      </div>
       <div className="m3p-art-scale" style={{ transform: isPlaying ? 'scale(1)' : 'scale(0.93)' }}>
         <svg viewBox="0 0 400 400" className={`m3p-art-svg${isPlaying ? ' is-playing' : ''}`} role="img" aria-label={alt}>
           <defs>
@@ -297,13 +410,20 @@ function ExpressiveAlbumArt({
           <g clipPath={`url(#${clipId})`}>
             {showRealImage ? (
               <image
-                href={artworkUrl}
+                href={activeUrl}
                 x="0"
                 y="0"
                 width="400"
                 height="400"
                 preserveAspectRatio="xMidYMid slice"
-                onError={() => setImgFailed(true)}
+                onLoad={() => {
+                  markPosterLoaded(activeUrl);
+                  if (trackKey) setCachedPosterUrl(songPosterKey(trackKey), activeUrl);
+                }}
+                onError={() => {
+                  markPosterFailed(activeUrl);
+                  setCandIdx((i) => i + 1);
+                }}
               />
             ) : (
               <ProceduralArt artType={colors.artType} colors={colors} />
@@ -315,7 +435,17 @@ function ExpressiveAlbumArt({
   );
 }
 
-/* ── Animated Wavy Progress Scrubber ── */
+/* ── Particle-Powered Animated Wavy Progress Scrubber ── */
+interface SliderSpark {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  life: number;
+  maxLife: number;
+  r: number;
+}
+
 function WavyProgressScrubber({
   currentTime,
   getTime,
@@ -333,9 +463,11 @@ function WavyProgressScrubber({
 }) {
   const trackRef = useRef<HTMLDivElement>(null);
   const activePathRef = useRef<SVGPathElement>(null);
+  const glowPathRef = useRef<SVGPathElement>(null);
   const inactiveLineRef = useRef<SVGLineElement>(null);
   const thumbAnchorRef = useRef<HTMLDivElement>(null);
   const elapsedRef = useRef<HTMLSpanElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
 
   const isDraggingRef = useRef(false);
   const dragProgressRef = useRef<number | null>(null);
@@ -343,6 +475,8 @@ function WavyProgressScrubber({
   const getTimeRef = useRef(getTime);
   const durationRef = useRef(duration);
   const isPlayingRef = useRef(isPlaying);
+  const colorRef = useRef(colors.primary);
+  const sparksRef = useRef<SliderSpark[]>([]);
 
   const [isDragging, setIsDragging] = useState(false);
   const [isHovered, setIsHovered] = useState(false);
@@ -352,29 +486,36 @@ function WavyProgressScrubber({
   useEffect(() => { getTimeRef.current = getTime; }, [getTime]);
   useEffect(() => { durationRef.current = duration; }, [duration]);
   useEffect(() => { isPlayingRef.current = isPlaying; }, [isPlaying]);
+  useEffect(() => { colorRef.current = colors.primary; }, [colors.primary]);
 
   useEffect(() => {
     let frameId = 0;
     let lastTime = performance.now();
     let phase = 0;
-    let amplitude = isPlayingRef.current ? 4.2 : 0;
+    let amplitude = isPlayingRef.current ? 4.8 : 0;
     let lastAriaSec = -1;
+    let emitAcc = 0;
 
     const width = 400;
     const centerY = 12;
     const thumbGap = 9;
     const step = 3;
-    const freq = 0.21;
+    const freq = 0.22;
+    const reduceMotion = () =>
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ||
+      document.querySelector('.app')?.getAttribute('data-reduce-motion') === 'true';
 
     const tick = (now: number) => {
       const dt = Math.min(0.05, (now - lastTime) / 1000);
       lastTime = now;
 
+      const reduced = reduceMotion();
       const playing = isPlayingRef.current;
-      const targetAmp = playing ? 4.2 : 0;
+      const dragging = isDraggingRef.current;
+      const targetAmp = !reduced && (playing || dragging) ? (dragging ? 6.2 : 4.8) : 0;
       const diff = targetAmp - amplitude;
       amplitude = Math.abs(diff) < 0.05 ? targetAmp : amplitude + diff * Math.min(1, dt * 8);
-      if (playing) phase = (phase + dt * 5.0) % (Math.PI * 2);
+      if (playing || dragging) phase = (phase + dt * (dragging ? 7.2 : 5.2)) % (Math.PI * 2);
 
       const dur = durationRef.current;
       const liveTime = getTimeRef.current ? getTimeRef.current() : currentTimeRef.current;
@@ -388,18 +529,25 @@ function WavyProgressScrubber({
       const activeX = clamped * width;
       const displaySec = dragProgressRef.current !== null ? clamped * dur : liveTime;
 
-      if (activePathRef.current) {
-        const endX = Math.max(0, activeX - thumbGap);
-        if (endX <= 1) {
-          activePathRef.current.setAttribute('d', '');
-        } else {
-          let d = `M 0 ${(centerY + Math.sin(phase) * amplitude).toFixed(2)}`;
-          for (let x = step; x <= endX; x += step) {
-            d += ` L ${x.toFixed(1)} ${(centerY + Math.sin(x * freq + phase) * amplitude).toFixed(2)}`;
-          }
-          d += ` L ${endX.toFixed(1)} ${(centerY + Math.sin(endX * freq + phase) * amplitude).toFixed(2)}`;
-          activePathRef.current.setAttribute('d', d);
+      const buildWave = (endX: number) => {
+        let d = `M 0 ${(centerY + Math.sin(phase) * amplitude).toFixed(2)}`;
+        for (let x = step; x <= endX; x += step) {
+          const harmonic = Math.sin(x * freq + phase) * 0.8 + Math.sin(x * 0.41 - phase * 1.4) * 0.2;
+          d += ` L ${x.toFixed(1)} ${(centerY + harmonic * amplitude).toFixed(2)}`;
         }
+        const endHarmonic = Math.sin(endX * freq + phase) * 0.8 + Math.sin(endX * 0.41 - phase * 1.4) * 0.2;
+        d += ` L ${endX.toFixed(1)} ${(centerY + endHarmonic * amplitude).toFixed(2)}`;
+        return d;
+      };
+
+      const endX = Math.max(0, activeX - thumbGap);
+      if (endX <= 1) {
+        activePathRef.current?.setAttribute('d', '');
+        glowPathRef.current?.setAttribute('d', '');
+      } else {
+        const d = buildWave(endX);
+        activePathRef.current?.setAttribute('d', d);
+        glowPathRef.current?.setAttribute('d', d);
       }
 
       if (inactiveLineRef.current) {
@@ -417,6 +565,59 @@ function WavyProgressScrubber({
 
       if (elapsedRef.current) {
         elapsedRef.current.textContent = formatMaterialTime(displaySec);
+      }
+
+      // Render lightweight spark particles riding the scrubber thumb
+      const canvas = canvasRef.current;
+      if (canvas) {
+        const cw = canvas.width;
+        const ch = canvas.height;
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          ctx.clearRect(0, 0, cw, ch);
+          if (!reduced && (playing || dragging || sparksRef.current.length)) {
+            const thumbPx = clamped * cw;
+            const cy = ch / 2;
+            const rate = dragging ? 56 : playing ? 16 : 0;
+            emitAcc += dt * rate;
+            while (emitAcc >= 1) {
+              emitAcc -= 1;
+              if (sparksRef.current.length < 44) {
+                const spreadAngle = -Math.PI / 2 + (Math.random() * 2 - 1) * (dragging ? 1.45 : 1.15);
+                const spd = dragging ? 28 + Math.random() * 44 : 14 + Math.random() * 22;
+                sparksRef.current.push({
+                  x: thumbPx + (Math.random() - 0.5) * 4,
+                  y: cy + (Math.random() - 0.5) * 8,
+                  vx: Math.cos(spreadAngle) * spd - (playing ? 12 : 0),
+                  vy: Math.sin(spreadAngle) * spd,
+                  life: 0,
+                  maxLife: dragging ? 0.36 + Math.random() * 0.28 : 0.45 + Math.random() * 0.35,
+                  r: dragging ? 1.8 + Math.random() * 2.2 : 1.3 + Math.random() * 1.5,
+                });
+              }
+            }
+
+            ctx.fillStyle = colorRef.current;
+            const alive: SliderSpark[] = [];
+            for (const sp of sparksRef.current) {
+              sp.life += dt;
+              if (sp.life >= sp.maxLife) continue;
+              sp.x += sp.vx * dt;
+              sp.y += sp.vy * dt;
+              sp.vy += 26 * dt;
+              const alpha = Math.max(0, 1 - sp.life / sp.maxLife);
+              ctx.globalAlpha = alpha * (dragging ? 0.95 : 0.72);
+              ctx.beginPath();
+              ctx.arc(sp.x, sp.y, sp.r * (0.45 + 0.55 * alpha), 0, Math.PI * 2);
+              ctx.fill();
+              alive.push(sp);
+            }
+            ctx.globalAlpha = 1;
+            sparksRef.current = alive;
+          } else {
+            sparksRef.current = [];
+          }
+        }
       }
 
       const floored = Math.floor(displaySec);
@@ -438,11 +639,33 @@ function WavyProgressScrubber({
     return Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
   }, []);
 
+  const spawnSeekBurst = useCallback((ratio: number) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const thumbPx = ratio * canvas.width;
+    const cy = canvas.height / 2;
+    for (let i = 0; i < 10; i++) {
+      const angle = (i / 10) * Math.PI * 2 + (Math.random() - 0.5) * 0.35;
+      const spd = 28 + Math.random() * 40;
+      sparksRef.current.push({
+        x: thumbPx,
+        y: cy,
+        vx: Math.cos(angle) * spd,
+        vy: Math.sin(angle) * spd,
+        life: 0,
+        maxLife: 0.42 + Math.random() * 0.22,
+        r: 1.9 + Math.random() * 1.8,
+      });
+    }
+  }, []);
+
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     e.currentTarget.setPointerCapture(e.pointerId);
+    const ratio = getRatio(e.clientX);
     isDraggingRef.current = true;
-    dragProgressRef.current = getRatio(e.clientX);
+    dragProgressRef.current = ratio;
     setIsDragging(true);
+    spawnSeekBurst(ratio);
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -456,6 +679,7 @@ function WavyProgressScrubber({
     isDraggingRef.current = false;
     dragProgressRef.current = null;
     setIsDragging(false);
+    spawnSeekBurst(ratio);
     if (duration > 0) onSeek(ratio * duration);
   };
 
@@ -464,18 +688,22 @@ function WavyProgressScrubber({
     if (e.key === 'ArrowRight') {
       e.preventDefault();
       e.stopPropagation();
-      onSeek(Math.min(duration, currentTime + 5));
+      const next = Math.min(duration, currentTime + 5);
+      spawnSeekBurst(next / duration);
+      onSeek(next);
     } else if (e.key === 'ArrowLeft') {
       e.preventDefault();
       e.stopPropagation();
-      onSeek(Math.max(0, currentTime - 5));
+      const next = Math.max(0, currentTime - 5);
+      spawnSeekBurst(next / duration);
+      onSeek(next);
     }
   };
 
   const initialPct = duration > 0 ? Math.max(0, Math.min(100, (currentTime / duration) * 100)) : 0;
 
   return (
-    <div className="m3p-scrubber">
+    <div className={`m3p-scrubber${isPlaying ? ' is-playing' : ''}${isDragging ? ' is-dragging' : ''}`}>
       <div
         ref={trackRef}
         onPointerDown={handlePointerDown}
@@ -493,6 +721,7 @@ function WavyProgressScrubber({
         tabIndex={0}
         className="m3p-scrubber-hit"
       >
+        <canvas ref={canvasRef} width={360} height={64} className="m3p-scrubber-particles" aria-hidden="true" />
         <svg viewBox="0 0 400 24" preserveAspectRatio="none" className="m3p-scrubber-svg">
           <line
             ref={inactiveLineRef}
@@ -505,6 +734,16 @@ function WavyProgressScrubber({
             strokeLinecap="round"
           />
           <path
+            ref={glowPathRef}
+            fill="none"
+            stroke={colors.primary}
+            strokeOpacity="0.28"
+            strokeWidth="10"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            className="m3p-scrubber-glow"
+          />
+          <path
             ref={activePathRef}
             fill="none"
             stroke={colors.primary}
@@ -515,11 +754,12 @@ function WavyProgressScrubber({
         </svg>
 
         <div ref={thumbAnchorRef} className="m3p-thumb-anchor" style={{ left: `${initialPct}%` }}>
+          <span className="m3p-thumb-halo" aria-hidden="true" />
           <div
             className="m3p-thumb-pill"
             style={{
-              width: isDragging ? '7px' : isHovered ? '6px' : '4.5px',
-              height: isDragging ? '28px' : isHovered ? '24px' : '20px',
+              width: isDragging ? '7.5px' : isHovered ? '6px' : '5px',
+              height: isDragging ? '29px' : isHovered ? '24px' : '20px',
             }}
           />
         </div>
@@ -691,6 +931,7 @@ export interface MaterialPlayerProps {
   onToggleLike: () => void;
   onOpenPlaylist: () => void;
   onToggleShuffle: () => void;
+  onOpenArtist?: () => void;
   controlMode?: 'sling' | 'material';
 }
 
@@ -716,15 +957,22 @@ export default function MaterialPlayer({
   onToggleLike,
   onOpenPlaylist,
   onToggleShuffle,
+  onOpenArtist,
   controlMode = 'sling',
 }: MaterialPlayerProps) {
   const [playPressed, setPlayPressed] = useState(false);
   const [prevNudge, setPrevNudge] = useState(false);
   const [nextNudge, setNextNudge] = useState(false);
   const [heartBurst, setHeartBurst] = useState(false);
+  const [shufflePop, setShufflePop] = useState(0);
+  const [likePop, setLikePop] = useState(0);
+  const [playlistPop, setPlaylistPop] = useState(0);
+  const [sharePop, setSharePop] = useState(0);
+  const [cuePop, setCuePop] = useState<{ dir: SlingDirection; seq: number } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [slingAim, setSlingAim] = useState<SlingAimState | null>(null);
   const toastTimerRef = useRef<number | undefined>(undefined);
+  const cuePopTimerRef = useRef<number | undefined>(undefined);
   const lastAudibleRef = useRef(volume > 0 ? volume : 70);
 
   useEffect(() => {
@@ -732,13 +980,23 @@ export default function MaterialPlayer({
   }, [volume]);
 
   useEffect(() => {
-    return () => window.clearTimeout(toastTimerRef.current);
+    return () => {
+      window.clearTimeout(toastTimerRef.current);
+      window.clearTimeout(cuePopTimerRef.current);
+    };
   }, []);
 
   const showToast = useCallback((message: string) => {
     window.clearTimeout(toastTimerRef.current);
     setToast(message);
     toastTimerRef.current = window.setTimeout(() => setToast(null), 2200);
+  }, []);
+
+  const triggerCuePop = useCallback((dir: SlingDirection) => {
+    if (dir === 'none') return;
+    window.clearTimeout(cuePopTimerRef.current);
+    setCuePop({ dir, seq: Date.now() + Math.random() });
+    cuePopTimerRef.current = window.setTimeout(() => setCuePop(null), 480);
   }, []);
 
   const handlePrev = () => {
@@ -758,16 +1016,24 @@ export default function MaterialPlayer({
     onToggleLike();
     if (willLike) {
       setHeartBurst(true);
+      setLikePop((n) => n + 1);
       window.setTimeout(() => setHeartBurst(false), 520);
     }
   };
 
   const handleShuffle = () => {
+    setShufflePop((n) => n + 1);
     onToggleShuffle();
     showToast(!isShuffled ? 'Shuffle on' : 'Shuffle off');
   };
 
+  const handlePlaylist = () => {
+    setPlaylistPop((n) => n + 1);
+    onOpenPlaylist();
+  };
+
   const handleShare = () => {
+    setSharePop((n) => n + 1);
     const shareUrl = videoId ? `https://music.youtube.com/watch?v=${encodeURIComponent(videoId)}` : '';
     const shareText = shareUrl ? `${title} — ${artist}\n${shareUrl}` : `${title} — ${artist}`;
     if (navigator.clipboard?.writeText) {
@@ -791,6 +1057,7 @@ export default function MaterialPlayer({
         onTogglePlay();
         return;
       }
+      triggerCuePop(payload.direction);
       if (payload.direction === 'left') {
         onPrev();
         showToast('Previous track');
@@ -807,25 +1074,11 @@ export default function MaterialPlayer({
         showToast(`Volume ${nextVol}%`);
       }
     },
-    [onNext, onPrev, onTogglePlay, onVolumeChange, showToast, volume]
+    [onNext, onPrev, onTogglePlay, onVolumeChange, showToast, triggerCuePop, volume]
   );
 
   const slingAimDir = slingAim && slingAim.direction !== 'none' ? slingAim.direction : null;
   const slingArmed = Boolean(slingAim?.armed);
-  const slingStatusLabel = (() => {
-    if (!slingAimDir) {
-      return `Tap to ${isPlaying ? 'pause' : 'play'} · Throw to control · Vol ${Math.round(volume)}%`;
-    }
-    const target =
-      slingAimDir === 'left'
-        ? 'previous track'
-        : slingAimDir === 'right'
-          ? 'next track'
-          : slingAimDir === 'up'
-            ? `volume ${stepSlingVolume(volume, 'up')}%`
-            : `volume ${stepSlingVolume(volume, 'down')}%`;
-    return slingArmed ? `Release for ${target}` : `Pull further for ${target}`;
-  })();
 
   const slingPadIcon = (() => {
     if (slingAimDir === 'left') return <HugeiconsIcon icon={ArrowLeft02Icon} size={30} strokeWidth={2.3} />;
@@ -856,6 +1109,8 @@ export default function MaterialPlayer({
         <div className="m3p-hero">
           <ExpressiveAlbumArt
             trackKey={videoId}
+            title={title}
+            artist={artist}
             artworkUrl={artworkUrl}
             alt={title ? `Artwork for ${title}` : 'Track artwork'}
             colors={palette}
@@ -863,7 +1118,13 @@ export default function MaterialPlayer({
           />
           <div className="m3p-copy">
             <h1 className="m3p-title">{title || 'Unknown track'}</h1>
-            <p className="m3p-artist">{artist || 'Unknown artist'}</p>
+            {onOpenArtist && artist ? (
+              <button type="button" className="m3p-artist m3p-artist-link" onClick={onOpenArtist}>
+                {artist}
+              </button>
+            ) : (
+              <p className="m3p-artist">{artist || 'Unknown artist'}</p>
+            )}
           </div>
         </div>
 
@@ -880,26 +1141,22 @@ export default function MaterialPlayer({
         {/* 3. Primary Controls: Slingshot (default) or Material transport buttons */}
         {controlMode === 'sling' ? (
           <div className="m3p-sling-section" data-player-controls="sling" data-aiming={slingAimDir ? 'true' : undefined}>
-            <p className={`m3p-sling-status${slingArmed ? ' is-armed' : ''}`} aria-live="polite">
-              {slingStatusLabel}
-            </p>
-
             <div className="m3p-sling-deck" role="group" aria-label="Slingshot playback controls">
               <span
-                className={`m3p-sling-cue m3p-sling-cue-up${slingAimDir === 'up' ? ' is-aim' : ''}${slingAimDir === 'up' && slingArmed ? ' is-armed' : ''}`}
+                className={`m3p-sling-cue m3p-sling-cue-up${slingAimDir === 'up' ? ' is-aim' : ''}${slingAimDir === 'up' && slingArmed ? ' is-armed' : ''}${cuePop?.dir === 'up' ? ' is-fired' : ''}`}
                 aria-hidden="true"
               >
-                <HugeiconsIcon icon={ArrowUp02Icon} size={14} strokeWidth={2.2} />
-                <span>+20%</span>
+                <HugeiconsIcon icon={VolumeUpIcon} size={15} strokeWidth={2.2} />
+                {cuePop?.dir === 'up' && <ActionBurst triggerKey={cuePop.seq} count={7} />}
               </span>
 
               <div className="m3p-sling-mid">
                 <span
-                  className={`m3p-sling-cue m3p-sling-cue-left${slingAimDir === 'left' ? ' is-aim' : ''}${slingAimDir === 'left' && slingArmed ? ' is-armed' : ''}`}
+                  className={`m3p-sling-cue m3p-sling-cue-left${slingAimDir === 'left' ? ' is-aim' : ''}${slingAimDir === 'left' && slingArmed ? ' is-armed' : ''}${cuePop?.dir === 'left' ? ' is-fired' : ''}`}
                   aria-hidden="true"
                 >
-                  <HugeiconsIcon icon={ArrowLeft02Icon} size={14} strokeWidth={2.2} />
-                  <span>Prev</span>
+                  <HugeiconsIcon icon={PreviousIcon} size={15} strokeWidth={2.2} />
+                  {cuePop?.dir === 'left' && <ActionBurst triggerKey={cuePop.seq} count={7} />}
                 </span>
 
                 <SlingButton
@@ -914,33 +1171,33 @@ export default function MaterialPlayer({
                   strokeWidth={3}
                   armAt={32}
                   maxPull={64}
-                  launchSpeed={2300}
-                  recoil={0.22}
-                  flight={86}
-                  particles={14}
-                  spread={56}
+                  launchSpeed={2400}
+                  recoil={0.25}
+                  flight={94}
+                  particles={22}
+                  spread={68}
                   axis="any"
                   tapSends
-                  ariaLabel={`${isPlaying ? 'Pause' : 'Play'} — pull opposite to throw left for previous, right for next, up for volume up, down for volume down`}
+                  ariaLabel={`${isPlaying ? 'Pause' : 'Play'} — pull left for previous, right for next, up for volume up, down for volume down`}
                 >
                   {slingPadIcon}
                 </SlingButton>
 
                 <span
-                  className={`m3p-sling-cue m3p-sling-cue-right${slingAimDir === 'right' ? ' is-aim' : ''}${slingAimDir === 'right' && slingArmed ? ' is-armed' : ''}`}
+                  className={`m3p-sling-cue m3p-sling-cue-right${slingAimDir === 'right' ? ' is-aim' : ''}${slingAimDir === 'right' && slingArmed ? ' is-armed' : ''}${cuePop?.dir === 'right' ? ' is-fired' : ''}`}
                   aria-hidden="true"
                 >
-                  <span>Next</span>
-                  <HugeiconsIcon icon={ArrowRight02Icon} size={14} strokeWidth={2.2} />
+                  <HugeiconsIcon icon={NextIcon} size={15} strokeWidth={2.2} />
+                  {cuePop?.dir === 'right' && <ActionBurst triggerKey={cuePop.seq} count={7} />}
                 </span>
               </div>
 
               <span
-                className={`m3p-sling-cue m3p-sling-cue-down${slingAimDir === 'down' ? ' is-aim' : ''}${slingAimDir === 'down' && slingArmed ? ' is-armed' : ''}`}
+                className={`m3p-sling-cue m3p-sling-cue-down${slingAimDir === 'down' ? ' is-aim' : ''}${slingAimDir === 'down' && slingArmed ? ' is-armed' : ''}${cuePop?.dir === 'down' ? ' is-fired' : ''}`}
                 aria-hidden="true"
               >
-                <HugeiconsIcon icon={ArrowDown02Icon} size={14} strokeWidth={2.2} />
-                <span>−20%</span>
+                <HugeiconsIcon icon={VolumeMinusIcon} size={15} strokeWidth={2.2} />
+                {cuePop?.dir === 'down' && <ActionBurst triggerKey={cuePop.seq} count={7} />}
               </span>
             </div>
           </div>
@@ -993,18 +1250,22 @@ export default function MaterialPlayer({
 
         {/* 4. Secondary Action Controls Row */}
         <div className="m3p-actions">
-          <M3RippleButton
-            onClick={handleShuffle}
-            ariaLabel="Toggle shuffle"
-            ariaPressed={isShuffled}
-            title="Shuffle"
-            className={`m3p-action-btn m3p-spring${isShuffled ? ' is-active' : ''}`}
-          >
-            <ShuffleIcon />
-          </M3RippleButton>
+          <div className="m3p-action-wrap">
+            <ActionBurst triggerKey={shufflePop} color="var(--m3-primary)" count={7} />
+            <M3RippleButton
+              onClick={handleShuffle}
+              ariaLabel="Toggle shuffle"
+              ariaPressed={isShuffled}
+              title="Shuffle"
+              className={`m3p-action-btn m3p-spring${isShuffled ? ' is-active' : ''}`}
+            >
+              <ShuffleIcon />
+            </M3RippleButton>
+          </div>
 
-          <div className="m3p-like-wrap">
+          <div className="m3p-action-wrap m3p-like-wrap">
             {heartBurst && <span className="m3p-burst-ring" aria-hidden="true" />}
+            <ActionBurst triggerKey={likePop} color="var(--m3-tertiary)" count={10} />
             <M3RippleButton
               onClick={handleLike}
               ariaLabel={isLiked ? 'Unlike track' : 'Like track'}
@@ -1018,23 +1279,29 @@ export default function MaterialPlayer({
             </M3RippleButton>
           </div>
 
-          <M3RippleButton
-            onClick={onOpenPlaylist}
-            ariaLabel={isInPlaylist ? 'Add or manage playlists' : 'Add to playlist'}
-            title={isInPlaylist ? 'In playlist' : 'Add to playlist'}
-            className={`m3p-action-btn m3p-spring${isInPlaylist ? ' is-saved' : ''}`}
-          >
-            {isInPlaylist ? <ListCheckIcon /> : <ListPlusIcon />}
-          </M3RippleButton>
+          <div className="m3p-action-wrap">
+            <ActionBurst triggerKey={playlistPop} color="var(--m3-secondary)" count={7} />
+            <M3RippleButton
+              onClick={handlePlaylist}
+              ariaLabel={isInPlaylist ? 'Add or manage playlists' : 'Add to playlist'}
+              title={isInPlaylist ? 'In playlist' : 'Add to playlist'}
+              className={`m3p-action-btn m3p-spring${isInPlaylist ? ' is-saved' : ''}`}
+            >
+              {isInPlaylist ? <ListCheckIcon /> : <ListPlusIcon />}
+            </M3RippleButton>
+          </div>
 
-          <M3RippleButton
-            onClick={handleShare}
-            ariaLabel="Share track"
-            title="Share"
-            className="m3p-action-btn m3p-spring"
-          >
-            <ShareIcon />
-          </M3RippleButton>
+          <div className="m3p-action-wrap">
+            <ActionBurst triggerKey={sharePop} color="var(--m3-primary)" count={7} />
+            <M3RippleButton
+              onClick={handleShare}
+              ariaLabel="Share track"
+              title="Share"
+              className="m3p-action-btn m3p-spring"
+            >
+              <ShareIcon />
+            </M3RippleButton>
+          </div>
         </div>
 
         {/* 5. Expressive Volume Slider Row (Material mode only) */}

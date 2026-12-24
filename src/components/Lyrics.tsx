@@ -9,6 +9,7 @@ import {
   normMatch,
   parseFastLyricsResponse,
   parseLrclibRecord,
+  scoreLyricsResult,
   wordSeparator,
   type FastLyricsApiResponse,
   type Line,
@@ -20,7 +21,9 @@ import {
   buildLyricsCacheKey,
   getCachedLyrics,
   getOrFetchLyrics,
+  markWordUpgradeTried,
   setCachedLyrics,
+  shouldAttemptWordUpgrade,
 } from '../utils/lyricsCache';
 
 export type { Word, Line };
@@ -116,17 +119,31 @@ export function useLyricsState(song: Song, provider: Settings['lyricsProvider'])
 
   useEffect(() => {
     const bypassCache = retrySeq > 0;
+    const ctrl = new AbortController();
+    const cacheKey = buildLyricsCacheKey(song, provider);
+
     if (!bypassCache) {
       const cached = getCachedLyrics(song, provider);
       if (cached) {
         setState({ status: cached.status, rec: cached.rec });
+        if (shouldAttemptWordUpgrade(song, provider, cached)) {
+          markWordUpgradeTried(song);
+          fetchLyricsFast(song, provider, ctrl.signal)
+            .then((fresh) => {
+              if (ctrl.signal.aborted || !fresh) return;
+              if (scoreLyricsResult(fresh) > scoreLyricsResult(cached.rec)) {
+                const upgraded = setCachedLyrics(song, provider, fresh);
+                setState({ status: upgraded.status, rec: upgraded.rec });
+              }
+            })
+            .catch(() => { /* keep cached fallback */ });
+          return () => ctrl.abort();
+        }
         return;
       }
     }
 
-    const ctrl = new AbortController();
     setState({ status: 'loading', rec: null });
-    const cacheKey = buildLyricsCacheKey(song, provider);
 
     getOrFetchLyrics(cacheKey, () => fetchLyricsFast(song, provider, ctrl.signal))
       .then((rec) => {

@@ -322,7 +322,7 @@ export default function Buddy(props: Props) {
       setStatusLabel('Thinking…');
 
       try {
-        const interpreted = await interpretValoCommand(raw, execCtx, { history: historyRef.current });
+        const interpreted = await interpretValoCommand(raw, execCtx);
         if (interpreted.action.type === 'empty') {
           setOrbPhase('listening');
           setStatusLabel('Listening… Say your command');

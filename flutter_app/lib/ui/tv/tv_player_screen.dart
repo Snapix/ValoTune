@@ -1,0 +1,728 @@
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+
+import '../../domain/models/lyrics.dart';
+import '../../domain/models/song.dart';
+import '../core/widgets/song_artwork.dart';
+import '../core/widgets/wavy_scrubber.dart';
+import '../features/player/kinetic_lyrics_3d.dart';
+import '../features/player/lyrics_panel.dart';
+import '../view_models/app_view_model.dart';
+import '../view_models/player_view_model.dart';
+import 'tv_components.dart';
+
+/// Google TV 10-foot Now Playing Screen:
+/// - Left column: glowing 1:1 album artwork, metadata, D-pad-seekable WavyScrubber (±10s),
+///   TvIconButton transport controls, secondary action pills (Like, Queue, 3D lyrics, Refresh).
+/// - Right column: live 60fps word-by-word LyricsPanel with source badge.
+/// - Fullscreen pitch-black KineticLyrics3D mode with D-pad playback & seek support.
+/// - Slide-over Queue overlay built with containerless TvListItem rows (no nested buttons).
+class TvPlayerScreen extends StatefulWidget {
+  const TvPlayerScreen({
+    super.key,
+    required this.primaryFocusNode,
+    required this.onRequestNavFocus,
+    required this.onBrowseHome,
+    this.initialView = 'player',
+  });
+
+  final FocusNode primaryFocusNode;
+  final VoidCallback onRequestNavFocus;
+  final VoidCallback onBrowseHome;
+  final String initialView;
+
+  @override
+  State<TvPlayerScreen> createState() => TvPlayerScreenState();
+}
+
+class TvPlayerScreenState extends State<TvPlayerScreen> {
+  String _view = 'player'; // player | lyrics3d
+  bool _queueOpen = false;
+  LyricsRecord? _lyrics;
+  bool _lyricsLoading = false;
+  bool _lyricsError = false;
+  String _loadedSongKey = '';
+
+  final _scrubberFocus = FocusNode();
+  final _queueCloseFocus = FocusNode();
+  final _lyrics3dFocus = FocusNode();
+
+  void openMode(String mode) {
+    setState(() {
+      _view = mode == 'lyrics3d' ? 'lyrics3d' : 'player';
+      _queueOpen = false;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (_view == 'lyrics3d') {
+        _lyrics3dFocus.requestFocus();
+      } else {
+        widget.primaryFocusNode.requestFocus();
+      }
+    });
+  }
+
+  bool handleBack() {
+    if (_queueOpen) {
+      setState(() => _queueOpen = false);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) widget.primaryFocusNode.requestFocus();
+      });
+      return true;
+    }
+    if (_view == 'lyrics3d') {
+      setState(() => _view = 'player');
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) widget.primaryFocusNode.requestFocus();
+      });
+      return true;
+    }
+    return false;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _view = widget.initialView == 'lyrics3d' ? 'lyrics3d' : 'player';
+  }
+
+  @override
+  void dispose() {
+    _scrubberFocus.dispose();
+    _queueCloseFocus.dispose();
+    _lyrics3dFocus.dispose();
+    super.dispose();
+  }
+
+  bool _goNav() {
+    widget.onRequestNavFocus();
+    return true;
+  }
+
+  Future<void> _loadLyrics(Song song, AppViewModel appVm, {bool bypassCache = false}) async {
+    final key = '${song.videoId}:${appVm.settings.lyricsProvider}';
+    if (!bypassCache && key == _loadedSongKey && (_lyrics != null || _lyricsLoading)) return;
+    _loadedSongKey = key;
+    setState(() {
+      _lyricsLoading = true;
+      _lyricsError = false;
+    });
+    try {
+      final rec = await appVm.lyricsService.fetchLyrics(
+        song,
+        provider: appVm.settings.lyricsProvider,
+        bypassCache: bypassCache,
+        onUpgrade: (upgraded) {
+          if (!mounted || _loadedSongKey != key) return;
+          setState(() => _lyrics = upgraded);
+        },
+      );
+      if (!mounted || _loadedSongKey != key) return;
+      setState(() {
+        _lyrics = rec;
+        _lyricsLoading = false;
+      });
+    } catch (_) {
+      if (!mounted || _loadedSongKey != key) return;
+      setState(() {
+        _lyricsLoading = false;
+        _lyricsError = true;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final player = context.watch<PlayerViewModel>();
+    final appVm = context.watch<AppViewModel>();
+    final baseScheme = Theme.of(context).colorScheme;
+    final artScheme = appVm.playerArtScheme;
+    final scheme = (artScheme != null && artScheme.brightness == baseScheme.brightness)
+        ? artScheme
+        : baseScheme;
+    final song = player.current;
+
+    if (song == null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(40),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.music_note_rounded, size: 58, color: scheme.onSurfaceVariant),
+              const SizedBox(height: 14),
+              Text(
+                'Nothing playing yet',
+                style: TextStyle(color: scheme.onSurface, fontSize: 24, fontWeight: FontWeight.w800),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Pick a track from Home or Discover to launch Now Playing and live lyrics.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 15),
+              ),
+              const SizedBox(height: 22),
+              TvFilledButton(
+                focusNode: widget.primaryFocusNode,
+                icon: Icons.home_rounded,
+                label: 'Browse Home',
+                onLeft: _goNav,
+                onPressed: widget.onBrowseHome,
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    final wantKey = '${song.videoId}:${appVm.settings.lyricsProvider}';
+    if (wantKey != _loadedSongKey) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _loadLyrics(song, appVm);
+        appVm.extractPlayerPalette(song.thumb, baseScheme.brightness);
+      });
+    }
+
+    final currentSec = player.position.inMilliseconds / 1000.0;
+    final durationSec = player.duration.inMilliseconds / 1000.0;
+
+    if (_view == 'lyrics3d') {
+      return Focus(
+        focusNode: _lyrics3dFocus,
+        autofocus: true,
+        onKeyEvent: (_, event) {
+          if (event is KeyDownEvent || event is KeyRepeatEvent) {
+            final key = event.logicalKey;
+            if (key == LogicalKeyboardKey.arrowLeft) {
+              player.seek(player.position - const Duration(seconds: 10));
+              return KeyEventResult.handled;
+            } else if (key == LogicalKeyboardKey.arrowRight) {
+              player.seek(player.position + const Duration(seconds: 10));
+              return KeyEventResult.handled;
+            } else if (key == LogicalKeyboardKey.arrowUp) {
+              player.previous();
+              return KeyEventResult.handled;
+            } else if (key == LogicalKeyboardKey.arrowDown) {
+              player.next();
+              return KeyEventResult.handled;
+            }
+          }
+          if (event is KeyDownEvent) {
+            final key = event.logicalKey;
+            if (key == LogicalKeyboardKey.select ||
+                key == LogicalKeyboardKey.enter ||
+                key == LogicalKeyboardKey.numpadEnter ||
+                key == LogicalKeyboardKey.space ||
+                key == LogicalKeyboardKey.gameButtonA) {
+              player.togglePlay();
+              return KeyEventResult.handled;
+            } else if (key == LogicalKeyboardKey.escape) {
+              handleBack();
+              return KeyEventResult.handled;
+            }
+          }
+          return KeyEventResult.ignored;
+        },
+        child: Stack(
+          children: [
+            KineticLyrics3D(
+              song: song,
+              record: _lyrics,
+              currentSeconds: currentSec,
+              durationSeconds: durationSec,
+              isPlaying: player.playing,
+              settings: appVm.settings,
+              onTogglePlay: player.togglePlay,
+              onPrev: player.previous,
+              onNext: player.next,
+              onSeek: (sec) => player.seek(Duration(milliseconds: (sec * 1000).round())),
+              onBack: handleBack,
+              scheme: scheme,
+            ),
+            Positioned(
+              left: 24,
+              bottom: 18,
+              child: IgnorePointer(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.65),
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
+                  ),
+                  child: const Text(
+                    'OK: Play/Pause  ·  ←/→: Seek 10s  ·  ↑/↓: Track  ·  Back: Exit',
+                    style: TextStyle(color: Colors.white70, fontSize: 11.5, fontWeight: FontWeight.w600),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final isLiked = appVm.likedIds.contains(song.videoId);
+    final rec = _lyrics;
+    final badgeLabel = rec == null
+        ? (_lyricsLoading ? 'Loading lyrics…' : 'No lyrics')
+        : '${rec.hasWords && rec.synced ? 'WORD SYNC' : rec.synced ? 'SYNCED' : 'TEXT'} · ${rec.source.toUpperCase()}';
+
+    return Stack(
+      children: [
+        // Ambient tinted background matching album art
+        Positioned.fill(
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 520),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  scheme.primaryContainer.withValues(alpha: 0.24),
+                  scheme.surfaceContainerLowest,
+                  Colors.black.withValues(alpha: appVm.settings.amoledBlack ? 0.96 : 0.72),
+                ],
+              ),
+            ),
+          ),
+        ),
+
+        // 2-column 10-foot layout (excluded from D-pad focus while queue overlay is open)
+        ExcludeFocus(
+          excluding: _queueOpen,
+          child: Padding(
+          padding: const EdgeInsets.fromLTRB(36, 28, 36, 28),
+          child: Row(
+            children: [
+              // Left column: Artwork, metadata, D-pad scrubber & transport
+              Expanded(
+                flex: 5,
+                child: FocusTraversalGroup(
+                  policy: ReadingOrderTraversalPolicy(),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      // Strict 1:1 artwork with glowing halo
+                      Container(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(24),
+                          boxShadow: [
+                            BoxShadow(
+                              color: scheme.primary.withValues(alpha: player.playing ? 0.36 : 0.16),
+                              blurRadius: 48,
+                              spreadRadius: 2,
+                              offset: const Offset(0, 14),
+                            ),
+                          ],
+                        ),
+                        child: SongArtwork(
+                          url: song.thumb,
+                          videoId: song.videoId,
+                          fallbackText: song.name,
+                          size: 276,
+                          borderRadius: 24,
+                        ),
+                      ),
+                      const SizedBox(height: 22),
+
+                      Text(
+                        song.name,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: scheme.onSurface,
+                          fontSize: 26,
+                          fontWeight: FontWeight.w800,
+                          height: 1.15,
+                          letterSpacing: -0.4,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        song.artist,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: scheme.onSurfaceVariant,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                      const SizedBox(height: 20),
+
+                      // D-pad-seekable WavyScrubber
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 440),
+                        child: _TvSeekableScrubber(
+                          focusNode: _scrubberFocus,
+                          currentSeconds: currentSec,
+                          durationSeconds: durationSec,
+                          isPlaying: player.playing,
+                          activeColor: scheme.primary,
+                          onSeek: (sec) => player.seek(Duration(milliseconds: (sec * 1000).round())),
+                        ),
+                      ),
+                      const SizedBox(height: 20),
+
+                      // Primary transport controls
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          TvIconButton(
+                            icon: Icons.shuffle_rounded,
+                            tooltip: 'Shuffle',
+                            active: player.shuffled,
+                            size: 46,
+                            iconSize: 20,
+                            scheme: scheme,
+                            onLeft: _goNav,
+                            onPressed: player.toggleShuffle,
+                          ),
+                          const SizedBox(width: 14),
+                          TvIconButton(
+                            icon: Icons.skip_previous_rounded,
+                            tooltip: 'Previous',
+                            outlined: true,
+                            size: 56,
+                            iconSize: 28,
+                            scheme: scheme,
+                            onPressed: player.previous,
+                          ),
+                          const SizedBox(width: 16),
+                          TvIconButton(
+                            focusNode: widget.primaryFocusNode,
+                            icon: player.loading
+                                ? Icons.hourglass_top_rounded
+                                : player.playing
+                                    ? Icons.pause_rounded
+                                    : Icons.play_arrow_rounded,
+                            tooltip: player.playing ? 'Pause' : 'Play',
+                            filled: true,
+                            size: 70,
+                            iconSize: 34,
+                            scheme: scheme,
+                            onPressed: player.togglePlay,
+                          ),
+                          const SizedBox(width: 16),
+                          TvIconButton(
+                            icon: Icons.skip_next_rounded,
+                            tooltip: 'Next',
+                            outlined: true,
+                            size: 56,
+                            iconSize: 28,
+                            scheme: scheme,
+                            onPressed: player.next,
+                          ),
+                          const SizedBox(width: 14),
+                          TvIconButton(
+                            icon: player.repeatOne ? Icons.repeat_one_rounded : Icons.repeat_rounded,
+                            tooltip: 'Repeat',
+                            active: player.repeatOne,
+                            size: 46,
+                            iconSize: 20,
+                            scheme: scheme,
+                            onPressed: player.toggleRepeat,
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 20),
+
+                      // Secondary actions row
+                      Wrap(
+                        spacing: 12,
+                        runSpacing: 10,
+                        alignment: WrapAlignment.center,
+                        children: [
+                          TvOutlinedButton(
+                            icon: isLiked ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+                            label: isLiked ? 'Liked' : 'Like',
+                            selected: isLiked,
+                            scheme: scheme,
+                            onLeft: _goNav,
+                            onPressed: () => appVm.toggleLike(song),
+                          ),
+                          TvOutlinedButton(
+                            icon: Icons.queue_music_rounded,
+                            label: 'Queue (${player.queue.length})',
+                            scheme: scheme,
+                            onPressed: () {
+                              setState(() => _queueOpen = true);
+                              WidgetsBinding.instance.addPostFrameCallback((_) {
+                                if (mounted) _queueCloseFocus.requestFocus();
+                              });
+                            },
+                          ),
+                          TvOutlinedButton(
+                            icon: Icons.view_in_ar_rounded,
+                            label: '3D lyrics',
+                            scheme: scheme,
+                            onPressed: () => openMode('lyrics3d'),
+                          ),
+                          TvIconButton(
+                            icon: Icons.refresh_rounded,
+                            tooltip: 'Reload lyrics',
+                            outlined: true,
+                            size: 42,
+                            iconSize: 19,
+                            scheme: scheme,
+                            onPressed: () => _loadLyrics(song, appVm, bypassCache: true),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+
+              const SizedBox(width: 32),
+
+              // Right column: Live word-by-word lyrics
+              Expanded(
+                flex: 6,
+                child: Container(
+                  padding: const EdgeInsets.fromLTRB(22, 18, 22, 16),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: appVm.settings.amoledBlack ? 0.88 : 0.34),
+                    borderRadius: BorderRadius.circular(24),
+                    border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                            decoration: BoxDecoration(
+                              color: scheme.primary.withValues(alpha: 0.16),
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.auto_awesome_rounded, size: 13, color: scheme.primary),
+                                const SizedBox(width: 6),
+                                Text(
+                                  badgeLabel,
+                                  style: TextStyle(
+                                    color: scheme.primary,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: 0.8,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Expanded(
+                        child: LyricsPanel(
+                          record: _lyrics,
+                          loading: _lyricsLoading,
+                          error: _lyricsError,
+                          currentSeconds: currentSec,
+                          isPlaying: player.playing,
+                          syncOffsetMs: appVm.settings.lyricsSyncOffset,
+                          autoScroll: appVm.settings.lyricsAutoScroll,
+                          fontSize: appVm.settings.lyricsFontSize,
+                          alignment: appVm.settings.lyricsAlignment,
+                          onSeek: (sec) => player.seek(Duration(milliseconds: (sec * 1000).round())),
+                          onRetry: () => _loadLyrics(song, appVm, bypassCache: true),
+                          scheme: scheme,
+                          reduceMotion: appVm.settings.reduceMotion,
+                          wordSyncEnabled: appVm.settings.lyricsWordSync,
+                          blurEnabled: appVm.settings.lyricsBlurEnabled,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        ),
+
+        // Slide-over Queue overlay (uses containerless TvListItem rows)
+        if (_queueOpen)
+          Positioned.fill(
+            child: Stack(
+              children: [
+                GestureDetector(
+                  onTap: handleBack,
+                  child: Container(color: Colors.black.withValues(alpha: 0.65)),
+                ),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: Container(
+                    width: 420,
+                    padding: const EdgeInsets.fromLTRB(22, 26, 22, 22),
+                    decoration: BoxDecoration(
+                      color: scheme.surfaceContainerLow,
+                      border: Border(
+                        left: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.3)),
+                      ),
+                    ),
+                    child: FocusTraversalGroup(
+                      policy: ReadingOrderTraversalPolicy(),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  'Up next (${player.queue.length})',
+                                  style: TextStyle(
+                                    color: scheme.onSurface,
+                                    fontSize: 22,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ),
+                              TvOutlinedButton(
+                                label: 'Clear',
+                                onPressed: player.clearQueue,
+                              ),
+                              const SizedBox(width: 8),
+                              TvIconButton(
+                                focusNode: _queueCloseFocus,
+                                icon: Icons.close_rounded,
+                                tooltip: 'Close queue',
+                                outlined: true,
+                                size: 42,
+                                onPressed: handleBack,
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 16),
+                          Expanded(
+                            child: ListView.separated(
+                              itemCount: player.queue.length,
+                              separatorBuilder: (_, _) => const SizedBox(height: 4),
+                              itemBuilder: (context, i) {
+                                final qSong = player.queue[i];
+                                final isCurrent = i == player.index;
+                                return TvListItem(
+                                  title: qSong.name,
+                                  subtitle: '${qSong.artist} · ${formatDuration(qSong.duration)}',
+                                  overline: isCurrent ? 'Playing now' : null,
+                                  artworkUrl: qSong.thumb,
+                                  videoId: qSong.videoId,
+                                  selected: isCurrent,
+                                  onPressed: () => player.playQueueIndex(i),
+                                );
+                              },
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _TvSeekableScrubber extends StatefulWidget {
+  const _TvSeekableScrubber({
+    required this.focusNode,
+    required this.currentSeconds,
+    required this.durationSeconds,
+    required this.isPlaying,
+    required this.activeColor,
+    required this.onSeek,
+  });
+
+  final FocusNode focusNode;
+  final double currentSeconds;
+  final double durationSeconds;
+  final bool isPlaying;
+  final Color activeColor;
+  final ValueChanged<double> onSeek;
+
+  @override
+  State<_TvSeekableScrubber> createState() => _TvSeekableScrubberState();
+}
+
+class _TvSeekableScrubberState extends State<_TvSeekableScrubber> {
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = Theme.of(context).colorScheme;
+    final max = widget.durationSeconds > 0 ? widget.durationSeconds : 1.0;
+
+    return Focus(
+      focusNode: widget.focusNode,
+      onFocusChange: (f) => setState(() => _focused = f),
+      onKeyEvent: (_, event) {
+        if (event is KeyDownEvent || event is KeyRepeatEvent) {
+          if (event.logicalKey == LogicalKeyboardKey.arrowLeft) {
+            widget.onSeek((widget.currentSeconds - 10).clamp(0.0, max));
+            return KeyEventResult.handled;
+          } else if (event.logicalKey == LogicalKeyboardKey.arrowRight) {
+            widget.onSeek((widget.currentSeconds + 10).clamp(0.0, max));
+            return KeyEventResult.handled;
+          }
+        }
+        return KeyEventResult.ignored;
+      },
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        decoration: BoxDecoration(
+          color: _focused ? s.surfaceContainerHigh.withValues(alpha: 0.72) : Colors.transparent,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: _focused ? Colors.white.withValues(alpha: 0.9) : Colors.transparent,
+            width: 2.0,
+          ),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            WavyScrubber(
+              value: widget.currentSeconds.clamp(0.0, max),
+              max: max,
+              isPlaying: widget.isPlaying,
+              activeColor: widget.activeColor,
+              onSeek: widget.onSeek,
+            ),
+            const SizedBox(height: 4),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  formatDuration(widget.currentSeconds),
+                  style: TextStyle(color: s.onSurfaceVariant, fontSize: 12, fontWeight: FontWeight.w600),
+                ),
+                if (_focused)
+                  Text(
+                    '← / → Seek 10s',
+                    style: TextStyle(color: s.primary, fontSize: 11, fontWeight: FontWeight.w700),
+                  ),
+                Text(
+                  formatDuration(widget.durationSeconds),
+                  style: TextStyle(color: s.onSurfaceVariant, fontSize: 12, fontWeight: FontWeight.w600),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

@@ -13,6 +13,8 @@ import 'data/services/storage_service.dart';
 import 'ui/app_shell.dart';
 import 'ui/core/theme/theme.dart';
 import 'ui/core/theme/util.dart';
+import 'ui/tv/tv_mode.dart';
+import 'ui/tv/tv_shell.dart';
 import 'ui/view_models/app_view_model.dart';
 import 'ui/view_models/player_view_model.dart';
 
@@ -26,6 +28,7 @@ Future<void> main() async {
   }
 
   final storage = await StorageService.create();
+  await TvMode.detect();
   final musicApi = MusicApiService();
   final lyricsService = LyricsService(storage: storage);
   final streamService = AudioStreamService();
@@ -87,7 +90,7 @@ class ValoTuneApp extends StatelessWidget {
       themeAnimationCurve: Curves.easeOutCubic,
       theme: lightTheme,
       darkTheme: darkTheme,
-      home: const AppShell(),
+      home: TvMode.isTv ? const TvShell() : const AppShell(),
     );
   }
 }

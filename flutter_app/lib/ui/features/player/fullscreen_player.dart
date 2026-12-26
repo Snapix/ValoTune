@@ -1,0 +1,727 @@
+import 'dart:math' as math;
+
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+import 'package:share_plus/share_plus.dart';
+
+import '../../../domain/models/lyrics.dart';
+import '../../../domain/models/song.dart';
+import '../../core/widgets/expressive_motion.dart';
+import '../../core/widgets/song_artwork.dart';
+import '../../core/widgets/song_tile.dart';
+import '../../core/widgets/transport_controls.dart';
+import '../../core/widgets/wavy_scrubber.dart';
+import '../../view_models/app_view_model.dart';
+import '../../view_models/player_view_model.dart';
+import 'kinetic_lyrics_3d.dart';
+import 'lyrics_panel.dart';
+
+/// ArchiveTune V11-inspired fullscreen player:
+/// - Smoothly animated album-art tonal gradient background
+/// - Rotating organic scalloped ambient halo behind artwork while playing
+/// - Artwork scales + morphs corner radius on play/pause & supports horizontal swipe skip
+/// - Wavy Expressive seek bar (`WavyScrubber`)
+/// - Expanding morphing transport buttons (`AnimatedTransportGroup` — no Slingshot or cluttered sliders!)
+/// - Accent-colored floating pill toolbar (Queue, Lyrics, Heart-pop Like, Playlist, Sleep Timer, Share, Mute)
+/// - Wide Desktop split layout with synced lyrics on the right + dedicated 3D Kinetic Lyrics tab!
+class FullscreenPlayerScreen extends StatefulWidget {
+  const FullscreenPlayerScreen({
+    super.key,
+    this.initialView = 'player',
+    this.onOpenArtist,
+  });
+
+  final String initialView;
+  final void Function({required String name, String? artistId})? onOpenArtist;
+
+  @override
+  State<FullscreenPlayerScreen> createState() => _FullscreenPlayerScreenState();
+}
+
+class _FullscreenPlayerScreenState extends State<FullscreenPlayerScreen>
+    with SingleTickerProviderStateMixin {
+  late String _view;
+  late final AnimationController _haloSpin;
+  LyricsRecord? _lyrics;
+  bool _lyricsLoading = false;
+  bool _lyricsError = false;
+  String _loadedSongKey = '';
+  double _artDragX = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _view = widget.initialView;
+    _haloSpin = AnimationController(vsync: this, duration: const Duration(seconds: 28));
+  }
+
+  @override
+  void dispose() {
+    _haloSpin.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadLyrics(Song song, AppViewModel appVm, {bool bypassCache = false}) async {
+    final key = '${song.videoId}:${appVm.settings.lyricsProvider}';
+    if (!bypassCache && key == _loadedSongKey && (_lyrics != null || _lyricsLoading)) return;
+    _loadedSongKey = key;
+    setState(() {
+      _lyricsLoading = true;
+      _lyricsError = false;
+    });
+    try {
+      final rec = await appVm.lyricsService.fetchLyrics(
+        song,
+        provider: appVm.settings.lyricsProvider,
+        bypassCache: bypassCache,
+        onUpgrade: (upgraded) {
+          if (!mounted || _loadedSongKey != key) return;
+          setState(() => _lyrics = upgraded);
+        },
+      );
+      if (!mounted || _loadedSongKey != key) return;
+      setState(() {
+        _lyrics = rec;
+        _lyricsLoading = false;
+      });
+    } catch (_) {
+      if (!mounted || _loadedSongKey != key) return;
+      setState(() {
+        _lyricsLoading = false;
+        _lyricsError = true;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final player = context.watch<PlayerViewModel>();
+    final appVm = context.watch<AppViewModel>();
+    final song = player.current;
+
+    if (player.playing && !appVm.settings.reduceMotion) {
+      if (!_haloSpin.isAnimating) _haloSpin.repeat();
+    } else if (_haloSpin.isAnimating) {
+      _haloSpin.stop();
+    }
+
+    if (song == null) {
+      return Scaffold(
+        appBar: AppBar(),
+        body: const Center(child: Text('No track playing.')),
+      );
+    }
+
+    final baseScheme = Theme.of(context).colorScheme;
+    final artScheme = appVm.playerArtScheme;
+    final scheme = (artScheme != null && artScheme.brightness == baseScheme.brightness)
+        ? artScheme
+        : baseScheme;
+
+    final wantKey = '${song.videoId}:${appVm.settings.lyricsProvider}';
+    if (wantKey != _loadedSongKey) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _loadLyrics(song, appVm);
+        appVm.extractPlayerPalette(song.thumb, baseScheme.brightness);
+      });
+    }
+
+    if (_view == 'lyrics3d') {
+      return Scaffold(
+        body: KineticLyrics3D(
+          song: song,
+          record: _lyrics,
+          currentSeconds: player.position.inMilliseconds / 1000.0,
+          durationSeconds: player.duration.inMilliseconds / 1000.0,
+          isPlaying: player.playing,
+          settings: appVm.settings,
+          onTogglePlay: player.togglePlay,
+          onPrev: player.previous,
+          onNext: player.next,
+          onSeek: (sec) => player.seek(Duration(milliseconds: (sec * 1000).round())),
+          onBack: () => setState(() => _view = 'player'),
+          scheme: scheme,
+        ),
+      );
+    }
+
+    final isWide = MediaQuery.sizeOf(context).width >= 900;
+    final isLiked = appVm.likedIds.contains(song.videoId);
+    final isInPlaylist = appVm.playlists.any((p) => p.songs.any((s) => s.videoId == song.videoId));
+
+    return Scaffold(
+      backgroundColor: scheme.surfaceContainerLowest,
+      body: AnimatedContainer(
+        duration: const Duration(milliseconds: 520),
+        curve: Curves.easeOutCubic,
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              Color.lerp(scheme.surfaceContainerLowest, scheme.primaryContainer, 0.36)!,
+              Color.lerp(scheme.surfaceContainerLowest, scheme.secondaryContainer, 0.22)!,
+              scheme.surfaceContainerLowest,
+            ],
+          ),
+        ),
+        child: SafeArea(
+          child: Column(
+            children: [
+              // ArchiveTune V11Header
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                child: Row(
+                  children: [
+                    IconButton.filledTonal(
+                      tooltip: 'Minimize player',
+                      style: IconButton.styleFrom(
+                        backgroundColor: scheme.surfaceContainerHigh.withValues(alpha: 0.65),
+                        foregroundColor: scheme.onSurface,
+                      ),
+                      icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 26),
+                      onPressed: () => Navigator.of(context).pop(),
+                    ),
+                    const Spacer(),
+                    SegmentedButton<String>(
+                      segments: const [
+                        ButtonSegment(value: 'player', label: Text('Player')),
+                        ButtonSegment(value: 'lyrics', label: Text('Lyrics')),
+                        ButtonSegment(value: 'lyrics3d', label: Text('3D')),
+                      ],
+                      selected: {_view},
+                      showSelectedIcon: false,
+                      onSelectionChanged: (s) => setState(() => _view = s.first),
+                    ),
+                    const Spacer(),
+                    IconButton.filledTonal(
+                      tooltip: 'Queue',
+                      style: IconButton.styleFrom(
+                        backgroundColor: scheme.surfaceContainerHigh.withValues(alpha: 0.65),
+                        foregroundColor: scheme.onSurface,
+                      ),
+                      icon: const Icon(Icons.queue_music_rounded),
+                      onPressed: () => _showQueueSheet(context, player, scheme),
+                    ),
+                  ],
+                ),
+              ),
+
+              Expanded(
+                child: isWide
+                    ? Row(
+                        children: [
+                          Expanded(
+                            flex: 5,
+                            child: _buildPlayerColumn(context, player, appVm, song, scheme, isLiked, isInPlaylist),
+                          ),
+                          Expanded(
+                            flex: 5,
+                            child: Padding(
+                              padding: const EdgeInsets.fromLTRB(4, 4, 24, 16),
+                              child: LyricsPanel(
+                                record: _lyrics,
+                                loading: _lyricsLoading,
+                                error: _lyricsError,
+                                currentSeconds: player.position.inMilliseconds / 1000.0,
+                                isPlaying: player.playing,
+                                syncOffsetMs: appVm.settings.lyricsSyncOffset,
+                                autoScroll: appVm.settings.lyricsAutoScroll,
+                                fontSize: appVm.settings.lyricsFontSize,
+                                alignment: appVm.settings.lyricsAlignment,
+                                reduceMotion: appVm.settings.reduceMotion,
+                                wordSyncEnabled: appVm.settings.lyricsWordSync,
+                                blurEnabled: appVm.settings.lyricsBlurEnabled,
+                                onSeek: (sec) => player.seek(Duration(milliseconds: (sec * 1000).round())),
+                                onRetry: () => _loadLyrics(song, appVm, bypassCache: true),
+                                scheme: scheme,
+                              ),
+                            ),
+                          ),
+                        ],
+                      )
+                    : AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 280),
+                        child: _view == 'lyrics'
+                            ? LyricsPanel(
+                                key: const ValueKey('lyrics'),
+                                record: _lyrics,
+                                loading: _lyricsLoading,
+                                error: _lyricsError,
+                                currentSeconds: player.position.inMilliseconds / 1000.0,
+                                isPlaying: player.playing,
+                                syncOffsetMs: appVm.settings.lyricsSyncOffset,
+                                autoScroll: appVm.settings.lyricsAutoScroll,
+                                fontSize: appVm.settings.lyricsFontSize,
+                                alignment: appVm.settings.lyricsAlignment,
+                                reduceMotion: appVm.settings.reduceMotion,
+                                wordSyncEnabled: appVm.settings.lyricsWordSync,
+                                blurEnabled: appVm.settings.lyricsBlurEnabled,
+                                onSeek: (sec) => player.seek(Duration(milliseconds: (sec * 1000).round())),
+                                onRetry: () => _loadLyrics(song, appVm, bypassCache: true),
+                                scheme: scheme,
+                              )
+                            : _buildPlayerColumn(context, player, appVm, song, scheme, isLiked, isInPlaylist),
+                      ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPlayerColumn(
+    BuildContext context,
+    PlayerViewModel player,
+    AppViewModel appVm,
+    Song song,
+    ColorScheme scheme,
+    bool isLiked,
+    bool isInPlaylist,
+  ) {
+    final textTheme = Theme.of(context).textTheme;
+    final posSec = player.position.inMilliseconds / 1000.0;
+    final durSec = player.duration.inMilliseconds / 1000.0;
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 10),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: Column(
+            children: [
+              // ArchiveTune V11ArtworkStage: rotating Cookie12 halo + swipeable morphing art card
+              SizedBox(
+                width: 340,
+                height: 340,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    AnimatedBuilder(
+                      animation: _haloSpin,
+                      builder: (context, _) {
+                        return AnimatedScale(
+                          scale: player.playing ? 1.0 : 0.84,
+                          duration: const Duration(milliseconds: 520),
+                          curve: Curves.easeOutCubic,
+                          child: Transform.rotate(
+                            angle: _haloSpin.value * math.pi * 2,
+                            child: CookieShape(
+                              size: 332,
+                              lobes: 12,
+                              depth: 0.055,
+                              color: scheme.secondaryContainer.withValues(alpha: 0.55),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                    GestureDetector(
+                      onTap: player.togglePlay,
+                      onHorizontalDragUpdate: (d) {
+                        setState(() => _artDragX = (_artDragX + d.delta.dx).clamp(-120.0, 120.0));
+                      },
+                      onHorizontalDragEnd: (_) {
+                        if (_artDragX < -58) {
+                          player.next();
+                        } else if (_artDragX > 58) {
+                          player.previous();
+                        }
+                        setState(() => _artDragX = 0);
+                      },
+                      onHorizontalDragCancel: () => setState(() => _artDragX = 0),
+                      child: AnimatedScale(
+                        scale: player.playing ? 1.0 : 0.90,
+                        duration: const Duration(milliseconds: 380),
+                        curve: Curves.easeOutBack,
+                        child: AnimatedContainer(
+                          duration: _artDragX == 0 ? const Duration(milliseconds: 320) : Duration.zero,
+                          curve: Curves.easeOutBack,
+                          transform: Matrix4.identity()
+                            ..translateByDouble(_artDragX, 0, 0, 1)
+                            ..rotateZ(_artDragX * 0.0008),
+                          transformAlignment: Alignment.center,
+                          width: 280,
+                          height: 280,
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(player.playing ? 32 : 58),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withValues(alpha: 0.4),
+                                blurRadius: 34,
+                                offset: const Offset(0, 18),
+                              ),
+                            ],
+                          ),
+                          child: AnimatedSwitcher(
+                            duration: const Duration(milliseconds: 340),
+                            transitionBuilder: (child, anim) => FadeTransition(
+                              opacity: anim,
+                              child: ScaleTransition(
+                                scale: Tween(begin: 0.94, end: 1.0).animate(anim),
+                                child: child,
+                              ),
+                            ),
+                            child: SongArtwork(
+                              key: ValueKey(song.videoId),
+                              url: hiResThumb(song.thumb, size: 800),
+                              videoId: song.videoId,
+                              fallbackText: song.name,
+                              size: 280,
+                              borderRadius: player.playing ? 32 : 58,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+
+              // Metadata with slide/fade transition on track change
+              AnimatedSwitcher(
+                duration: const Duration(milliseconds: 300),
+                child: Column(
+                  key: ValueKey('meta-${song.videoId}'),
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        song.name,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: textTheme.headlineSmall?.copyWith(
+                          fontWeight: FontWeight.w800,
+                          color: scheme.onSurface,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    InkWell(
+                      onTap: widget.onOpenArtist == null
+                          ? null
+                          : () {
+                              Navigator.of(context).pop();
+                              widget.onOpenArtist!(name: song.artist, artistId: song.artistId);
+                            },
+                      child: Text(
+                        song.artist,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: textTheme.titleMedium?.copyWith(
+                          color: scheme.primary,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 18),
+
+              // ArchiveTune V11SeekSection (Wavy Expressive Scrubber)
+              WavyScrubber(
+                value: posSec,
+                max: durSec > 0 ? durSec : 1,
+                isPlaying: player.playing,
+                activeColor: scheme.primary,
+                inactiveColor: scheme.onSurface.withValues(alpha: 0.18),
+                onSeek: (sec) => player.seek(Duration(milliseconds: (sec * 1000).round())),
+              ),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    formatDuration(posSec),
+                    style: textTheme.labelMedium?.copyWith(
+                      color: scheme.onSurface.withValues(alpha: 0.8),
+                      fontWeight: FontWeight.w700,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                  Text(
+                    durSec > 0 ? formatDuration(durSec) : '--:--',
+                    style: textTheme.labelMedium?.copyWith(
+                      color: scheme.onSurface.withValues(alpha: 0.8),
+                      fontWeight: FontWeight.w700,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 20),
+
+              // ArchiveTune V11TransportGroup (expanding morphing buttons — NO Slingshot, NO cluttered sliders!)
+              AnimatedTransportGroup(
+                isPlaying: player.playing,
+                isLoading: player.loading,
+                onPrev: player.previous,
+                onPlayPause: player.togglePlay,
+                onNext: player.next,
+                scheme: scheme,
+                height: 78,
+              ),
+              const SizedBox(height: 22),
+
+              // ArchiveTune HorizontalFloatingToolbar accent pill
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                decoration: BoxDecoration(
+                  color: scheme.primary,
+                  borderRadius: BorderRadius.circular(99),
+                  boxShadow: [
+                    BoxShadow(
+                      color: scheme.primary.withValues(alpha: 0.28),
+                      blurRadius: 18,
+                      offset: const Offset(0, 8),
+                    ),
+                  ],
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      tooltip: 'Shuffle',
+                      icon: Icon(
+                        Icons.shuffle_rounded,
+                        color: player.shuffled
+                            ? scheme.onPrimary
+                            : scheme.onPrimary.withValues(alpha: 0.58),
+                      ),
+                      onPressed: player.toggleShuffle,
+                    ),
+                    IconButton(
+                      tooltip: 'Repeat one',
+                      icon: Icon(
+                        player.repeatOne ? Icons.repeat_one_rounded : Icons.repeat_rounded,
+                        color: player.repeatOne
+                            ? scheme.onPrimary
+                            : scheme.onPrimary.withValues(alpha: 0.58),
+                      ),
+                      onPressed: player.toggleRepeat,
+                    ),
+                    IconButton(
+                      tooltip: isLiked ? 'Unlike' : 'Like',
+                      style: isLiked
+                          ? IconButton.styleFrom(
+                              backgroundColor: scheme.onPrimary,
+                              foregroundColor: scheme.primary,
+                            )
+                          : null,
+                      icon: AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 220),
+                        transitionBuilder: (child, anim) => ScaleTransition(scale: anim, child: child),
+                        child: Icon(
+                          isLiked ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+                          key: ValueKey(isLiked),
+                          color: isLiked ? scheme.primary : scheme.onPrimary,
+                        ),
+                      ),
+                      onPressed: () => appVm.toggleLike(song),
+                    ),
+                    IconButton(
+                      tooltip: 'Add to playlist',
+                      icon: Icon(
+                        isInPlaylist ? Icons.playlist_add_check_rounded : Icons.playlist_add_rounded,
+                        color: scheme.onPrimary,
+                      ),
+                      onPressed: () => _showPlaylistPicker(context, appVm, song),
+                    ),
+                    IconButton(
+                      tooltip: 'Sleep timer',
+                      style: appVm.settings.sleepTimer != 'off'
+                          ? IconButton.styleFrom(
+                              backgroundColor: scheme.onPrimary,
+                              foregroundColor: scheme.primary,
+                            )
+                          : null,
+                      icon: Icon(
+                        Icons.bedtime_outlined,
+                        color: appVm.settings.sleepTimer != 'off'
+                            ? scheme.primary
+                            : scheme.onPrimary,
+                      ),
+                      onPressed: () => _showSleepTimerSheet(context, appVm),
+                    ),
+                    IconButton(
+                      tooltip: player.volume == 0 ? 'Unmute' : 'Mute',
+                      icon: Icon(
+                        player.volume == 0 ? Icons.volume_off_rounded : Icons.volume_up_rounded,
+                        color: scheme.onPrimary,
+                      ),
+                      onPressed: player.toggleMute,
+                    ),
+                    IconButton(
+                      tooltip: 'Share',
+                      icon: Icon(Icons.share_outlined, color: scheme.onPrimary),
+                      onPressed: () => SharePlus.instance.share(
+                        ShareParams(
+                          text: '${song.name} — ${song.artist}\nhttps://music.youtube.com/watch?v=${song.videoId}',
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showQueueSheet(BuildContext context, PlayerViewModel player, ColorScheme scheme) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: 0.6,
+        maxChildSize: 0.9,
+        builder: (_, ctrl) => Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
+              child: Row(
+                children: [
+                  Text('Up next (${player.queue.length})', style: Theme.of(ctx).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
+                  const Spacer(),
+                  TextButton.icon(
+                    onPressed: () {
+                      player.clearQueue();
+                      Navigator.pop(ctx);
+                    },
+                    icon: const Icon(Icons.clear_all_rounded, size: 18),
+                    label: const Text('Clear'),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: ListView.builder(
+                controller: ctrl,
+                itemCount: player.queue.length,
+                itemBuilder: (_, i) {
+                  final s = player.queue[i];
+                  return SongTile(
+                    song: s,
+                    isActive: i == player.index,
+                    isPlaying: player.playing && i == player.index,
+                    onTap: () => player.playQueueIndex(i),
+                    trailing: IconButton(
+                      icon: Icon(Icons.close_rounded, size: 18, color: scheme.onSurfaceVariant),
+                      onPressed: () => player.removeQueueIndex(i),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showPlaylistPicker(BuildContext context, AppViewModel appVm, Song song) {
+    final nameCtrl = TextEditingController();
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => Padding(
+        padding: EdgeInsets.fromLTRB(20, 8, 20, MediaQuery.viewInsetsOf(ctx).bottom + 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Add to playlist', style: Theme.of(ctx).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
+            const SizedBox(height: 4),
+            Text(song.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(ctx).textTheme.bodySmall),
+            const SizedBox(height: 12),
+            if (appVm.playlists.isEmpty)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 12),
+                child: Text('No playlists yet. Create one below.'),
+              )
+            else
+              ...appVm.playlists.map((pl) {
+                final exists = pl.songs.any((t) => t.videoId == song.videoId);
+                return ListTile(
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  leading: const Icon(Icons.playlist_play_rounded),
+                  title: Text(pl.name),
+                  subtitle: Text('${pl.songs.length} songs'),
+                  trailing: exists ? const Text('Added') : const Icon(Icons.add_rounded),
+                  enabled: !exists,
+                  onTap: () {
+                    appVm.addSongToPlaylist(pl.id, song);
+                    Navigator.pop(ctx);
+                  },
+                );
+              }),
+            const Divider(),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: nameCtrl,
+                    decoration: const InputDecoration(hintText: 'New playlist name'),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                FilledButton(
+                  onPressed: () {
+                    if (nameCtrl.text.trim().isEmpty) return;
+                    appVm.createPlaylist(nameCtrl.text, initialSong: song);
+                    Navigator.pop(ctx);
+                  },
+                  child: const Text('Create'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showSleepTimerSheet(BuildContext context, AppViewModel appVm) {
+    const options = [
+      ('off', 'Off'),
+      ('15', '15 minutes'),
+      ('30', '30 minutes'),
+      ('60', '60 minutes'),
+      ('end', 'End of current song'),
+    ];
+    showModalBottomSheet(
+      context: context,
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Sleep timer', style: Theme.of(ctx).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
+            const SizedBox(height: 10),
+            ...options.map((opt) {
+              final selected = appVm.settings.sleepTimer == opt.$1;
+              return ListTile(
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                leading: Icon(selected ? Icons.radio_button_checked : Icons.radio_button_off),
+                title: Text(opt.$2),
+                onTap: () {
+                  appVm.updateSettings(appVm.settings.copyWith(sleepTimer: opt.$1));
+                  Navigator.pop(ctx);
+                },
+              );
+            }),
+          ],
+        ),
+      ),
+    );
+  }
+}

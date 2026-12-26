@@ -1,0 +1,981 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+import 'package:xml/xml.dart';
+
+import '../../domain/models/lyrics.dart';
+import '../../domain/models/song.dart';
+import 'storage_service.dart';
+
+/// Multi-provider word-by-word lyrics engine mirroring ValoTune's `/api/lyrics-fast`
+/// race and `src/utils/lyricsParsers.ts`:
+/// - Supports all 8 formats: `ttml`, `kpoe` (LrcMux), `lyricsdb`, `zarz`, `liriqo`,
+///   `lrclib` (YAML `lyricsfile`, JSON `lines[].words`, Enhanced LRC), `lrc`, `plain`.
+/// - Races ValoTune API, LRCLIB, SimpMusic (`richSyncLyrics`), and LiriQo direct.
+/// - Strongly prefers true word-by-word synced lyrics and silently upgrades cached
+///   line-synced / plain lyrics in the background via `onUpgrade`.
+class LyricsService {
+  LyricsService({required this._storage, http.Client? client})
+      : _client = client ?? http.Client();
+
+  final StorageService _storage;
+  final http.Client _client;
+  String apiBaseUrl = 'https://valotune.vercel.app';
+
+  static String cleanTitle(String t) => t
+      .replaceAll(
+        RegExp(
+          r'[(\[][^)\]]*(official|video|audio|lyric|remaster|visuali[sz]er|hd|4k|uhd|feat|ft\.?|prod\.?|from\s+"?|original\s+motion\s+picture)[^)\]]*[)\]]',
+          caseSensitive: false,
+        ),
+        '',
+      )
+      .replaceAll(
+        RegExp(r'\s+(?:-|\|)\s+(official|lyric|audio|video|remaster|music\s+video|visuali[sz]er).*$', caseSensitive: false),
+        '',
+      )
+      .replaceAll(RegExp(r'\s+-\s+(single|ep)$', caseSensitive: false), '')
+      .replaceAll(RegExp(r'\s{2,}'), ' ')
+      .trim();
+
+  static String firstArtist(String a) => a
+      .replaceAll(RegExp(r'\s*-\s*Topic\s*$', caseSensitive: false), '')
+      .split(RegExp(r'\s*(?:,|&|/|•|;|\bx\b|\bfeat\.?\b|\bft\.?\b|\bwith\b)\s*', caseSensitive: false))
+      .first
+      .replaceAll(RegExp(r'\s*-\s*Topic\s*$', caseSensitive: false), '')
+      .trim();
+
+  static String _norm(String v) => v.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), '');
+
+  static final _noLeadingSpaceRe = RegExp(r"^[,.;:!?%)\]}…’'”]");
+  static final _noTrailingSpaceRe = RegExp(r'[([{“‘]$');
+
+  static bool wordNeedsSpace(String previous, String next) {
+    if (previous.isEmpty || next.isEmpty) return false;
+    if (RegExp(r'\s$').hasMatch(previous) || RegExp(r'^\s').hasMatch(next)) return false;
+    if (_noLeadingSpaceRe.hasMatch(next) || _noTrailingSpaceRe.hasMatch(previous)) return false;
+    return true;
+  }
+
+  static String joinWords(List<LyricWord> words) {
+    final buf = StringBuffer();
+    for (var i = 0; i < words.length; i++) {
+      final text = words[i].text;
+      if (i > 0 && wordNeedsSpace(words[i - 1].text, text)) {
+        buf.write(' ');
+      }
+      buf.write(text);
+    }
+    return buf.toString().trim();
+  }
+
+  static int _score(LyricsRecord? rec) {
+    if (rec == null) return 0;
+    if (rec.instrumental) return 50;
+    if (rec.lines.isEmpty) return 0;
+    final hasWordTiming = rec.hasWords || rec.lines.any((l) => l.words.isNotEmpty);
+    if (hasWordTiming && rec.synced) {
+      final wordCount = rec.lines.fold<int>(0, (acc, l) => acc + l.words.length);
+      return 300 + (wordCount ~/ 4).clamp(0, 80);
+    }
+    if (rec.synced) return 200 + rec.lines.length.clamp(0, 50);
+    return 100 + rec.lines.length.clamp(0, 50);
+  }
+
+  Future<LyricsRecord?> fetchLyrics(
+    Song song, {
+    String provider = 'auto',
+    bool bypassCache = false,
+    void Function(LyricsRecord upgraded)? onUpgrade,
+  }) async {
+    final cacheKey =
+        '$provider::${song.videoId.isNotEmpty ? song.videoId : '${_norm(song.name)}:${_norm(song.artist)}'}';
+    LyricsRecord? cached;
+    if (!bypassCache) {
+      cached = _storage.getCachedLyrics(cacheKey);
+      if (cached != null && cached.lines.isNotEmpty) {
+        final cachedHasWords = cached.hasWords || cached.lines.any((l) => l.words.isNotEmpty);
+        // If cached record is already word-by-word synced, return immediately!
+        if (cachedHasWords && cached.synced) return cached;
+        // Otherwise return fast cache now AND upgrade in background to word-by-word!
+        if (provider == 'auto' && onUpgrade != null) {
+          unawaited(_raceProviders(song, provider).then((fresh) async {
+            if (fresh != null && _score(fresh) > _score(cached)) {
+              await _storage.setCachedLyrics(cacheKey, fresh);
+              onUpgrade(fresh);
+            }
+          }));
+          return cached;
+        }
+      }
+    }
+
+    final best = await _raceProviders(song, provider);
+    if (best != null) {
+      await _storage.setCachedLyrics(cacheKey, best);
+      return best;
+    }
+    return cached;
+  }
+
+  Future<LyricsRecord?> _raceProviders(Song song, String provider) async {
+    final title = cleanTitle(song.name);
+    final artist = firstArtist(song.artist);
+    final futures = <Future<LyricsRecord?>>[];
+
+    final cleanBase = apiBaseUrl.trim().replaceAll(RegExp(r'/+$'), '');
+    if (cleanBase.isNotEmpty) {
+      futures.add(_fetchFromValoTuneApi(cleanBase, song, title, artist, provider));
+    }
+    if (provider == 'auto' || provider == 'liriqo') {
+      futures.add(_fetchFromLiriQoDirect(song, title, artist));
+    }
+    if ((provider == 'auto' || provider == 'simpmusic') && song.videoId.isNotEmpty) {
+      futures.add(_fetchFromSimpMusic(song.videoId));
+    }
+    if (provider == 'auto' || provider == 'lrclib') {
+      futures.add(_fetchFromLrclib(title, artist, song.duration));
+    }
+
+    LyricsRecord? best;
+    await Future.wait(futures.map((f) async {
+      try {
+        final rec = await f;
+        if (rec != null && (rec.lines.isNotEmpty || rec.instrumental)) {
+          if (best == null || _score(rec) > _score(best)) {
+            best = rec;
+          }
+        }
+      } catch (_) {}
+    }));
+    return best;
+  }
+
+  Future<LyricsRecord?> _fetchFromValoTuneApi(
+    String base,
+    Song song,
+    String title,
+    String artist,
+    String provider,
+  ) async {
+    final qs = Uri(queryParameters: {
+      'videoId': song.videoId,
+      'title': title,
+      'artist': artist,
+      'duration': '${song.duration}',
+      'provider': provider,
+    }).query;
+    final res = await _client.get(
+      Uri.parse('$base/api/lyrics-fast?$qs'),
+      headers: {'X-Client-ID': 'valotune-flutter-app', 'Accept': 'application/json'},
+    ).timeout(const Duration(seconds: 10));
+    if (res.statusCode != 200) return null;
+    final json = jsonDecode(res.body);
+    if (json is! Map) return null;
+    return parseFastLyricsResponse(Map<String, dynamic>.from(json));
+  }
+
+  /// Parses all 8 ValoTune `/api/lyrics-fast` formats cleanly.
+  static LyricsRecord? parseFastLyricsResponse(Map<String, dynamic> json) {
+    final format = (json['format'] ?? '').toString().toLowerCase();
+    final source = (json['source'] ?? 'Lyrics').toString();
+    final sourceUrl = json['sourceUrl']?.toString();
+    final data = json['data'];
+    if (data == null) return null;
+
+    if (format == 'ttml') {
+      return parseTtml(data.toString(), source: source, sourceUrl: sourceUrl);
+    }
+    if (format == 'kpoe') {
+      return parseKpoe(data, source: source, sourceUrl: sourceUrl);
+    }
+    if (format == 'lyricsdb') {
+      return parseLyricsDb(data, source: source, sourceUrl: sourceUrl);
+    }
+    if (format == 'zarz') {
+      return parseZarz(data, source: source, sourceUrl: sourceUrl);
+    }
+    if (format == 'liriqo') {
+      return parseLiriQo(data, source: source, sourceUrl: sourceUrl);
+    }
+    if (format == 'lrc') {
+      return parseLrc(data.toString(), source: source, sourceUrl: sourceUrl);
+    }
+    if (format == 'lrclib' && data is Map) {
+      return parseLrclibRecord(Map<String, dynamic>.from(data), source: source, sourceUrl: sourceUrl);
+    }
+    if (format == 'plain') {
+      if (data is String) return parsePlain(data, source: source, sourceUrl: sourceUrl);
+      if (data is List) return parsePlain(data.join('\n'), source: source, sourceUrl: sourceUrl);
+      if (data is Map && data['lyrics'] is String) {
+        return parsePlain(data['lyrics'] as String, source: source, sourceUrl: sourceUrl);
+      }
+    }
+    return null;
+  }
+
+  Future<LyricsRecord?> _fetchFromLiriQoDirect(Song song, String title, String artist) async {
+    final params = <String, String>{'full': '1'};
+    if (song.videoId.isNotEmpty) {
+      params['v'] = song.videoId;
+    } else if (title.isNotEmpty) {
+      params['title'] = title;
+      if (artist.isNotEmpty) params['artist'] = artist;
+    } else {
+      return null;
+    }
+    final uri = Uri.https('api.liriqo-alfarrizi.my.id', '/v1/lyrics', params);
+    final res = await _client.get(
+      uri,
+      headers: {'X-Client-ID': 'valotune-flutter-app', 'Accept': 'application/json'},
+    ).timeout(const Duration(seconds: 7));
+    if (res.statusCode != 200) return null;
+    final decoded = jsonDecode(res.body);
+    if (decoded is! Map) return null;
+    return parseLiriQo(Map<String, dynamic>.from(decoded), source: 'LiriQo');
+  }
+
+  Future<LyricsRecord?> _fetchFromLrclib(String title, String artist, int duration) async {
+    if (title.isEmpty) return null;
+    final qs = Uri(queryParameters: {
+      'track_name': title,
+      if (artist.isNotEmpty) 'artist_name': artist,
+      if (duration > 0) 'duration': '$duration',
+    }).query;
+    final res = await _client
+        .get(Uri.parse('https://lrclib.net/api/get?$qs'))
+        .timeout(const Duration(seconds: 7));
+    if (res.statusCode == 200) {
+      final decoded = jsonDecode(res.body);
+      if (decoded is Map) {
+        final rec = parseLrclibRecord(Map<String, dynamic>.from(decoded), source: 'LRCLIB');
+        if (rec != null && rec.hasWords) return rec;
+      }
+    }
+
+    final searchRes = await _client
+        .get(Uri.parse('https://lrclib.net/api/search?q=${Uri.encodeQueryComponent('$title $artist'.trim())}'))
+        .timeout(const Duration(seconds: 7));
+    if (searchRes.statusCode != 200) return null;
+    final list = jsonDecode(searchRes.body);
+    if (list is! List || list.isEmpty) return null;
+
+    final targetTitle = _norm(title);
+    final targetArtist = _norm(artist);
+    Map<String, dynamic>? best;
+    int bestScore = 0;
+    for (final item in list.whereType<Map>()) {
+      final m = Map<String, dynamic>.from(item);
+      final t = _norm((m['trackName'] ?? m['name'] ?? '').toString());
+      final a = _norm((m['artistName'] ?? '').toString());
+      int score = 0;
+      if (t == targetTitle) {
+        score += 4;
+      } else if (t.contains(targetTitle) || targetTitle.contains(t)) {
+        score += 2;
+      }
+      if (targetArtist.isNotEmpty && (a.contains(targetArtist) || targetArtist.contains(a))) {
+        score += 3;
+      }
+      if (duration > 0 && m['duration'] is num) {
+        final diff = ((m['duration'] as num).toDouble() - duration).abs();
+        if (diff <= 3) {
+          score += 4;
+        } else if (diff <= 8) {
+          score += 2;
+        } else if (diff > 18) {
+          score -= 3;
+        }
+      }
+      if (m['hasWordSync'] == true || (m['lyricsfile'] is String && (m['lyricsfile'] as String).contains('words:'))) {
+        score += 6;
+      }
+      if ((m['syncedLyrics']?.toString().trim().isNotEmpty) == true) score += 3;
+      if (score > bestScore) {
+        bestScore = score;
+        best = m;
+      }
+    }
+    return best != null ? parseLrclibRecord(best, source: 'LRCLIB') : null;
+  }
+
+  Future<LyricsRecord?> _fetchFromSimpMusic(String videoId) async {
+    final res = await _client
+        .get(Uri.parse('https://api-lyrics.simpmusic.org/v1/$videoId'))
+        .timeout(const Duration(seconds: 6));
+    if (res.statusCode != 200) return null;
+    final decoded = jsonDecode(res.body);
+    final raw = decoded is Map
+        ? (decoded['data'] is List ? (decoded['data'] as List).firstOrNull : decoded['data'] ?? decoded)
+        : null;
+    if (raw is! Map) return null;
+    final rich = raw['richSyncLyrics']?.toString() ?? '';
+    if (rich.trim().isNotEmpty) {
+      final parsed = parseLrc(rich, source: 'SimpMusic');
+      if (parsed != null) return parsed;
+    }
+    final synced = raw['syncedLyrics']?.toString() ?? '';
+    if (synced.trim().isNotEmpty) return parseLrc(synced, source: 'SimpMusic');
+    final plain = raw['plainLyrics']?.toString() ?? '';
+    if (plain.trim().isNotEmpty) return parsePlain(plain, source: 'SimpMusic');
+    return null;
+  }
+
+  static double? _toSec(dynamic v) {
+    if (v is! num || !v.isFinite || v < 0) return null;
+    final d = v.toDouble();
+    return d > 6000 ? d / 1000.0 : d;
+  }
+
+  static String _unquoteYaml(String val) {
+    final s = val.trim();
+    if (s.startsWith("'") && s.endsWith("'") && s.length >= 2) {
+      return s.substring(1, s.length - 1).replaceAll("''", "'");
+    }
+    if (s.startsWith('"') && s.endsWith('"') && s.length >= 2) {
+      return s.substring(1, s.length - 1).replaceAll('\\"', '"').replaceAll('\\n', '\n');
+    }
+    return s;
+  }
+
+  /// Parses LRCLIB's YAML `lyricsfile` word-by-word format.
+  static List<LyricLine> parseLrclibLyricsfile(String yaml) {
+    if (!yaml.contains('lines:') || !yaml.contains('words:')) return const [];
+    final out = <LyricLine>[];
+    bool inLines = false;
+    bool inWords = false;
+    String? lineText;
+    double? lineStartMs;
+    double? lineEndMs;
+    final rawWords = <({String text, double? startMs, double? endMs, bool trailingSpace})>[];
+    String? curWordText;
+    double? curWordStart;
+    double? curWordEnd;
+    bool curWordTrailing = false;
+
+    void flushWord() {
+      if (curWordText != null && curWordText!.trim().isNotEmpty) {
+        rawWords.add((
+          text: curWordText!,
+          startMs: curWordStart,
+          endMs: curWordEnd,
+          trailingSpace: curWordTrailing,
+        ));
+      }
+      curWordText = null;
+      curWordStart = null;
+      curWordEnd = null;
+      curWordTrailing = false;
+    }
+
+    void flushLine() {
+      flushWord();
+      if (lineText == null) return;
+      final timedWords = rawWords.where((w) => w.startMs != null).toList();
+      final words = <LyricWord>[];
+      for (var i = 0; i < timedWords.length; i++) {
+        final rw = timedWords[i];
+        final start = (rw.startMs! / 1000.0).clamp(0.0, 86400.0);
+        final nextStart = (i + 1 < timedWords.length) ? timedWords[i + 1].startMs : null;
+        final fallbackEnd = lineEndMs ?? (rw.startMs! + 350.0);
+        final endMs = rw.endMs ??
+            ((nextStart != null && nextStart >= rw.startMs!) ? nextStart : fallbackEnd);
+        final dur = ((endMs - rw.startMs!) / 1000.0).clamp(0.09, 10.0);
+        final clean = rw.text.trim();
+        final prev = i > 0 ? timedWords[i - 1] : null;
+        if (words.isNotEmpty &&
+            prev != null &&
+            !prev.trailingSpace &&
+            !RegExp(r'^\s').hasMatch(rw.text) &&
+            !_noLeadingSpaceRe.hasMatch(clean)) {
+          final last = words.removeLast();
+          final mergedEnd = (start + dur > last.time! + last.duration) ? start + dur : last.time! + last.duration;
+          words.add(LyricWord(
+            text: '${last.text}$clean',
+            time: last.time,
+            duration: (mergedEnd - last.time!).clamp(0.09, 10.0),
+          ));
+        } else {
+          words.add(LyricWord(text: clean, time: start, duration: dur));
+        }
+      }
+      final t = lineStartMs != null
+          ? lineStartMs! / 1000.0
+          : (words.isNotEmpty ? words.first.time : null);
+      final text = lineText!.trim().isNotEmpty ? lineText!.trim() : joinWords(words);
+      if (text.isNotEmpty) {
+        out.add(LyricLine(text: text, time: t, words: words));
+      }
+      rawWords.clear();
+      lineText = null;
+      lineStartMs = null;
+      lineEndMs = null;
+      inWords = false;
+    }
+
+    int? lineIndent;
+    for (final raw in yaml.split(RegExp(r'\r?\n'))) {
+      final trimmed = raw.trim();
+      if (trimmed.isEmpty) continue;
+      if (!inLines) {
+        if (trimmed == 'lines:') inLines = true;
+        continue;
+      }
+      final indent = raw.length - raw.trimLeft().length;
+      if (RegExp(r'^-\s+text:\s*').hasMatch(trimmed)) {
+        if (!inWords || lineIndent == null || indent <= lineIndent) {
+          flushLine();
+          lineIndent = indent;
+          lineText = _unquoteYaml(trimmed.replaceFirst(RegExp(r'^-\s+text:\s*'), ''));
+          continue;
+        }
+        flushWord();
+        final v = _unquoteYaml(trimmed.replaceFirst(RegExp(r'^-\s+text:\s*'), ''));
+        curWordText = v;
+        curWordTrailing = RegExp(r'\s$').hasMatch(v);
+        inWords = true;
+        continue;
+      }
+      if (lineText == null) continue;
+      if (inWords && curWordText != null) {
+        final ms = RegExp(r'^start_ms:\s*(\d+(?:\.\d+)?)$').firstMatch(trimmed);
+        if (ms != null) {
+          curWordStart = double.tryParse(ms[1]!);
+          continue;
+        }
+        final me = RegExp(r'^end_ms:\s*(\d+(?:\.\d+)?)$').firstMatch(trimmed);
+        if (me != null) {
+          curWordEnd = double.tryParse(me[1]!);
+          continue;
+        }
+      }
+      final mls = RegExp(r'^start_ms:\s*(\d+(?:\.\d+)?)$').firstMatch(trimmed);
+      if (mls != null && !inWords) {
+        lineStartMs = double.tryParse(mls[1]!);
+        continue;
+      }
+      final mle = RegExp(r'^end_ms:\s*(\d+(?:\.\d+)?)$').firstMatch(trimmed);
+      if (mle != null && !inWords) {
+        lineEndMs = double.tryParse(mle[1]!);
+        continue;
+      }
+      if (trimmed == 'words:') inWords = true;
+    }
+    flushLine();
+    out.sort((a, b) => (a.time ?? 0).compareTo(b.time ?? 0));
+    return out;
+  }
+
+  /// Parses an LRCLIB record (prefers YAML `lyricsfile` and `lines[].words`, then LRC, then plain).
+  static LyricsRecord? parseLrclibRecord(
+    Map<String, dynamic> map, {
+    String source = 'LRCLIB',
+    String? sourceUrl,
+  }) {
+    if (map['instrumental'] == true) {
+      return LyricsRecord(lines: const [], source: source, sourceUrl: sourceUrl, instrumental: true, synced: true);
+    }
+
+    final lf = map['lyricsfile'];
+    if (lf is String && lf.contains('words:')) {
+      final lfLines = parseLrclibLyricsfile(lf);
+      if (lfLines.any((l) => l.words.isNotEmpty)) {
+        return LyricsRecord(
+          lines: lfLines,
+          source: source,
+          sourceUrl: sourceUrl,
+          synced: true,
+          hasWords: true,
+        );
+      }
+    }
+
+    final rawLines = map['lines'];
+    if (rawLines is List && rawLines.isNotEmpty) {
+      final parsed = <LyricLine>[];
+      bool anyWords = false;
+      bool anyTimed = false;
+      for (final raw in rawLines.whereType<Map>()) {
+        final lt = _toSec(raw['startTime'] ?? raw['start'] ?? raw['time']);
+        if (lt != null) anyTimed = true;
+        final words = <LyricWord>[];
+        if (raw['words'] is List) {
+          for (final w in (raw['words'] as List).whereType<Map>()) {
+            final wt = (w['text'] ?? w['word'] ?? '').toString().trim();
+            final ws = _toSec(w['startTime'] ?? w['start']);
+            final we = _toSec(w['endTime'] ?? w['end']);
+            if (wt.isEmpty || ws == null) continue;
+            final dur = (we != null && we >= ws) ? (we - ws).clamp(0.09, 10.0) : 0.35;
+            words.add(LyricWord(text: wt, time: ws, duration: dur));
+          }
+        }
+        if (words.isNotEmpty) anyWords = true;
+        final text = (raw['text'] ?? '').toString().trim().isNotEmpty
+            ? raw['text'].toString().trim()
+            : joinWords(words);
+        if (text.isNotEmpty) {
+          parsed.add(LyricLine(
+            text: text,
+            time: lt ?? (words.isNotEmpty ? words.first.time : null),
+            words: words,
+          ));
+        }
+      }
+      if (parsed.isNotEmpty && (anyWords || anyTimed)) {
+        parsed.sort((a, b) => (a.time ?? 0).compareTo(b.time ?? 0));
+        return LyricsRecord(
+          lines: parsed,
+          source: source,
+          sourceUrl: sourceUrl,
+          synced: true,
+          hasWords: anyWords,
+        );
+      }
+    }
+
+    final synced = map['syncedLyrics']?.toString() ?? '';
+    if (synced.trim().isNotEmpty) return parseLrc(synced, source: source, sourceUrl: sourceUrl);
+    final plain = map['plainLyrics']?.toString() ?? '';
+    if (plain.trim().isNotEmpty) return parsePlain(plain, source: source, sourceUrl: sourceUrl);
+    return null;
+  }
+
+  /// Parses KPOE / LrcMux JSON (`{ type, lyrics: [{ time, syllabus: [{ text, time, duration }] }] }`).
+  static LyricsRecord? parseKpoe(dynamic data, {String source = 'LrcMux', String? sourceUrl}) {
+    if (data is! Map || data['lyrics'] is! List) return null;
+    final isPlain = (data['type'] ?? '').toString().toLowerCase() == 'plain';
+    final lines = <LyricLine>[];
+    bool anyWords = false;
+    bool anyTimed = false;
+
+    for (final raw in (data['lyrics'] as List).whereType<Map>()) {
+      final lineTime = raw['time'] is num ? (raw['time'] as num).toDouble() / 1000.0 : null;
+      if (lineTime != null && !isPlain) anyTimed = true;
+      final syllabus = raw['syllabus'] is List ? raw['syllabus'] as List : const [];
+      final words = <LyricWord>[];
+      bool prevTrailingSpace = true;
+
+      for (final s in syllabus.whereType<Map>()) {
+        final rawText = (s['text'] ?? '').toString();
+        final clean = rawText.trim();
+        if (clean.isEmpty) {
+          if (RegExp(r'\s').hasMatch(rawText)) prevTrailingSpace = true;
+          continue;
+        }
+        final start = s['time'] is num ? (s['time'] as num).toDouble() / 1000.0 : (lineTime ?? 0.0);
+        final dur = (s['duration'] is num && (s['duration'] as num) > 0)
+            ? (s['duration'] as num).toDouble() / 1000.0
+            : 0.35;
+        final startsWithSpace = RegExp(r'^\s').hasMatch(rawText);
+
+        if (words.isNotEmpty &&
+            !prevTrailingSpace &&
+            !startsWithSpace &&
+            !_noLeadingSpaceRe.hasMatch(clean)) {
+          final prev = words.removeLast();
+          final end = (start + dur > prev.time! + prev.duration) ? start + dur : prev.time! + prev.duration;
+          words.add(LyricWord(
+            text: '${prev.text}$clean',
+            time: prev.time,
+            duration: (end - prev.time!).clamp(0.09, 10.0),
+          ));
+        } else {
+          words.add(LyricWord(text: clean, time: start, duration: dur.clamp(0.09, 10.0)));
+        }
+        prevTrailingSpace = RegExp(r'\s$').hasMatch(rawText);
+      }
+
+      if (words.isNotEmpty && !isPlain) anyWords = true;
+      final text = (raw['text'] ?? '').toString().trim().isNotEmpty
+          ? raw['text'].toString().trim()
+          : joinWords(words);
+      if (text.isEmpty) continue;
+      lines.add(LyricLine(
+        text: text,
+        time: isPlain ? null : (lineTime ?? (words.isNotEmpty ? words.first.time : null)),
+        words: isPlain ? const [] : words,
+      ));
+    }
+
+    if (lines.isEmpty) return null;
+    lines.sort((a, b) => (a.time ?? 0).compareTo(b.time ?? 0));
+    return LyricsRecord(
+      lines: lines,
+      source: source,
+      sourceUrl: sourceUrl,
+      synced: !isPlain && (anyTimed || anyWords),
+      hasWords: anyWords,
+    );
+  }
+
+  /// Parses LyricsDB tuple arrays: `[[[voice, startMs, durMs, "word "], ...], ...]`.
+  static LyricsRecord? parseLyricsDb(dynamic data, {String source = 'LyricsDB', String? sourceUrl}) {
+    if (data is! List || data.isEmpty) return null;
+    final lines = <LyricLine>[];
+    bool anyWords = false;
+
+    for (final entry in data.whereType<List>()) {
+      final words = <LyricWord>[];
+      bool prevTrailingSpace = true;
+      for (final token in entry.whereType<List>()) {
+        if (token.length < 4) continue;
+        final startMs = token[1] is num ? (token[1] as num).toDouble() : double.tryParse(token[1].toString());
+        final durMs = token[2] is num ? (token[2] as num).toDouble() : double.tryParse(token[2].toString());
+        final rawText = (token[3] ?? '').toString();
+        if (startMs == null || !startMs.isFinite || startMs < 0) continue;
+        final clean = rawText.trim();
+        if (clean.isEmpty) {
+          if (RegExp(r'\s').hasMatch(rawText)) prevTrailingSpace = true;
+          continue;
+        }
+        final start = startMs / 1000.0;
+        final dur = (durMs != null && durMs > 0) ? (durMs / 1000.0).clamp(0.09, 10.0) : 0.35;
+        final startsWithSpace = RegExp(r'^\s').hasMatch(rawText);
+
+        if (words.isNotEmpty &&
+            !prevTrailingSpace &&
+            !startsWithSpace &&
+            !_noLeadingSpaceRe.hasMatch(clean)) {
+          final prev = words.removeLast();
+          final end = (start + dur > prev.time! + prev.duration) ? start + dur : prev.time! + prev.duration;
+          words.add(LyricWord(
+            text: '${prev.text}$clean',
+            time: prev.time,
+            duration: (end - prev.time!).clamp(0.09, 10.0),
+          ));
+        } else {
+          words.add(LyricWord(text: clean, time: start, duration: dur));
+        }
+        prevTrailingSpace = RegExp(r'\s$').hasMatch(rawText);
+      }
+      if (words.isEmpty) continue;
+      anyWords = true;
+      lines.add(LyricLine(text: joinWords(words), time: words.first.time, words: words));
+    }
+
+    if (lines.isEmpty) return null;
+    lines.sort((a, b) => (a.time ?? 0).compareTo(b.time ?? 0));
+    return LyricsRecord(lines: lines, source: source, sourceUrl: sourceUrl, synced: true, hasWords: anyWords);
+  }
+
+  /// Parses Zarz-LRC word-by-word payload (`{ type, content: [{ timestamp, text: [{ text, part, timestamp, endtime }] }] }`).
+  static LyricsRecord? parseZarz(dynamic data, {String source = 'Zarz-LRC', String? sourceUrl}) {
+    if (data is! Map) return null;
+    final kind = (data['type'] ?? '').toString().toLowerCase();
+    final plain = data['plain']?.toString() ?? '';
+    if (kind == 'unsynced' && plain.trim().isNotEmpty) {
+      return parsePlain(plain, source: source, sourceUrl: sourceUrl);
+    }
+    final content = data['content'];
+    if (content is! List) {
+      return plain.trim().isNotEmpty ? parsePlain(plain, source: source, sourceUrl: sourceUrl) : null;
+    }
+
+    final lines = <LyricLine>[];
+    bool anyWords = false;
+    for (final rawLine in content.whereType<Map>()) {
+      final lineTs = (rawLine['timestamp'] is num) ? (rawLine['timestamp'] as num).toDouble() / 1000.0 : 0.0;
+      final details = rawLine['text'] is List ? rawLine['text'] as List : const [];
+      final words = <LyricWord>[];
+      for (final d in details.whereType<Map>()) {
+        final frag = (d['text'] ?? '').toString();
+        if (frag.isEmpty) continue;
+        final start = (d['timestamp'] is num) ? (d['timestamp'] as num).toDouble() / 1000.0 : lineTs;
+        final end = (d['endtime'] is num) ? (d['endtime'] as num).toDouble() / 1000.0 : start + 0.32;
+        if (d['part'] == true && words.isNotEmpty) {
+          final prev = words.removeLast();
+          final mergedEnd = (end > prev.time! + prev.duration) ? end : prev.time! + prev.duration;
+          words.add(LyricWord(
+            text: '${prev.text}$frag',
+            time: prev.time,
+            duration: (mergedEnd - prev.time!).clamp(0.09, 10.0),
+          ));
+        } else {
+          final clean = frag.trim();
+          if (clean.isNotEmpty) {
+            words.add(LyricWord(
+              text: clean,
+              time: start,
+              duration: (end - start).clamp(0.09, 10.0),
+            ));
+          }
+        }
+      }
+      if (words.isNotEmpty) anyWords = true;
+      final text = joinWords(words);
+      if (text.isNotEmpty) {
+        lines.add(LyricLine(text: text, time: lineTs, words: words));
+      }
+    }
+
+    if (lines.isEmpty) {
+      return plain.trim().isNotEmpty ? parsePlain(plain, source: source, sourceUrl: sourceUrl) : null;
+    }
+    lines.sort((a, b) => (a.time ?? 0).compareTo(b.time ?? 0));
+    return LyricsRecord(
+      lines: lines,
+      source: source,
+      sourceUrl: sourceUrl,
+      synced: kind != 'unsynced',
+      hasWords: anyWords,
+    );
+  }
+
+  /// Parses LiriQo karaoke payload (`{ ttml?, lrc?, primary/tracks: { syncLevel, timed, words } }`).
+  static LyricsRecord? parseLiriQo(dynamic data, {String source = 'LiriQo', String? sourceUrl}) {
+    if (data is! Map) return null;
+    if (data['ttml'] is String && (data['ttml'] as String).trim().isNotEmpty) {
+      final t = parseTtml(data['ttml'] as String, source: source, sourceUrl: sourceUrl);
+      if (t != null) return t;
+    }
+    if (data['lrc'] is String && (data['lrc'] as String).trim().isNotEmpty) {
+      final l = parseLrc(data['lrc'] as String, source: source, sourceUrl: sourceUrl);
+      if (l != null && l.hasWords) return l;
+    }
+
+    final track = data['primary'] is Map
+        ? data['primary'] as Map
+        : (data['tracks'] is List && (data['tracks'] as List).isNotEmpty && (data['tracks'] as List).first is Map)
+            ? (data['tracks'] as List).first as Map
+            : null;
+    if (track == null) return null;
+    final timed = track['timed'] is List ? track['timed'] as List : const [];
+    final wordsMap = track['words'] is Map ? track['words'] as Map : const {};
+    final isPlain = (track['syncLevel'] ?? '').toString().toLowerCase() == 'plain';
+
+    final hasRealTimed = !isPlain &&
+        timed.whereType<Map>().any((l) => l['start'] is num && (l['start'] as num) >= 0);
+
+    if (hasRealTimed) {
+      final lines = <LyricLine>[];
+      bool anyWords = false;
+      for (final line in timed.whereType<Map>()) {
+        final lt = line['start'] is num ? (line['start'] as num).toDouble() / 1000.0 : null;
+        if (lt == null) continue;
+        final rawWords = line['words'] is List
+            ? line['words'] as List
+            : (line['id'] != null && wordsMap[line['id'].toString()] is List)
+                ? wordsMap[line['id'].toString()] as List
+                : const [];
+        final words = <LyricWord>[];
+        for (final w in rawWords.whereType<Map>()) {
+          final wt = (w['text'] ?? '').toString().trim();
+          final ws = w['start'] is num ? (w['start'] as num).toDouble() / 1000.0 : null;
+          final we = w['end'] is num ? (w['end'] as num).toDouble() / 1000.0 : null;
+          if (wt.isEmpty || ws == null) continue;
+          final dur = (we != null && we > ws) ? (we - ws).clamp(0.09, 10.0) : 0.35;
+          words.add(LyricWord(text: wt, time: ws, duration: dur));
+        }
+        if (words.isNotEmpty) anyWords = true;
+        final text = (line['text'] ?? '').toString().trim().isNotEmpty
+            ? line['text'].toString().trim()
+            : joinWords(words);
+        if (text.isNotEmpty) {
+          lines.add(LyricLine(text: text, time: lt, words: words));
+        }
+      }
+      if (lines.isNotEmpty) {
+        lines.sort((a, b) => (a.time ?? 0).compareTo(b.time ?? 0));
+        return LyricsRecord(
+          lines: lines,
+          source: source,
+          sourceUrl: sourceUrl,
+          synced: true,
+          hasWords: anyWords,
+        );
+      }
+    }
+
+    final plainText = (track['plain']?.toString() ?? '').trim().isNotEmpty
+        ? track['plain'].toString()
+        : timed.whereType<Map>().map((l) => (l['text'] ?? '').toString()).join('\n');
+    return plainText.trim().isNotEmpty ? parsePlain(plainText, source: source, sourceUrl: sourceUrl) : null;
+  }
+
+  static double? _parseTimestamp(String raw) {
+    final s = raw.trim();
+    if (s.isEmpty) return null;
+    if (s.endsWith('ms')) {
+      final v = double.tryParse(s.substring(0, s.length - 2));
+      return v != null && v >= 0 ? v / 1000.0 : null;
+    }
+    if (s.endsWith('s') && !s.contains(':')) {
+      final v = double.tryParse(s.substring(0, s.length - 1));
+      return v != null && v >= 0 ? v : null;
+    }
+    final hm = RegExp(r'^(\d+):(\d{1,2}):(\d{1,2})(?:[.,:](\d{1,4}))?$').firstMatch(s);
+    if (hm != null) {
+      final hrs = double.parse(hm[1]!);
+      final mins = double.parse(hm[2]!);
+      final secs = double.parse(hm[3]!);
+      final frac = hm[4] == null ? 0.0 : double.parse('0.${hm[4]!}');
+      return hrs * 3600 + mins * 60 + secs + frac;
+    }
+    final m = RegExp(r'^(\d{1,3}):(\d{1,2})(?:[.,:](\d{1,4}))?$').firstMatch(s);
+    if (m != null) {
+      final mins = double.parse(m[1]!);
+      final secs = double.parse(m[2]!);
+      final frac = m[3] == null ? 0.0 : double.parse('0.${m[3]!}');
+      return mins * 60 + secs + frac;
+    }
+    return double.tryParse(s);
+  }
+
+  static LyricsRecord? parseLrc(String text, {required String source, String? sourceUrl}) {
+    final lines = <LyricLine>[];
+    bool hasWords = false;
+    final lineTag = RegExp(r'^((?:\[\d{1,3}:\d{2}(?:[.:]\d{1,3})?\])+)(.*)$');
+    final stamp = RegExp(r'\[(\d{1,3}:\d{2}(?:[.:]\d{1,3})?)\]');
+    final wordTag = RegExp(r'<(\d{1,3}:\d{2}(?:[.:]\d{1,3})?)>');
+
+    for (final rawLine in text.split(RegExp(r'\r?\n'))) {
+      final trimmed = rawLine.trim();
+      if (trimmed.isEmpty) continue;
+      if (RegExp(r'^\[(ar|ti|al|by|offset|length|re|ve|id):', caseSensitive: false).hasMatch(trimmed)) continue;
+      final m = lineTag.firstMatch(trimmed);
+      if (m == null) continue;
+      final stamps = stamp.allMatches(m[1]!).map((s) => _parseTimestamp(s[1]!)).whereType<double>().toList();
+      final body = m[2]!.trim();
+      final wordMatches = wordTag.allMatches(body).toList();
+      final words = <LyricWord>[];
+      String cleanText;
+      if (wordMatches.isNotEmpty) {
+        hasWords = true;
+        final segs = <({double start, String text})>[];
+        for (var i = 0; i < wordMatches.length; i++) {
+          final wt = _parseTimestamp(wordMatches[i][1]!);
+          if (wt == null) continue;
+          final startIdx = wordMatches[i].end;
+          final endIdx = i + 1 < wordMatches.length ? wordMatches[i + 1].start : body.length;
+          final segText = body.substring(startIdx, endIdx).trim();
+          if (segText.isNotEmpty) segs.add((start: wt, text: segText));
+        }
+        for (var i = 0; i < segs.length; i++) {
+          final cur = segs[i];
+          final nextStart = (i + 1 < segs.length) ? segs[i + 1].start : null;
+          final dur = (nextStart != null && nextStart >= cur.start)
+              ? (nextStart - cur.start).clamp(0.09, 10.0)
+              : 0.45;
+          words.add(LyricWord(text: cur.text, time: cur.start, duration: dur));
+        }
+        cleanText = joinWords(words).isNotEmpty
+            ? joinWords(words)
+            : body.replaceAll(RegExp(r'<[^>]+>'), '').trim();
+      } else {
+        cleanText = body.replaceAll(RegExp(r'<[^>]+>'), '').trim();
+      }
+      if (cleanText.isEmpty) continue;
+      for (final t in stamps) {
+        lines.add(LyricLine(text: cleanText, time: t, words: words));
+      }
+    }
+    if (lines.isEmpty) return parsePlain(text, source: source, sourceUrl: sourceUrl);
+    lines.sort((a, b) => (a.time ?? 0).compareTo(b.time ?? 0));
+    return LyricsRecord(lines: lines, source: source, sourceUrl: sourceUrl, synced: true, hasWords: hasWords);
+  }
+
+  /// Parses TTML XML (handles `tt:` namespace prefixes, ignores `x-translation`/`x-roman` spans,
+  /// merges non-spaced syllable spans into crisp words).
+  static LyricsRecord? parseTtml(String xmlText, {required String source, String? sourceUrl}) {
+    try {
+      final doc = XmlDocument.parse(xmlText);
+      final lines = <LyricLine>[];
+      bool hasWords = false;
+
+      for (final p in doc.descendants.whereType<XmlElement>().where((e) => e.name.local == 'p')) {
+        final begin = _parseTimestamp(p.getAttribute('begin') ?? '');
+        final words = <LyricWord>[];
+        bool prevTrailingSpace = true;
+
+        void walk(XmlNode node, {bool ignored = false}) {
+          if (node is XmlElement) {
+            final local = node.name.local;
+            if (local == 'span') {
+              final role = (node.getAttribute('role', namespace: '*') ??
+                      node.getAttribute('ttm:role') ??
+                      '')
+                  .toLowerCase();
+              final skip = ignored || role == 'x-translation' || role == 'x-roman';
+              if (skip) return;
+              final wb = _parseTimestamp(node.getAttribute('begin') ?? '');
+              final we = _parseTimestamp(node.getAttribute('end') ?? '');
+              if (wb != null) {
+                final rawText = node.innerText;
+                final clean = rawText.trim();
+                if (clean.isEmpty) {
+                  if (RegExp(r'\s').hasMatch(rawText)) prevTrailingSpace = true;
+                  return;
+                }
+                hasWords = true;
+                final dur = (we != null && we >= wb) ? (we - wb).clamp(0.09, 10.0) : 0.35;
+                final startsWithSpace = RegExp(r'^\s').hasMatch(rawText);
+                if (words.isNotEmpty &&
+                    !prevTrailingSpace &&
+                    !startsWithSpace &&
+                    !_noLeadingSpaceRe.hasMatch(clean)) {
+                  final prev = words.removeLast();
+                  final end = (wb + dur > prev.time! + prev.duration) ? wb + dur : prev.time! + prev.duration;
+                  words.add(LyricWord(
+                    text: '${prev.text}$clean',
+                    time: prev.time,
+                    duration: (end - prev.time!).clamp(0.09, 10.0),
+                  ));
+                } else {
+                  words.add(LyricWord(text: clean, time: wb, duration: dur));
+                }
+                prevTrailingSpace = RegExp(r'\s$').hasMatch(rawText);
+                return;
+              }
+            }
+            for (final child in node.children) {
+              walk(child, ignored: ignored);
+            }
+          } else if (node is XmlText && !ignored && RegExp(r'\s').hasMatch(node.value)) {
+            prevTrailingSpace = true;
+          }
+        }
+
+        for (final child in p.children) {
+          walk(child);
+        }
+
+        words.sort((a, b) => (a.time ?? 0).compareTo(b.time ?? 0));
+        final fullText = (words.isNotEmpty ? joinWords(words) : p.innerText)
+            .replaceAll(RegExp(r'\s{2,}'), ' ')
+            .trim();
+        if (fullText.isEmpty) continue;
+        lines.add(LyricLine(
+          text: fullText,
+          time: begin ?? (words.isNotEmpty ? words.first.time : null),
+          words: words,
+        ));
+      }
+
+      if (lines.isEmpty) return null;
+      lines.sort((a, b) => (a.time ?? 0).compareTo(b.time ?? 0));
+      return LyricsRecord(
+        lines: lines,
+        source: source,
+        sourceUrl: sourceUrl,
+        synced: lines.any((l) => l.time != null),
+        hasWords: hasWords,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static LyricsRecord? parsePlain(String text, {required String source, String? sourceUrl}) {
+    final lines = text
+        .split(RegExp(r'\r?\n'))
+        .map((l) => l.trim())
+        .where((l) => l.isNotEmpty)
+        .map((l) => LyricLine(text: l))
+        .toList();
+    if (lines.isEmpty) return null;
+    return LyricsRecord(lines: lines, source: source, sourceUrl: sourceUrl, synced: false);
+  }
+
+  void dispose() => _client.close();
+}

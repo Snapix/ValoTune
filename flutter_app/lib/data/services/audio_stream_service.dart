@@ -4,40 +4,71 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:youtube_explode_dart/youtube_explode_dart.dart';
+
+class ResolvedAudioSource {
+  const ResolvedAudioSource({
+    required this.url,
+    required this.headers,
+    required this.mimeType,
+    required this.ext,
+    required this.contentLength,
+  });
+
+  final String url;
+  final Map<String, String> headers;
+  final String mimeType;
+  final String ext;
+  final int contentLength;
+}
 
 class _ResolvedStream {
   const _ResolvedStream({
     required this.url,
-    required this.userAgent,
+    required this.headers,
     required this.mimeType,
     required this.ext,
     required this.contentLength,
-    required this.requiresRangeProxy,
+    required this.directOk,
     required this.expiresAt,
   });
 
   final String url;
-  final String userAgent;
+  final Map<String, String> headers;
   final String mimeType;
   final String ext;
   final int contentLength;
-  final bool requiresRangeProxy;
+  final bool directOk;
   final DateTime expiresAt;
 
+  String get userAgent => headers['User-Agent'] ?? '';
   bool get isValid => expiresAt.isAfter(DateTime.now());
 }
 
-/// Resolves playable YouTube audio streams via InnerTube (IOS 20.10.4 primary,
-/// ANDROID_VR & IOS 19.45.4 fallbacks, plus youtube_explode_dart) and serves them
-/// to libmpv/media_kit through a resilient loopback HTTP proxy that sends chunked
-/// `Range:` requests and auto-retries/refreshes URLs mid-stream on 403/410/resets
-/// so songs never truncate or auto-skip early.
+/// Resolves playable full-length YouTube audio streams:
+/// - On Android & Android TV: delegates to the native stream resolver (NewPipeExtractor
+///   + on-device Web Proof-of-Origin tokens) and verifies HTTP 200–206 at the last byte
+///   past YouTube's 1 MB CDN gate, returning direct HTTPS URL + matching headers to libmpv.
+/// - On desktop fallback (Windows / Linux mpv IPC): resolves via InnerTube clients and
+///   streams through an 8 MiB chunked loopback proxy with strict 206 Range validation
+///   (never appending a full 200 response mid-track or swapping containers mid-stream).
 class AudioStreamService {
   AudioStreamService({http.Client? client})
       : _client = client ?? http.Client(),
         _yt = YoutubeExplode();
+
+  static const _nativeChannel = MethodChannel('com.snapix.valotune/stream_resolver');
+  static const _ios20Ua =
+      'com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)';
+  static const _androidVrUa =
+      'com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip';
+  static const _androidUa =
+      'com.google.android.youtube/20.10.38 (Linux; U; Android 14) gzip';
+  static const _chunkSize = 8 * 1024 * 1024; // 8 MiB chunks matching high-throughput streaming
+  static const _maxChunkRetries = 3;
+  static const _uncheckedPrefixBytes = 1000000;
 
   final http.Client _client;
   final YoutubeExplode _yt;
@@ -47,15 +78,6 @@ class AudioStreamService {
   HttpServer? _proxyServer;
   int? _proxyPort;
   Future<void>? _proxyStarting;
-
-  static const _ios20Ua =
-      'com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)';
-  static const _ios19Ua =
-      'com.google.ios.youtube/19.45.4 (iPhone16,2; U; CPU iOS 18_1_0 like Mac OS X;)';
-  static const _androidVrUa =
-      'com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip';
-  static const _chunkSize = 256 * 1024;
-  static const _maxChunkRetries = 4;
 
   bool consumeTruncatedFlag(String videoId) => _truncatedVideos.remove(videoId);
 
@@ -70,72 +92,141 @@ class AudioStreamService {
     await _proxyStarting;
   }
 
-  Future<String> resolveAudioUrl(String videoId, {bool forceRefresh = false}) async {
+  /// Resolves a playable audio source with URL and required HTTP headers.
+  Future<ResolvedAudioSource> resolveAudioSource(
+    String videoId, {
+    bool forceRefresh = false,
+  }) async {
     _truncatedVideos.remove(videoId);
     _ResolvedStream? stream = forceRefresh ? null : _cache[videoId];
     if (stream == null || !stream.isValid) {
-      stream = await _resolveStream(videoId);
+      stream = await _resolveStream(videoId, forceRefresh: forceRefresh);
       _cache[videoId] = stream;
       if (_cache.length > 48) {
         _cache.remove(_cache.keys.first);
       }
     }
 
-    if (kIsWeb || !stream.requiresRangeProxy) {
-      return stream.url;
+    if (kIsWeb || stream.directOk) {
+      return ResolvedAudioSource(
+        url: stream.url,
+        headers: stream.headers,
+        mimeType: stream.mimeType,
+        ext: stream.ext,
+        contentLength: stream.contentLength,
+      );
     }
 
     await _ensureProxy();
     final nonce = forceRefresh ? '?r=${DateTime.now().millisecondsSinceEpoch}' : '';
-    return 'http://127.0.0.1:$_proxyPort/stream/$videoId.${stream.ext}$nonce';
+    return ResolvedAudioSource(
+      url: 'http://127.0.0.1:$_proxyPort/stream/$videoId.${stream.ext}$nonce',
+      headers: const {},
+      mimeType: stream.mimeType,
+      ext: stream.ext,
+      contentLength: stream.contentLength,
+    );
   }
 
-  Future<_ResolvedStream> _resolveStream(String videoId) async {
+  Future<String> resolveAudioUrl(String videoId, {bool forceRefresh = false}) async {
+    final src = await resolveAudioSource(videoId, forceRefresh: forceRefresh);
+    return src.url;
+  }
+
+  Future<_ResolvedStream> _resolveStream(String videoId, {bool forceRefresh = false}) async {
     final errors = <String>[];
 
-    // 1. IOS 20.10.4 (verified returning HTTP 206 Opus itag 251 / AAC itag 140)
-    try {
-      return await _resolveInnerTube(
-        videoId: videoId,
-        clientName: 'IOS',
-        clientVersion: '20.10.4',
-        clientId: '5',
-        osVersion: '18.3.2.22D82',
-        userAgent: _ios20Ua,
-      );
-    } catch (e) {
-      errors.add('IOS20: $e');
+    // 1. On Android & Android TV, resolve via native NewPipeExtractor + Web PoToken engine.
+    //    Returns a direct HTTPS URL verified past byte 1,000,000 with matching headers.
+    if (!kIsWeb && Platform.isAndroid) {
+      try {
+        final raw = await _nativeChannel.invokeMethod<Map<dynamic, dynamic>>(
+          'resolveStream',
+          {'videoId': videoId, 'forceRefresh': forceRefresh},
+        );
+        if (raw != null && raw['url'] is String && (raw['url'] as String).isNotEmpty) {
+          final rawHeaders = raw['headers'];
+          final headers = <String, String>{};
+          if (rawHeaders is Map) {
+            rawHeaders.forEach((k, v) {
+              if (k != null && v != null) headers[k.toString()] = v.toString();
+            });
+          }
+          final ttlSec = (raw['expiresInSeconds'] is num)
+              ? (raw['expiresInSeconds'] as num).toInt()
+              : 3600;
+          final clen = (raw['contentLength'] is num)
+              ? (raw['contentLength'] as num).toInt()
+              : 0;
+          return _ResolvedStream(
+            url: raw['url'] as String,
+            headers: headers,
+            mimeType: raw['mimeType']?.toString() ?? 'audio/webm',
+            ext: raw['ext']?.toString() ?? 'webm',
+            contentLength: clen,
+            directOk: true,
+            expiresAt: DateTime.now().add(Duration(seconds: math.max(300, ttlSec))),
+          );
+        }
+      } catch (e) {
+        errors.add('Native: $e');
+        debugPrint('Native stream resolver warning for $videoId: $e');
+      }
     }
 
-    // 2. ANDROID_VR 1.60.19 fallback (high reliability for long sessions)
-    try {
-      return await _resolveInnerTube(
-        videoId: videoId,
-        clientName: 'ANDROID_VR',
-        clientVersion: '1.60.19',
-        clientId: '28',
+    // 2. Fallback: ANDROID_VR 1.65.10 -> IOS 20.10.4 -> ANDROID 20.10.38 -> youtube_explode_dart
+    final fallbackClients = [
+      (
+        name: 'ANDROID_VR',
+        version: '1.65.10',
+        id: '28',
+        osName: 'Android',
         osVersion: '12L',
-        userAgent: _androidVrUa,
         deviceMake: 'Oculus',
         deviceModel: 'Quest 3',
+        ua: _androidVrUa,
+      ),
+      (
+        name: 'IOS',
+        version: '20.10.4',
+        id: '5',
+        osName: 'iPhone',
+        osVersion: '18.3.2.22D82',
+        deviceMake: 'Apple',
+        deviceModel: 'iPhone16,2',
+        ua: _ios20Ua,
+      ),
+      (
+        name: 'ANDROID',
+        version: '20.10.38',
+        id: '3',
         osName: 'Android',
-      );
-    } catch (e) {
-      errors.add('AVR: $e');
-    }
+        osVersion: '14',
+        deviceMake: 'Google',
+        deviceModel: 'Pixel 8',
+        ua: _androidUa,
+      ),
+    ];
 
-    // 3. IOS 19.45.4 fallback
-    try {
-      return await _resolveInnerTube(
-        videoId: videoId,
-        clientName: 'IOS',
-        clientVersion: '19.45.4',
-        clientId: '5',
-        osVersion: '18.1.0.22B83',
-        userAgent: _ios19Ua,
-      );
-    } catch (e) {
-      errors.add('IOS19: $e');
+    _ResolvedStream? prefixOnlyCandidate;
+    for (final c in fallbackClients) {
+      try {
+        final candidate = await _resolveInnerTube(
+          videoId: videoId,
+          clientName: c.name,
+          clientVersion: c.version,
+          clientId: c.id,
+          osName: c.osName,
+          osVersion: c.osVersion,
+          deviceMake: c.deviceMake,
+          deviceModel: c.deviceModel,
+          userAgent: c.ua,
+        );
+        if (candidate.directOk) return candidate;
+        prefixOnlyCandidate ??= candidate;
+      } catch (e) {
+        errors.add('${c.name}: $e');
+      }
     }
 
     // 3. youtube_explode_dart fallback
@@ -146,33 +237,40 @@ class AudioStreamService {
       if (manifest.audioOnly.isNotEmpty) {
         final best = manifest.audioOnly.withHighestBitrate();
         final ext = best.container.name.toLowerCase() == 'mp4' ? 'm4a' : 'webm';
-        return _ResolvedStream(
-          url: best.url.toString(),
-          userAgent: _ios20Ua,
+        final url = best.url.toString();
+        final clen = best.size.totalBytes;
+        final fullOk = await _probePastGate(url, {'User-Agent': _ios20Ua}, clen);
+        final s = _ResolvedStream(
+          url: url,
+          headers: const {'User-Agent': _ios20Ua},
           mimeType: ext == 'm4a' ? 'audio/mp4' : 'audio/webm',
           ext: ext,
-          contentLength: best.size.totalBytes,
-          requiresRangeProxy: true,
+          contentLength: clen,
+          directOk: fullOk,
           expiresAt: DateTime.now().add(const Duration(hours: 2)),
         );
-      }
-      if (manifest.muxed.isNotEmpty) {
-        final best = manifest.muxed.withHighestBitrate();
-        return _ResolvedStream(
-          url: best.url.toString(),
-          userAgent: _ios20Ua,
-          mimeType: 'video/mp4',
-          ext: 'mp4',
-          contentLength: best.size.totalBytes,
-          requiresRangeProxy: true,
-          expiresAt: DateTime.now().add(const Duration(hours: 2)),
-        );
+        if (fullOk) return s;
+        prefixOnlyCandidate ??= s;
       }
     } catch (e) {
       errors.add('YTExplode: $e');
     }
 
+    if (prefixOnlyCandidate != null) return prefixOnlyCandidate;
     throw Exception('Unable to resolve playable audio (${errors.join('; ')})');
+  }
+
+  Future<bool> _probePastGate(String url, Map<String, String> headers, int contentLength) async {
+    final pos = contentLength > _uncheckedPrefixBytes ? contentLength - 1 : _uncheckedPrefixBytes;
+    try {
+      final probe = await _client.get(
+        Uri.parse(url),
+        headers: {...headers, 'Range': 'bytes=$pos-$pos'},
+      ).timeout(const Duration(seconds: 6));
+      return probe.statusCode >= 200 && probe.statusCode < 300;
+    } catch (_) {
+      return false;
+    }
   }
 
   Future<_ResolvedStream> _resolveInnerTube({
@@ -180,11 +278,11 @@ class AudioStreamService {
     required String clientName,
     required String clientVersion,
     required String clientId,
+    required String osName,
     required String osVersion,
+    required String deviceMake,
+    required String deviceModel,
     required String userAgent,
-    String deviceMake = 'Apple',
-    String deviceModel = 'iPhone16,2',
-    String osName = 'iPhone',
   }) async {
     final res = await _client
         .post(
@@ -215,9 +313,7 @@ class AudioStreamService {
         )
         .timeout(const Duration(seconds: 10));
 
-    if (res.statusCode != 200) {
-      throw Exception('HTTP ${res.statusCode}');
-    }
+    if (res.statusCode != 200) throw Exception('HTTP ${res.statusCode}');
     final json = jsonDecode(res.body);
     if (json is! Map) throw Exception('Invalid response');
 
@@ -245,8 +341,6 @@ class AudioStreamService {
       throw Exception('No direct audio formats returned');
     }
 
-    // Prefer highest-bitrate audio/mp4 (AAC) or opus webm — libmpv plays both crisply;
-    // slightly prefer opus (itag 251) or high-bitrate m4a (itag 140).
     audioFormats.sort((a, b) {
       final brA = (a['bitrate'] is num) ? (a['bitrate'] as num).toInt() : 0;
       final brB = (b['bitrate'] is num) ? (b['bitrate'] as num).toInt() : 0;
@@ -261,23 +355,18 @@ class AudioStreamService {
     final totalLen = parsedLen > 0 ? parsedLen : uriLen;
     final ext = rawMime.contains('mp4') ? 'm4a' : 'webm';
     final expireSec = int.tryParse(streaming is Map ? (streaming['expiresInSeconds']?.toString() ?? '') : '') ?? 3600;
+    final headers = {'User-Agent': userAgent};
 
-    // Quick first-chunk sanity probe to ensure this URL actually serves 200/206 bytes.
-    final probe = await _client.get(
-      Uri.parse(url),
-      headers: {'User-Agent': userAgent, 'Range': 'bytes=0-1023'},
-    ).timeout(const Duration(seconds: 6));
-    if (probe.statusCode != 200 && probe.statusCode != 206) {
-      throw Exception('Stream probe returned HTTP ${probe.statusCode}');
-    }
+    // Probe past YouTube's 1 MB gate instead of byte 0-1023 so we catch 403-gated URLs accurately.
+    final fullOk = await _probePastGate(url, headers, totalLen);
 
     return _ResolvedStream(
       url: url,
-      userAgent: userAgent,
+      headers: headers,
       mimeType: rawMime,
       ext: ext,
       contentLength: totalLen,
-      requiresRangeProxy: true,
+      directOk: fullOk,
       expiresAt: DateTime.now().add(Duration(seconds: math.max(300, expireSec - 120))),
     );
   }
@@ -351,8 +440,6 @@ class AudioStreamService {
       ..connectionTimeout = const Duration(seconds: 10)
       ..idleTimeout = const Duration(seconds: 20);
     bool clientAborted = false;
-    bool hitUnrecoverableError = false;
-    _ResolvedStream activeStream = stream;
     try {
       int pos = start;
       while (end < 0 || pos <= end) {
@@ -363,33 +450,29 @@ class AudioStreamService {
 
         for (int attempt = 0; attempt < _maxChunkRetries; attempt++) {
           if (clientAborted) break;
+          final requestOffset = pos + chunkReceived;
           try {
-            final outReq = await hc.getUrl(Uri.parse(activeStream.url));
-            outReq.headers.set(HttpHeaders.userAgentHeader, activeStream.userAgent);
-            outReq.headers.set(HttpHeaders.rangeHeader, 'bytes=${pos + chunkReceived}-$chunkEnd');
+            final outReq = await hc.getUrl(Uri.parse(stream.url));
+            stream.headers.forEach((k, v) => outReq.headers.set(k, v));
+            outReq.headers.set(HttpHeaders.rangeHeader, 'bytes=$requestOffset-$chunkEnd');
             final outRes = await outReq.close().timeout(const Duration(seconds: 12));
 
-            if (outRes.statusCode == 403 || outRes.statusCode == 410 || attempt >= 2) {
-              if (outRes.statusCode != 200 && outRes.statusCode != 206) {
-                debugPrint('Stream proxy HTTP ${outRes.statusCode} at byte ${pos + chunkReceived} for $videoId; refreshing URL (attempt ${attempt + 1})');
-                await outRes.drain<void>().catchError((_) {});
-                final refreshed = await _resolveStream(videoId);
-                // Only swap seamlessly if byte length matches (or length unknown)
-                if (activeStream.contentLength == 0 ||
-                    refreshed.contentLength == 0 ||
-                    refreshed.contentLength == activeStream.contentLength) {
-                  activeStream = refreshed;
-                  _cache[videoId] = refreshed;
-                } else {
-                  hitUnrecoverableError = true;
-                  break;
-                }
-                await Future<void>.delayed(Duration(milliseconds: 180 * (attempt + 1)));
-                continue;
-              }
-            } else if (outRes.statusCode != 200 && outRes.statusCode != 206) {
-              debugPrint('Stream proxy chunk $pos-$chunkEnd HTTP ${outRes.statusCode} for $videoId (attempt ${attempt + 1})');
+            // Strict 206 validation: never append a 200 full-file response at a non-zero offset
+            // (which corrupts the container or makes playback restart from 0:00).
+            if (requestOffset > 0 && outRes.statusCode == HttpStatus.ok) {
               await outRes.drain<void>().catchError((_) {});
+              _truncatedVideos.add(videoId);
+              debugPrint('Stream proxy rejected HTTP 200 for non-zero offset $requestOffset on $videoId');
+              clientAborted = false;
+              break;
+            }
+            if (outRes.statusCode != HttpStatus.ok && outRes.statusCode != HttpStatus.partialContent) {
+              await outRes.drain<void>().catchError((_) {});
+              debugPrint('Stream proxy HTTP ${outRes.statusCode} at byte $requestOffset for $videoId');
+              if (outRes.statusCode == HttpStatus.forbidden || outRes.statusCode == HttpStatus.gone) {
+                _truncatedVideos.add(videoId);
+                break;
+              }
               await Future<void>.delayed(Duration(milliseconds: 220 * (attempt + 1)));
               continue;
             }
@@ -407,59 +490,31 @@ class AudioStreamService {
               }
               if (!clientAborted) await req.response.flush();
             } catch (_) {
-              // Mid-chunk socket reset from googlevideo — retry from exact byte offset!
               if (clientAborted) break;
               chunkReceived += subReceived;
-              debugPrint('Stream proxy socket drop at byte ${pos + chunkReceived} for $videoId; retrying (attempt ${attempt + 1})');
-              await Future<void>.delayed(Duration(milliseconds: 200 * (attempt + 1)));
+              await Future<void>.delayed(Duration(milliseconds: 220 * (attempt + 1)));
               continue;
             }
 
             chunkReceived += subReceived;
             if (clientAborted) break;
-            if (chunkReceived >= expectedBytes || (end < 0 && subReceived < expectedBytes && subReceived > 0)) {
+            if (chunkReceived >= expectedBytes || (end < 0 && subReceived > 0 && subReceived < expectedBytes)) {
               chunkSucceeded = true;
               break;
             }
             if (subReceived == 0) {
-              final refreshed = await _resolveStream(videoId);
-              if (activeStream.contentLength == 0 ||
-                  refreshed.contentLength == 0 ||
-                  refreshed.contentLength == activeStream.contentLength) {
-                activeStream = refreshed;
-                _cache[videoId] = refreshed;
-              }
-              await Future<void>.delayed(Duration(milliseconds: 200 * (attempt + 1)));
-            } else {
-              // Partial chunk delivered — loop continues from pos + chunkReceived.
-              if (end < 0) {
-                chunkSucceeded = true;
-                break;
-              }
+              await Future<void>.delayed(Duration(milliseconds: 220 * (attempt + 1)));
             }
-          } catch (e) {
+          } catch (_) {
             if (clientAborted) break;
-            debugPrint('Stream proxy chunk retry ${attempt + 1}/$_maxChunkRetries for $videoId: $e');
-            if (attempt == 1) {
-              try {
-                final refreshed = await _resolveStream(videoId);
-                if (activeStream.contentLength == 0 ||
-                    refreshed.contentLength == 0 ||
-                    refreshed.contentLength == activeStream.contentLength) {
-                  activeStream = refreshed;
-                  _cache[videoId] = refreshed;
-                }
-              } catch (_) {}
-            }
             await Future<void>.delayed(Duration(milliseconds: 250 * (attempt + 1)));
           }
         }
 
         if (clientAborted) break;
-        if (!chunkSucceeded || hitUnrecoverableError) {
+        if (!chunkSucceeded) {
           if (end >= 0 && pos + chunkReceived <= end) {
             _truncatedVideos.add(videoId);
-            debugPrint('Stream proxy truncated at ${pos + chunkReceived}/$end for $videoId');
           }
           break;
         }
@@ -467,7 +522,7 @@ class AudioStreamService {
         if (end < 0 && chunkReceived < _chunkSize) break;
       }
     } catch (_) {
-      // Client disconnected (e.g., user skipped or sought to a new position).
+      // Client disconnected (seek or skip).
     } finally {
       hc.close(force: true);
       try {

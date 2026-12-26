@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title></title>
+<script>
+  var vtBgVmFunctions = null;
+  var vtPoMinter = null;
+
+  function loadAttestationVm(challengeData) {
+    var vm = window[challengeData.globalName];
+    var program = challengeData.program;
+    vtBgVmFunctions = null;
+    if (!vm || !vm.a) {
+      throw new Error('Attestation VM missing');
+    }
+    var cb = function(asyncSnapshotFunction, shutdownFunction, passEventFunction, checkCameraFunction) {
+      vtBgVmFunctions = {
+        asyncSnapshotFunction: asyncSnapshotFunction,
+        shutdownFunction: shutdownFunction,
+        passEventFunction: passEventFunction,
+        checkCameraFunction: checkCameraFunction
+      };
+    };
+    vm.a(program, cb, true, undefined, function() {}, [[], []]);
+    return new Promise(function(resolve, reject) {
+      var tries = 0;
+      var timer = setInterval(function() {
+        if (vtBgVmFunctions && vtBgVmFunctions.asyncSnapshotFunction) {
+          clearInterval(timer);
+          resolve(vtBgVmFunctions);
+        } else if (++tries >= 10000) {
+          clearInterval(timer);
+          reject(new Error('Timeout waiting for attestation snapshot'));
+        }
+      }, 1);
+    });
+  }
+
+  function runAttestation(challengeData) {
+    var src = challengeData.interpreterJavascript &&
+      challengeData.interpreterJavascript.privateDoNotAccessOrElseSafeScriptWrappedValue;
+    if (!src) throw new Error('Missing interpreter script');
+    new Function(src)();
+    var signalOutput = [];
+    return loadAttestationVm({
+      globalName: challengeData.globalName,
+      program: challengeData.program
+    }).then(function(fns) {
+      return new Promise(function(resolve, reject) {
+        try {
+          fns.asyncSnapshotFunction(
+            function(resp) { resolve(resp); },
+            [undefined, undefined, signalOutput, undefined]
+          );
+        } catch (e) {
+          reject(e);
+        }
+      });
+    }).then(function(resp) {
+      return { signalOutput: signalOutput, attestationResponse: resp };
+    });
+  }
+
+  async function initTokenMinter(signalOutput, integrityToken) {
+    var factory = signalOutput && signalOutput[0];
+    if (typeof factory !== 'function') {
+      throw new Error('Token minter factory unavailable');
+    }
+    var maybeMinter = factory(integrityToken);
+    var minter = (maybeMinter && typeof maybeMinter.then === 'function')
+      ? await maybeMinter
+      : maybeMinter;
+    if (typeof minter !== 'function') {
+      throw new Error('Token minter initialization failed');
+    }
+    vtPoMinter = minter;
+  }
+
+  async function mintPlaybackToken(identifier) {
+    if (!vtPoMinter) throw new Error('Token minter not initialized');
+    var out = vtPoMinter(identifier);
+    var bytes = (out && typeof out.then === 'function') ? await out : out;
+    if (!(bytes instanceof Uint8Array)) {
+      throw new Error('Token minter returned unexpected type');
+    }
+    return bytes;
+  }
+</script>
+</head>
+<body></body>
+</html>

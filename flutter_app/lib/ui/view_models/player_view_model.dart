@@ -159,7 +159,10 @@ class PlayerViewModel extends ChangeNotifier {
         final platform = p.platform;
         if (platform is mk.NativePlayer) {
           unawaited(platform.setProperty('ytdl', 'no'));
-          unawaited(platform.setProperty('network-timeout', '15'));
+          unawaited(platform.setProperty('network-timeout', '20'));
+          unawaited(platform.setProperty('demuxer-lavf-o', 'reconnect=1,reconnect_streamed=1,reconnect_delay_max=5'));
+          unawaited(platform.setProperty('cache', 'yes'));
+          unawaited(platform.setProperty('demuxer-max-bytes', '33554432'));
         }
         p.setVolume(_volume);
         _subs.add(p.stream.playing.listen((v) {
@@ -348,15 +351,29 @@ class PlayerViewModel extends ChangeNotifier {
     bool forceRefresh = false,
   }) async {
     try {
-      final url = await _streamService.resolveAudioUrl(song.videoId, forceRefresh: forceRefresh);
+      final source = await _streamService.resolveAudioSource(
+        song.videoId,
+        forceRefresh: forceRefresh,
+      );
       if (_disposed || epoch != _loadEpoch) return;
       if (_isLinux) {
-        final ok = await _mpvIpc.open(url, play: playNow, volume: _volume, startAt: startAt);
+        final ok = await _mpvIpc.open(
+          source.url,
+          play: playNow,
+          volume: _volume,
+          startAt: startAt,
+        );
         if (!ok) throw Exception('Out-of-process mpv failed to start');
       } else {
         final p = _player;
         if (p != null) {
-          await p.open(mk.Media(url), play: playNow);
+          await p.open(
+            mk.Media(
+              source.url,
+              httpHeaders: source.headers.isNotEmpty ? source.headers : null,
+            ),
+            play: playNow,
+          );
           if (startAt != null && startAt > Duration.zero) {
             await p.seek(startAt);
           }

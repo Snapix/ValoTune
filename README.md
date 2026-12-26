@@ -1,6 +1,6 @@
 <div align="center">
 
-  <img src="https://raw.githubusercontent.com/Snapix/ValoTune/main/public/valotune-icon.svg" alt="ValoTune logo" width="140" />
+  <img src="https://raw.githubusercontent.com/Snapix/ValoTune/main/public/valotune-icon.svg" alt="ValoTune logo" width="130" />
 
   <h1>ValoTune</h1>
   <h3>Your music. Your flow.</h3>
@@ -20,6 +20,8 @@
   </p>
 
   <p>
+    <img src="https://img.shields.io/badge/Flutter-02569B?style=flat-square&logo=flutter&logoColor=white" alt="Flutter" />
+    <img src="https://img.shields.io/badge/Dart-0175C2?style=flat-square&logo=dart&logoColor=white" alt="Dart" />
     <img src="https://img.shields.io/badge/React-18-149ECA?style=flat-square&logo=react&logoColor=white" alt="React 18" />
     <img src="https://img.shields.io/badge/TypeScript-5-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript 5" />
     <img src="https://img.shields.io/badge/Vite-5-646CFF?style=flat-square&logo=vite&logoColor=white" alt="Vite 5" />
@@ -40,24 +42,22 @@ ValoTune brings music discovery, seamless playback, and deeply expressive lyrics
 <br />
 
 <div align="center">
-  <img src="screenshots/home.jpg" alt="ValoTune Home Screen" width="90%" />
-  <p><sub><b>Home & Discovery</b> — Material 3 Expressive UI with curated sections and distraction-free browsing</sub></p>
-</div>
-
-<br />
-
-<div align="center">
   <table>
     <tr>
-      <td align="center" width="50%">
-        <img src="screenshots/lyrics-word-sync.png" alt="Word-by-Word Synced Lyrics" width="100%" />
+      <td align="center">
+        <img src="screenshots/home.jpg" alt="ValoTune Home Screen" width="240" />
         <br />
-        <sub><b>Word-by-Word Sync</b> — Follow every beat with precision timing</sub>
+        <sub><b>Home & Discovery</b></sub>
       </td>
-      <td align="center" width="50%">
-        <img src="screenshots/lyrics-3d.png" alt="Immersive 3D Lyrics" width="100%" />
+      <td align="center">
+        <img src="screenshots/lyrics-word-sync.png" alt="Word-by-Word Synced Lyrics" width="240" />
         <br />
-        <sub><b>Immersive Lyrics</b> — Dynamic 3D visual mode for fullscreen listening</sub>
+        <sub><b>Word-by-Word Sync</b></sub>
+      </td>
+      <td align="center">
+        <img src="screenshots/lyrics-3d.png" alt="Immersive 3D Lyrics" width="240" />
+        <br />
+        <sub><b>Immersive 3D Lyrics</b></sub>
       </td>
     </tr>
   </table>
@@ -92,13 +92,13 @@ ValoTune brings music discovery, seamless playback, and deeply expressive lyrics
 
 <h2 align="center">📱 Platforms & Downloads</h2>
 
-Official ValoTune apps are now available across desktop and mobile, alongside the instant web app:
+Official native ValoTune apps—built with **Flutter & Dart**—are available across desktop and mobile, alongside the instant web app:
 
 | Platform | Availability | Highlights |
 |---|---|---|
-| **Android** | [Official App](https://github.com/Snapix/ValoTune/releases) | Native experience via Capacitor + **Background Playback** |
-| **Windows** | [Official App](https://github.com/Snapix/ValoTune/releases) | Dedicated desktop app for Windows |
-| **Linux** | [Official App](https://github.com/Snapix/ValoTune/releases) | Dedicated desktop app for Linux |
+| **Android** | [Official App (`.apk`)](https://github.com/Snapix/ValoTune/releases) | Native Flutter app + **Background Playback** |
+| **Windows** | [Official App (`.exe`)](https://github.com/Snapix/ValoTune/releases) | Native Flutter desktop app for Windows |
+| **Linux** | [Official App (`.AppImage`)](https://github.com/Snapix/ValoTune/releases) | Native Flutter desktop app for Linux |
 | **Web** | [Open Web App](https://valotune.vercel.app/) | Instant access in any modern browser, no install required |
 
 > **Privacy-friendly by default:** Your likes, listening history, and interface preferences are stored locally on your device.
@@ -109,13 +109,13 @@ Official ValoTune apps are now available across desktop and mobile, alongside th
 
 | Layer | Technology |
 |---|---|
-| **Frontend** | React 18, TypeScript 5, Vite 5 |
+| **Native Apps (Android, Windows, Linux)** | Flutter, Dart |
+| **Web Frontend** | React 18, TypeScript 5, Vite 5 |
 | **Design System** | Material 3 Expressive |
 | **API Server** | Node.js, Express |
 | **Music Search** | `ytmusic-api` |
 | **Audio Playback** | YouTube IFrame Player API |
 | **Lyrics Sources** | LRCLIB & YouTube Music |
-| **Mobile Integration** | Capacitor (Android) |
 
 ---
 

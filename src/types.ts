@@ -86,7 +86,7 @@ export interface Settings {
   kl3dFloatIntensity: number;
   kl3dCameraGlide: number;
   kl3dEasing: 'cubic' | 'expo' | 'smooth';
-  kl3dEffectPack: 'all' | 'clean' | 'glow' | 'glitch' | 'neon' | 'kinetic';
+  kl3dEffectPack: 'all' | 'expressive' | 'clean' | 'glow' | 'glitch' | 'neon' | 'kinetic';
   kl3dGlowIntensity: number;
   kl3dNeonEnabled: boolean;
   kl3dStrokeEnabled: boolean;

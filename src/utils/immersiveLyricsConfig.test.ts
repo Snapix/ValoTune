@@ -58,8 +58,17 @@ test('detectActivePresetId matches defaults and custom presets accurately', () =
   assert.equal(detectActivePresetId({ ...DEFAULT_IMMERSIVE_LYRICS, zoom: 117 }), null);
 });
 
-test('every effect pack contains at least 3 valid active CSS effects', () => {
-  for (const [, list] of Object.entries(EFFECT_PACK_MAP)) {
-    assert.ok(list.length >= 3);
+test('every effect pack contains at least 3 valid active effects from all', () => {
+  const allSet = new Set(EFFECT_PACK_MAP.all);
+  assert.ok(EFFECT_PACK_MAP.all.length >= 25);
+  for (const fx of ['gradient-flow', 'gradient-conic', 'text-pressure', 'fuzzy-glitch', 'neon-tube', 'liquid-chrome', 'prism-shift', 'vapor-trail', 'pulse-beat', 'hologram-scan', 'split-shadow']) {
+    assert.ok(allSet.has(fx), `missing effect ${fx}`);
+  }
+  assert.equal(normalizeImmersiveConfig({ effectPack: 'expressive' }).effectPack, 'expressive');
+  for (const [pack, list] of Object.entries(EFFECT_PACK_MAP)) {
+    assert.ok(list.length >= 3, `${pack} too small`);
+    for (const fx of list) {
+      assert.ok(allSet.has(fx), `${pack} has unknown effect ${fx}`);
+    }
   }
 });

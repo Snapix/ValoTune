@@ -1,0 +1,115 @@
+/* React Bits <GradientText /> — GPU-light CSS gradient text */
+
+.rb-gradient-text {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  --gt-px: 50%;
+  --gt-py: 50%;
+  --gt-speed: 6s;
+  --gt-scale: 280%;
+  --gt-angle: 90deg;
+  --gt-dir: alternate;
+  --gt-glow: 0.35;
+  --gt-border-w: 1.5px;
+}
+
+.rb-gradient-text.has-border {
+  padding: 0.14em 0.38em;
+  border-radius: 9999px;
+  border: var(--gt-border-w) solid color-mix(in srgb, var(--gt-c2, #ff9ffc) 60%, transparent);
+}
+
+.rb-gradient-text__fill,
+.rb-gradient-text__glow {
+  display: inline-block;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+}
+
+.rb-gradient-text.is-linear .rb-gradient-text__fill,
+.rb-gradient-text.is-linear .rb-gradient-text__glow {
+  background-image: linear-gradient(var(--gt-angle), var(--gt-colors));
+  background-size: var(--gt-scale) 100%;
+  animation: rb-gt-pan var(--gt-speed) ease-in-out infinite var(--gt-dir);
+}
+
+.rb-gradient-text.is-flow .rb-gradient-text__fill,
+.rb-gradient-text.is-flow .rb-gradient-text__glow {
+  background-image:
+    radial-gradient(circle at 20% 50%, var(--gt-c1) 0%, transparent 58%),
+    radial-gradient(circle at 80% 35%, var(--gt-c2) 0%, transparent 56%),
+    radial-gradient(circle at var(--gt-px) var(--gt-py), var(--gt-c3) 0%, transparent 62%),
+    linear-gradient(120deg, var(--gt-colors));
+  background-size: 240% 240%;
+  animation: rb-gt-flow var(--gt-speed) ease-in-out infinite alternate;
+}
+
+.rb-gradient-text.is-conic .rb-gradient-text__fill,
+.rb-gradient-text.is-conic .rb-gradient-text__glow {
+  background-image: conic-gradient(from var(--gt-angle) at var(--gt-px) var(--gt-py), var(--gt-colors));
+  background-size: 160% 160%;
+  animation: rb-gt-conic var(--gt-speed) linear infinite;
+}
+
+.rb-gradient-text__glow {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: calc(var(--gt-glow) * 0.65);
+  transform: scale(1.015);
+  filter: blur(10px);
+}
+
+.rb-gradient-text__fill {
+  position: relative;
+  z-index: 1;
+}
+
+.rb-gradient-text.pause-on-hover:hover .rb-gradient-text__fill,
+.rb-gradient-text.pause-on-hover:hover .rb-gradient-text__glow {
+  animation-play-state: paused;
+}
+
+@keyframes rb-gt-pan {
+  0% {
+    background-position: 0% 50%;
+  }
+  100% {
+    background-position: 100% 50%;
+  }
+}
+
+@keyframes rb-gt-flow {
+  0% {
+    background-position: 0% 30%;
+  }
+  50% {
+    background-position: 100% 70%;
+  }
+  100% {
+    background-position: 20% 50%;
+  }
+}
+
+@keyframes rb-gt-conic {
+  0% {
+    background-position: 20% 20%;
+    filter: hue-rotate(0deg);
+  }
+  100% {
+    background-position: 80% 80%;
+    filter: hue-rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rb-gradient-text__fill,
+  .rb-gradient-text__glow {
+    animation: none !important;
+  }
+}

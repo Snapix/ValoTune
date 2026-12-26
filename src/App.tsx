@@ -14,6 +14,8 @@ import Home from './Home';
 import Discover from './components/Discover';
 import ArtistView, { type ArtistSelection } from './components/ArtistView';
 import DeviceSync from './components/DeviceSync';
+import AppDownloads from './components/AppDownloads';
+import NativeAppPopup from './components/NativeAppPopup';
 import { api, type ViewProps } from './shared';
 import { usePlayer } from './player';
 import { useLocal } from './store';
@@ -593,6 +595,14 @@ export default function App() {
       {...valoSiteActions}
       {...valoExecContext}
     />
+    <NativeAppPopup
+      enabled={showAppMenu && onboardingDone && tab !== 4 && !fullscreenPlayer}
+      hasPlayerBar={Boolean(song)}
+      onOpenApps={() => {
+        setArtistStack([]);
+        setTab(4);
+      }}
+    />
     {toast && <div className="toast" role="status">{toast}</div>}
   </div>;
 }
@@ -884,7 +894,7 @@ function SettingsView({ settings, setPreference, clear, notifySettingsCleared, n
           {row('Jump easing curve', 'Motion curve used for 3D camera transitions.', <select className="settings-select" value={settings.kl3dEasing} onChange={event => setPreference('kl3dEasing', event.target.value as Settings['kl3dEasing'])} aria-label="Jump easing curve"><option value="cubic">Balanced cubic</option><option value="expo">Snappy expo</option><option value="smooth">Smooth cinema</option></select>)}
 
           <h3 className="settings-subhead">Effects &amp; atmosphere</h3>
-          {row('Active effect pack', 'Choose which animated text effects cycle across active words.', <select className="settings-select" value={settings.kl3dEffectPack} onChange={event => setPreference('kl3dEffectPack', event.target.value as Settings['kl3dEffectPack'])} aria-label="Active effect pack"><option value="all">All 14 effects</option><option value="clean">Clean minimal</option><option value="glow">Glow &amp; aurora</option><option value="glitch">Glitch &amp; RGB</option><option value="neon">Neon outlines</option><option value="kinetic">Kinetic type</option></select>)}
+          {row('Active effect pack', 'Choose which animated text effects cycle across active words.', <select className="settings-select" value={settings.kl3dEffectPack} onChange={event => setPreference('kl3dEffectPack', event.target.value as Settings['kl3dEffectPack'])} aria-label="Active effect pack"><option value="all">All 25 effects</option><option value="expressive">Gradient, Pressure, Fuzzy &amp; Neon</option><option value="clean">Clean minimal</option><option value="glow">Glow &amp; aurora</option><option value="glitch">Glitch &amp; RGB</option><option value="neon">Neon outlines</option><option value="kinetic">Kinetic type</option></select>)}
           {row('Word colour mode', 'Blend track colours, rotate the full neon palette, or keep pure white/silver.', <select className="settings-select" value={settings.kl3dColorMode} onChange={event => setPreference('kl3dColorMode', event.target.value as Settings['kl3dColorMode'])} aria-label="Word colour mode"><option value="dynamic">Dynamic track accent</option><option value="palette">Full neon palette</option><option value="monochrome">Clean monochrome</option></select>)}
           {row('Background atmosphere', 'Backdrop style behind the 3D lyrics space.', <select className="settings-select" value={settings.kl3dBgStyle} onChange={event => setPreference('kl3dBgStyle', event.target.value as Settings['kl3dBgStyle'])} aria-label="Background atmosphere"><option value="studio">Matte studio</option><option value="oled">True black OLED</option><option value="aurora">Aurora wash</option><option value="vignette">Deep vignette</option></select>)}
           {sliderRow('Glow intensity', 'Strength of the radial spotlight and word halo shadows.', settings.kl3dGlowIntensity + '%', 'kl3dGlowIntensity', 0, 180)}
@@ -932,43 +942,5 @@ function SettingsView({ settings, setPreference, clear, notifySettingsCleared, n
         </> : <div className="settings-select-prompt"><span>⚙</span><b>Choose a category</b><p>Select a settings category to view its controls.</p></div>}
       </div>
     </div>
-  </section>;
-}
-
-
-function AppDownloads() {
-  return <section className="app-downloads">
-    <div className="app-download-hero">
-      <small className="eyebrow">TAKE YOUR MUSIC WITH YOU</small>
-      <h1 className="page-heading">Enjoy ValoTune <em>natively.</em></h1>
-      <p className="sub">A more focused listening experience, right on your device. Choose your platform below.</p>
-    </div>
-    <div className="download-grid">
-      <article className="download-card download-ready">
-        <div className="download-icon">▣</div>
-        <span className="download-platform">ANDROID</span>
-        <h2>ValoTune for Android</h2>
-        <p>Install the Android APK and keep ValoTune close at hand.</p>
-        <a className="download-action" href="https://github.com/Snapix/ValoTune/actions/workflows/android-apk.yml" target="_blank" rel="noreferrer">Get Android APK <span>↗</span></a>
-        <small className="download-note">Debug build · Open the latest successful build and download its APK artifact.</small>
-      </article>
-      <article className="download-card">
-        <div className="download-icon">⌘</div>
-        <span className="download-platform">LINUX</span>
-        <h2>ValoTune for Linux</h2>
-        <p>A native desktop package for your Linux machine.</p>
-        <span className="download-soon">AppImage · Coming soon</span>
-        <small className="download-note">We’ll publish a portable AppImage when the desktop build is ready.</small>
-      </article>
-      <article className="download-card">
-        <div className="download-icon">▦</div>
-        <span className="download-platform">WINDOWS</span>
-        <h2>ValoTune for Windows</h2>
-        <p>A dedicated desktop installer with a familiar app experience.</p>
-        <span className="download-soon">EXE installer · Coming soon</span>
-        <small className="download-note">The signed Windows installer is not available yet.</small>
-      </article>
-    </div>
-    <p className="download-footnote">Already installed ValoTune? This download page stays on the website and is hidden inside the installed app.</p>
   </section>;
 }

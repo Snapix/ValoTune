@@ -53,7 +53,6 @@
 
 .sling-root.is-armed .sling-well {
   border-color: color-mix(in srgb, var(--sling-accent) 82%, transparent);
-  box-shadow: 0 0 22px color-mix(in srgb, var(--sling-accent) 34%, transparent);
 }
 
 .sling-shockwave {
@@ -61,15 +60,14 @@
   width: calc(var(--sling-size) + 10px);
   height: calc(var(--sling-size) + 10px);
   border-radius: 9999px;
-  border: 2px solid color-mix(in srgb, var(--sling-accent) 70%, transparent);
+  border: 2px solid color-mix(in srgb, var(--sling-accent) 68%, transparent);
   pointer-events: none;
   z-index: 0;
 }
 
 .sling-shockwave.is-launch {
-  border-width: 2.5px;
+  border-width: 2px;
   border-color: var(--sling-accent);
-  box-shadow: 0 0 18px color-mix(in srgb, var(--sling-accent) 42%, transparent);
 }
 
 .sling-arc-svg {
@@ -98,15 +96,12 @@
   top: 0;
   border-radius: 9999px;
   background: var(--sling-accent);
-  box-shadow: 0 0 10px color-mix(in srgb, var(--sling-accent) 85%, transparent);
   transform: translate(-50%, -50%);
   pointer-events: none;
-  will-change: transform, opacity;
 }
 
 .sling-particle.is-streak {
   border-radius: 9999px;
-  box-shadow: 0 0 12px color-mix(in srgb, var(--sling-accent) 92%, transparent);
 }
 
 .sling-aim-dot {
@@ -119,7 +114,6 @@
   margin-top: -3.5px;
   border-radius: 9999px;
   background: var(--sling-accent);
-  box-shadow: 0 0 12px color-mix(in srgb, var(--sling-accent) 90%, transparent);
   pointer-events: none;
   z-index: 2;
   opacity: 0;
@@ -163,9 +157,8 @@
 
 .sling-root.is-armed .sling-pad {
   box-shadow:
-    0 0 0 4px color-mix(in srgb, var(--sling-accent) 36%, transparent),
-    0 0 26px color-mix(in srgb, var(--sling-accent) 44%, transparent),
-    0 12px 30px rgba(0, 0, 0, 0.38);
+    0 0 0 4px color-mix(in srgb, var(--sling-accent) 34%, transparent),
+    0 8px 20px rgba(0, 0, 0, 0.34);
 }
 
 .sling-pad:focus-visible {

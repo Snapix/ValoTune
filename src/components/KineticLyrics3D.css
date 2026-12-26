@@ -81,11 +81,11 @@
   gap: 12px;
   padding: 8px 14px;
   border-radius: 16px;
-  background: rgba(255, 255, 255, 0.06);
-  backdrop-filter: blur(28px);
-  -webkit-backdrop-filter: blur(28px);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+  background: rgba(16, 16, 24, 0.84);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
   max-width: min(70vw, 420px);
   min-width: 0;
 }
@@ -186,10 +186,10 @@
   gap: 7px;
   padding: 10px 12px;
   border-radius: 16px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  background: rgba(255, 255, 255, 0.06);
-  backdrop-filter: blur(28px);
-  -webkit-backdrop-filter: blur(28px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(20, 20, 30, 0.78);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
   color: #ffffff;
   font-size: 12px;
   font-weight: 600;
@@ -223,11 +223,11 @@
   width: min(calc(100vw - 32px), 320px);
   padding: 16px;
   border-radius: 24px;
-  background: rgba(11, 11, 20, 0.92);
-  backdrop-filter: blur(28px);
-  -webkit-backdrop-filter: blur(28px);
+  background: rgba(11, 11, 20, 0.94);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
   border: 1px solid rgba(255, 255, 255, 0.15);
-  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.75);
+  box-shadow: 0 16px 42px rgba(0, 0, 0, 0.65);
 }
 
 .kl3d-popover-head {
@@ -326,9 +326,9 @@
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  background: rgba(255, 255, 255, 0.07);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
+  background: rgba(20, 20, 30, 0.8);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
   border: 1px solid rgba(255, 255, 255, 0.12);
   color: rgba(255, 255, 255, 0.78);
   cursor: pointer;
@@ -368,8 +368,12 @@
   align-items: center;
   justify-content: center;
   transform-style: preserve-3d;
-  will-change: transform, opacity;
   opacity: 0;
+  visibility: hidden;
+}
+
+.kl3d-word-slot.is-near {
+  will-change: transform, opacity;
 }
 
 .kl3d-word-text {
@@ -419,22 +423,18 @@
   width: min(calc(100vw - 24px), 620px);
   padding: 12px 18px 14px;
   border-radius: 26px;
-  background: linear-gradient(180deg, rgba(22, 22, 32, 0.76) 0%, rgba(11, 11, 18, 0.82) 100%);
-  backdrop-filter: blur(32px) saturate(150%);
-  -webkit-backdrop-filter: blur(32px) saturate(150%);
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(15, 15, 24, 0.86);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.13);
   box-shadow:
-    0 24px 70px rgba(0, 0, 0, 0.72),
-    inset 0 1px 0 rgba(255, 255, 255, 0.14);
-  transition: opacity 0.45s ease, transform 0.45s ease, border-color 0.6s ease, box-shadow 0.6s ease;
+    0 14px 36px rgba(0, 0, 0, 0.62),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  transition: opacity 0.4s ease, transform 0.4s ease, border-color 0.4s ease;
 }
 
 .kl3d-dock.is-playing {
-  border-color: color-mix(in srgb, var(--vt-accent, #a855f7) 34%, rgba(255, 255, 255, 0.14));
-  box-shadow:
-    0 24px 72px rgba(0, 0, 0, 0.75),
-    0 0 42px color-mix(in srgb, var(--vt-accent, #a855f7) 18%, transparent),
-    inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  border-color: color-mix(in srgb, var(--vt-accent, #a855f7) 38%, rgba(255, 255, 255, 0.14));
 }
 
 .kl3d-dock.is-hidden {
@@ -778,21 +778,56 @@
   25% { text-shadow: 0 0 22px #fff, 0 0 58px #00f5ff, 0 0 110px var(--accent); letter-spacing: 0.03em; }
 }
 
-/* 14 active word effects */
+@keyframes kl3d-liquidChrome {
+  0% { background-position: -160% 50%; }
+  100% { background-position: 260% 50%; }
+}
+@keyframes kl3d-prismShift {
+  0%, 100% { text-shadow: -5px 0 rgba(56,189,248,0.88), 5px 0 rgba(236,72,153,0.88), 0 -3px rgba(250,204,21,0.72); }
+  50% { text-shadow: 6px 1px rgba(56,189,248,0.92), -6px -1px rgba(236,72,153,0.92), 0 4px rgba(52,211,153,0.75); }
+}
+@keyframes kl3d-vaporTrail {
+  0%, 100% { text-shadow: -6px 4px rgba(255,255,255,0.28), -12px 8px color-mix(in srgb, var(--accent) 52%, transparent), -18px 12px color-mix(in srgb, var(--accent) 24%, transparent); }
+  50% { text-shadow: 6px 4px rgba(255,255,255,0.34), 12px 8px color-mix(in srgb, var(--accent) 58%, transparent), 18px 12px color-mix(in srgb, var(--accent) 28%, transparent); }
+}
+@keyframes kl3d-pulseBeat {
+  0%, 100% { transform: scale(1); }
+  25% { transform: scale(1.07); }
+  55% { transform: scale(0.985); }
+}
+@keyframes kl3d-hologramScan {
+  0% { background-position: 0% 0%; opacity: 0.94; }
+  48% { opacity: 1; }
+  50% { opacity: 0.72; }
+  54% { opacity: 1; }
+  100% { background-position: 0% 200%; opacity: 0.94; }
+}
+@keyframes kl3d-splitShadow {
+  0%, 100% { text-shadow: 4px 4px 0 var(--accent), -4px -4px 0 rgba(255,255,255,0.28); }
+  50% { text-shadow: -5px 4px 0 #38bdf8, 5px -4px 0 #ec4899; }
+}
+
+/* 14 classic + 6 new GPU-light active word effects */
 .kl3d-fx-shimmer-sweep { background: linear-gradient(110deg, #fff 20%, var(--accent) 45%, #fff 55%, var(--accent) 80%); background-size: 220% auto; -webkit-background-clip: text; background-clip: text; color: transparent; animation: kl3d-shimmerSweep 1.8s linear infinite; }
-.kl3d-fx-chromatic-pop { color: #fff; text-shadow: -6px 0 #00f0ff, 6px 0 #ff2a85, 0 0 42px var(--accent), 0 0 96px var(--accent); }
-.kl3d-fx-glow-pulse { color: #fff; text-shadow: 0 0 18px #fff, 0 0 46px var(--accent), 0 0 110px var(--accent); animation: kl3d-glowPulse 1.4s ease-in-out infinite; }
-.kl3d-fx-tracking-breathe { color: #fff; font-style: italic; text-shadow: 0 0 24px var(--accent), 0 0 74px var(--accent); animation: kl3d-trackingBreathe 1.6s ease-in-out infinite; }
-.kl3d-fx-outline-ghost { color: transparent; -webkit-text-stroke: 3px #fff; text-shadow: 0 0 36px var(--accent), 0 0 88px var(--accent); }
+.kl3d-fx-chromatic-pop { color: #fff; text-shadow: -5px 0 #00f0ff, 5px 0 #ff2a85, 0 0 28px var(--accent); }
+.kl3d-fx-glow-pulse { color: #fff; text-shadow: 0 0 14px #fff, 0 0 32px var(--accent); animation: kl3d-glowPulse 1.4s ease-in-out infinite; }
+.kl3d-fx-tracking-breathe { color: #fff; font-style: italic; text-shadow: 0 0 20px var(--accent); animation: kl3d-trackingBreathe 1.6s ease-in-out infinite; }
+.kl3d-fx-outline-ghost { color: transparent; -webkit-text-stroke: 2.8px #fff; text-shadow: 0 0 26px var(--accent); }
 .kl3d-fx-glitch-flash { color: #fff; animation: kl3d-glitchFlash 0.65s steps(2, end) infinite; }
 .kl3d-fx-neon-flicker { color: #fff; animation: kl3d-neonFlicker 1.9s infinite; }
 .kl3d-fx-rgb-slice { color: #fff; animation: kl3d-rgbSlice 1.1s ease-in-out infinite; }
-.kl3d-fx-hollow-neon { color: transparent; -webkit-text-stroke: 3.5px var(--accent); text-shadow: 0 0 18px var(--accent), 0 0 48px var(--accent), 0 0 92px var(--accent); }
+.kl3d-fx-hollow-neon { color: transparent; -webkit-text-stroke: 3.2px var(--accent); text-shadow: 0 0 18px var(--accent), 0 0 36px var(--accent); }
 .kl3d-fx-aurora-flow { background: linear-gradient(120deg, #fff, #38bdf8, #a855f7, #ec4899, #34d399, #fff); background-size: 320% 320%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: kl3d-auroraFlow 2.6s ease infinite; }
 .kl3d-fx-echo-stack { color: #fff; animation: kl3d-echoStack 1.5s ease-in-out infinite; }
 .kl3d-fx-double-vision { color: #fff; animation: kl3d-doubleVision 1.3s ease-in-out infinite; }
 .kl3d-fx-laser-scan { background: linear-gradient(180deg, rgba(255,255,255,0.28) 0%, #fff 45%, var(--accent) 52%, rgba(255,255,255,0.28) 100%); background-size: 100% 240%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: kl3d-laserScan 1.5s linear infinite; }
 .kl3d-fx-electric-pulse { color: #fff; font-style: italic; animation: kl3d-electricPulse 1.1s steps(2, end) infinite; }
+.kl3d-fx-liquid-chrome { background: linear-gradient(110deg, #cbd5e1 10%, #ffffff 34%, var(--accent) 48%, #ffffff 60%, #94a3b8 84%); background-size: 240% auto; -webkit-background-clip: text; background-clip: text; color: transparent; animation: kl3d-liquidChrome 2s linear infinite; }
+.kl3d-fx-prism-shift { color: #fff; animation: kl3d-prismShift 1.35s ease-in-out infinite; }
+.kl3d-fx-vapor-trail { color: #fff; font-style: italic; animation: kl3d-vaporTrail 1.8s ease-in-out infinite; }
+.kl3d-fx-pulse-beat { color: #fff; text-shadow: 0 0 18px var(--accent), 0 0 38px color-mix(in srgb, var(--accent) 60%, transparent); animation: kl3d-pulseBeat 0.95s ease-in-out infinite; }
+.kl3d-fx-hologram-scan { background: repeating-linear-gradient(180deg, #e0f2fe 0px, #e0f2fe 3px, color-mix(in srgb, var(--accent) 82%, #38bdf8) 3px, color-mix(in srgb, var(--accent) 82%, #38bdf8) 6px); background-size: 100% 200%; -webkit-background-clip: text; background-clip: text; color: transparent; text-shadow: 0 0 16px color-mix(in srgb, var(--accent) 55%, transparent); animation: kl3d-hologramScan 1.4s linear infinite; }
+.kl3d-fx-split-shadow { color: #fff; animation: kl3d-splitShadow 1.2s steps(2, end) infinite; }
 
 /* Responsive tweaks */
 @media (min-width: 640px) {

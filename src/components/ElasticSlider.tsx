@@ -57,17 +57,21 @@ export default function ElasticSlider({
     onChangeEnd?.(v);
   };
 
+  const commitRef = useRef(commit);
+  commitRef.current = commit;
+
   useEffect(() => {
     if (!isDragging) return;
-    window.addEventListener('pointerup', commit);
-    window.addEventListener('pointercancel', commit);
-    window.addEventListener('touchend', commit);
+    const onEnd = () => commitRef.current();
+    window.addEventListener('pointerup', onEnd);
+    window.addEventListener('pointercancel', onEnd);
+    window.addEventListener('touchend', onEnd);
     return () => {
-      window.removeEventListener('pointerup', commit);
-      window.removeEventListener('pointercancel', commit);
-      window.removeEventListener('touchend', commit);
+      window.removeEventListener('pointerup', onEnd);
+      window.removeEventListener('pointercancel', onEnd);
+      window.removeEventListener('touchend', onEnd);
     };
-  });
+  }, [isDragging]);
 
   const update = (raw: number) => {
     const next = clamp(raw);

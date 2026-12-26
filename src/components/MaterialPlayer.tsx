@@ -274,53 +274,6 @@ function ProceduralArt({ artType, colors }: { artType: MaterialArtType; colors: 
   }
 }
 
-function ActionBurst({ triggerKey, color = 'var(--m3-primary)', count = 8 }: { triggerKey: number; color?: string; count?: number }) {
-  const dots = useMemo(() => {
-    if (!triggerKey) return [];
-    return Array.from({ length: count }, (_, i) => {
-      const angle = (i / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.35;
-      const dist = 20 + Math.random() * 14;
-      const size = 3 + Math.random() * 2.5;
-      return {
-        id: `${triggerKey}-${i}`,
-        tx: Math.cos(angle) * dist,
-        ty: Math.sin(angle) * dist,
-        size,
-      };
-    });
-  }, [triggerKey, count]);
-
-  if (!dots.length) return null;
-  return (
-    <span className="m3p-action-burst" aria-hidden="true">
-      {dots.map((d) => (
-        <span
-          key={d.id}
-          className="m3p-action-spark"
-          style={
-            {
-              width: d.size,
-              height: d.size,
-              backgroundColor: color,
-              '--spark-x': `${d.tx.toFixed(1)}px`,
-              '--spark-y': `${d.ty.toFixed(1)}px`,
-            } as React.CSSProperties
-          }
-        />
-      ))}
-    </span>
-  );
-}
-
-const ART_MOTES = [
-  { x: '12%', y: '18%', size: 4, dur: '6.2s', delay: '0s', dx: '12px', dy: '-18px' },
-  { x: '88%', y: '22%', size: 3.5, dur: '5.4s', delay: '0.8s', dx: '-10px', dy: '-16px' },
-  { x: '8%', y: '72%', size: 3, dur: '7.1s', delay: '1.4s', dx: '10px', dy: '-20px' },
-  { x: '92%', y: '76%', size: 4.5, dur: '6.6s', delay: '0.4s', dx: '-14px', dy: '-18px' },
-  { x: '26%', y: '6%', size: 3, dur: '5.8s', delay: '1.9s', dx: '6px', dy: '-14px' },
-  { x: '76%', y: '92%', size: 3.5, dur: '6.4s', delay: '1.1s', dx: '-8px', dy: '-16px' },
-];
-
 function ExpressiveAlbumArt({
   trackKey,
   title,
@@ -380,26 +333,6 @@ function ExpressiveAlbumArt({
   return (
     <div key={trackKey} className={`m3p-art-outer${isPlaying ? ' is-playing' : ''}`}>
       <div className="m3p-art-glow" aria-hidden="true" />
-      <div className="m3p-art-motes" aria-hidden="true">
-        {ART_MOTES.map((m, i) => (
-          <span
-            key={i}
-            className="m3p-art-mote"
-            style={
-              {
-                left: m.x,
-                top: m.y,
-                width: m.size,
-                height: m.size,
-                animationDuration: m.dur,
-                animationDelay: m.delay,
-                '--mote-x': m.dx,
-                '--mote-y': m.dy,
-              } as React.CSSProperties
-            }
-          />
-        ))}
-      </div>
       <div className="m3p-art-scale" style={{ transform: isPlaying ? 'scale(1)' : 'scale(0.93)' }}>
         <svg viewBox="0 0 400 400" className={`m3p-art-svg${isPlaying ? ' is-playing' : ''}`} role="img" aria-label={alt}>
           <defs>
@@ -435,17 +368,7 @@ function ExpressiveAlbumArt({
   );
 }
 
-/* ── Particle-Powered Animated Wavy Progress Scrubber ── */
-interface SliderSpark {
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  life: number;
-  maxLife: number;
-  r: number;
-}
-
+/* ── Lightweight Animated Wavy Progress Scrubber ── */
 function WavyProgressScrubber({
   currentTime,
   getTime,
@@ -463,11 +386,9 @@ function WavyProgressScrubber({
 }) {
   const trackRef = useRef<HTMLDivElement>(null);
   const activePathRef = useRef<SVGPathElement>(null);
-  const glowPathRef = useRef<SVGPathElement>(null);
   const inactiveLineRef = useRef<SVGLineElement>(null);
   const thumbAnchorRef = useRef<HTMLDivElement>(null);
   const elapsedRef = useRef<HTMLSpanElement>(null);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
 
   const isDraggingRef = useRef(false);
   const dragProgressRef = useRef<number | null>(null);
@@ -475,8 +396,10 @@ function WavyProgressScrubber({
   const getTimeRef = useRef(getTime);
   const durationRef = useRef(duration);
   const isPlayingRef = useRef(isPlaying);
-  const colorRef = useRef(colors.primary);
-  const sparksRef = useRef<SliderSpark[]>([]);
+  const phaseRef = useRef(0);
+  const ampRef = useRef(isPlaying ? 4.4 : 0);
+  const lastElapsedSecRef = useRef(-1);
+  const lastAriaSecRef = useRef(-1);
 
   const [isDragging, setIsDragging] = useState(false);
   const [isHovered, setIsHovered] = useState(false);
@@ -486,177 +409,104 @@ function WavyProgressScrubber({
   useEffect(() => { getTimeRef.current = getTime; }, [getTime]);
   useEffect(() => { durationRef.current = duration; }, [duration]);
   useEffect(() => { isPlayingRef.current = isPlaying; }, [isPlaying]);
-  useEffect(() => { colorRef.current = colors.primary; }, [colors.primary]);
 
-  useEffect(() => {
-    let frameId = 0;
-    let lastTime = performance.now();
-    let phase = 0;
-    let amplitude = isPlayingRef.current ? 4.8 : 0;
-    let lastAriaSec = -1;
-    let emitAcc = 0;
+  const paintFrame = useCallback((dt: number) => {
+    const reduced =
+      typeof window !== 'undefined' &&
+      (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ||
+        document.querySelector('.app')?.getAttribute('data-reduce-motion') === 'true');
+
+    const playing = isPlayingRef.current;
+    const dragging = isDraggingRef.current;
+    const targetAmp = !reduced && (playing || dragging) ? (dragging ? 5.5 : 4.2) : 0;
+    const diff = targetAmp - ampRef.current;
+    ampRef.current = Math.abs(diff) < 0.08 ? targetAmp : ampRef.current + diff * Math.min(1, dt * 9);
+    if (playing || dragging) phaseRef.current = (phaseRef.current + dt * (dragging ? 6.5 : 4.6)) % (Math.PI * 2);
 
     const width = 400;
     const centerY = 12;
     const thumbGap = 9;
-    const step = 3;
-    const freq = 0.22;
-    const reduceMotion = () =>
-      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ||
-      document.querySelector('.app')?.getAttribute('data-reduce-motion') === 'true';
+    const step = 10;
+    const freq = 0.21;
+
+    const dur = durationRef.current;
+    const liveTime = getTimeRef.current ? getTimeRef.current() : currentTimeRef.current;
+    const ratio = dragProgressRef.current !== null ? dragProgressRef.current : dur > 0 ? liveTime / dur : 0;
+    const clamped = Math.max(0, Math.min(1, ratio));
+    const activeX = clamped * width;
+    const displaySec = dragProgressRef.current !== null ? clamped * dur : liveTime;
+    const endX = Math.max(0, activeX - thumbGap);
+    const amp = ampRef.current;
+
+    if (endX <= 1) {
+      activePathRef.current?.setAttribute('d', '');
+    } else if (amp < 0.08) {
+      activePathRef.current?.setAttribute('d', `M 0 ${centerY} L ${endX.toFixed(1)} ${centerY}`);
+    } else {
+      const phase = phaseRef.current;
+      let d = `M 0 ${(centerY + Math.sin(phase) * amp).toFixed(2)}`;
+      for (let x = step; x <= endX; x += step) {
+        d += ` L ${x} ${(centerY + Math.sin(x * freq + phase) * amp).toFixed(1)}`;
+      }
+      d += ` L ${endX.toFixed(1)} ${(centerY + Math.sin(endX * freq + phase) * amp).toFixed(1)}`;
+      activePathRef.current?.setAttribute('d', d);
+    }
+
+    if (inactiveLineRef.current) {
+      if (activeX + thumbGap < width) {
+        inactiveLineRef.current.setAttribute('x1', String(Math.min(width, activeX + thumbGap)));
+        inactiveLineRef.current.style.opacity = '1';
+      } else {
+        inactiveLineRef.current.style.opacity = '0';
+      }
+    }
+
+    if (thumbAnchorRef.current) {
+      thumbAnchorRef.current.style.left = `${(clamped * 100).toFixed(2)}%`;
+    }
+
+    const floored = Math.floor(displaySec);
+    if (floored !== lastElapsedSecRef.current && elapsedRef.current) {
+      lastElapsedSecRef.current = floored;
+      elapsedRef.current.textContent = formatMaterialTime(displaySec);
+    }
+    if (floored !== lastAriaSecRef.current) {
+      lastAriaSecRef.current = floored;
+      setAriaTime(floored);
+    }
+
+    return playing || dragging || Math.abs(targetAmp - ampRef.current) >= 0.08;
+  }, []);
+
+  // Only animate continuously while playing or dragging (pauses completely when idle)
+  useEffect(() => {
+    let frameId = 0;
+    let lastTime = performance.now();
+    const shouldContinue = paintFrame(0);
+    if (!shouldContinue) return;
 
     const tick = (now: number) => {
       const dt = Math.min(0.05, (now - lastTime) / 1000);
       lastTime = now;
-
-      const reduced = reduceMotion();
-      const playing = isPlayingRef.current;
-      const dragging = isDraggingRef.current;
-      const targetAmp = !reduced && (playing || dragging) ? (dragging ? 6.2 : 4.8) : 0;
-      const diff = targetAmp - amplitude;
-      amplitude = Math.abs(diff) < 0.05 ? targetAmp : amplitude + diff * Math.min(1, dt * 8);
-      if (playing || dragging) phase = (phase + dt * (dragging ? 7.2 : 5.2)) % (Math.PI * 2);
-
-      const dur = durationRef.current;
-      const liveTime = getTimeRef.current ? getTimeRef.current() : currentTimeRef.current;
-      const ratio =
-        dragProgressRef.current !== null
-          ? dragProgressRef.current
-          : dur > 0
-            ? liveTime / dur
-            : 0;
-      const clamped = Math.max(0, Math.min(1, ratio));
-      const activeX = clamped * width;
-      const displaySec = dragProgressRef.current !== null ? clamped * dur : liveTime;
-
-      const buildWave = (endX: number) => {
-        let d = `M 0 ${(centerY + Math.sin(phase) * amplitude).toFixed(2)}`;
-        for (let x = step; x <= endX; x += step) {
-          const harmonic = Math.sin(x * freq + phase) * 0.8 + Math.sin(x * 0.41 - phase * 1.4) * 0.2;
-          d += ` L ${x.toFixed(1)} ${(centerY + harmonic * amplitude).toFixed(2)}`;
-        }
-        const endHarmonic = Math.sin(endX * freq + phase) * 0.8 + Math.sin(endX * 0.41 - phase * 1.4) * 0.2;
-        d += ` L ${endX.toFixed(1)} ${(centerY + endHarmonic * amplitude).toFixed(2)}`;
-        return d;
-      };
-
-      const endX = Math.max(0, activeX - thumbGap);
-      if (endX <= 1) {
-        activePathRef.current?.setAttribute('d', '');
-        glowPathRef.current?.setAttribute('d', '');
-      } else {
-        const d = buildWave(endX);
-        activePathRef.current?.setAttribute('d', d);
-        glowPathRef.current?.setAttribute('d', d);
+      if (paintFrame(dt)) {
+        frameId = requestAnimationFrame(tick);
       }
-
-      if (inactiveLineRef.current) {
-        if (activeX + thumbGap < width) {
-          inactiveLineRef.current.setAttribute('x1', String(Math.min(width, activeX + thumbGap)));
-          inactiveLineRef.current.style.opacity = '1';
-        } else {
-          inactiveLineRef.current.style.opacity = '0';
-        }
-      }
-
-      if (thumbAnchorRef.current) {
-        thumbAnchorRef.current.style.left = `${(clamped * 100).toFixed(3)}%`;
-      }
-
-      if (elapsedRef.current) {
-        elapsedRef.current.textContent = formatMaterialTime(displaySec);
-      }
-
-      // Render lightweight spark particles riding the scrubber thumb
-      const canvas = canvasRef.current;
-      if (canvas) {
-        const cw = canvas.width;
-        const ch = canvas.height;
-        const ctx = canvas.getContext('2d');
-        if (ctx) {
-          ctx.clearRect(0, 0, cw, ch);
-          if (!reduced && (playing || dragging || sparksRef.current.length)) {
-            const thumbPx = clamped * cw;
-            const cy = ch / 2;
-            const rate = dragging ? 56 : playing ? 16 : 0;
-            emitAcc += dt * rate;
-            while (emitAcc >= 1) {
-              emitAcc -= 1;
-              if (sparksRef.current.length < 44) {
-                const spreadAngle = -Math.PI / 2 + (Math.random() * 2 - 1) * (dragging ? 1.45 : 1.15);
-                const spd = dragging ? 28 + Math.random() * 44 : 14 + Math.random() * 22;
-                sparksRef.current.push({
-                  x: thumbPx + (Math.random() - 0.5) * 4,
-                  y: cy + (Math.random() - 0.5) * 8,
-                  vx: Math.cos(spreadAngle) * spd - (playing ? 12 : 0),
-                  vy: Math.sin(spreadAngle) * spd,
-                  life: 0,
-                  maxLife: dragging ? 0.36 + Math.random() * 0.28 : 0.45 + Math.random() * 0.35,
-                  r: dragging ? 1.8 + Math.random() * 2.2 : 1.3 + Math.random() * 1.5,
-                });
-              }
-            }
-
-            ctx.fillStyle = colorRef.current;
-            const alive: SliderSpark[] = [];
-            for (const sp of sparksRef.current) {
-              sp.life += dt;
-              if (sp.life >= sp.maxLife) continue;
-              sp.x += sp.vx * dt;
-              sp.y += sp.vy * dt;
-              sp.vy += 26 * dt;
-              const alpha = Math.max(0, 1 - sp.life / sp.maxLife);
-              ctx.globalAlpha = alpha * (dragging ? 0.95 : 0.72);
-              ctx.beginPath();
-              ctx.arc(sp.x, sp.y, sp.r * (0.45 + 0.55 * alpha), 0, Math.PI * 2);
-              ctx.fill();
-              alive.push(sp);
-            }
-            ctx.globalAlpha = 1;
-            sparksRef.current = alive;
-          } else {
-            sparksRef.current = [];
-          }
-        }
-      }
-
-      const floored = Math.floor(displaySec);
-      if (floored !== lastAriaSec) {
-        lastAriaSec = floored;
-        setAriaTime(floored);
-      }
-
-      frameId = requestAnimationFrame(tick);
     };
-
     frameId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frameId);
-  }, []);
+  }, [isPlaying, isDragging, paintFrame]);
+
+  // Sync static frame when paused and time/duration changes
+  useEffect(() => {
+    if (!isPlaying && !isDragging) {
+      paintFrame(0.05);
+    }
+  }, [currentTime, duration, isPlaying, isDragging, paintFrame]);
 
   const getRatio = useCallback((clientX: number) => {
     if (!trackRef.current) return 0;
     const rect = trackRef.current.getBoundingClientRect();
     return Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
-  }, []);
-
-  const spawnSeekBurst = useCallback((ratio: number) => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const thumbPx = ratio * canvas.width;
-    const cy = canvas.height / 2;
-    for (let i = 0; i < 10; i++) {
-      const angle = (i / 10) * Math.PI * 2 + (Math.random() - 0.5) * 0.35;
-      const spd = 28 + Math.random() * 40;
-      sparksRef.current.push({
-        x: thumbPx,
-        y: cy,
-        vx: Math.cos(angle) * spd,
-        vy: Math.sin(angle) * spd,
-        life: 0,
-        maxLife: 0.42 + Math.random() * 0.22,
-        r: 1.9 + Math.random() * 1.8,
-      });
-    }
   }, []);
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -665,12 +515,13 @@ function WavyProgressScrubber({
     isDraggingRef.current = true;
     dragProgressRef.current = ratio;
     setIsDragging(true);
-    spawnSeekBurst(ratio);
+    paintFrame(0);
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!isDraggingRef.current) return;
     dragProgressRef.current = getRatio(e.clientX);
+    paintFrame(0);
   };
 
   const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -679,7 +530,6 @@ function WavyProgressScrubber({
     isDraggingRef.current = false;
     dragProgressRef.current = null;
     setIsDragging(false);
-    spawnSeekBurst(ratio);
     if (duration > 0) onSeek(ratio * duration);
   };
 
@@ -688,15 +538,11 @@ function WavyProgressScrubber({
     if (e.key === 'ArrowRight') {
       e.preventDefault();
       e.stopPropagation();
-      const next = Math.min(duration, currentTime + 5);
-      spawnSeekBurst(next / duration);
-      onSeek(next);
+      onSeek(Math.min(duration, currentTime + 5));
     } else if (e.key === 'ArrowLeft') {
       e.preventDefault();
       e.stopPropagation();
-      const next = Math.max(0, currentTime - 5);
-      spawnSeekBurst(next / duration);
-      onSeek(next);
+      onSeek(Math.max(0, currentTime - 5));
     }
   };
 
@@ -721,7 +567,6 @@ function WavyProgressScrubber({
         tabIndex={0}
         className="m3p-scrubber-hit"
       >
-        <canvas ref={canvasRef} width={360} height={64} className="m3p-scrubber-particles" aria-hidden="true" />
         <svg viewBox="0 0 400 24" preserveAspectRatio="none" className="m3p-scrubber-svg">
           <line
             ref={inactiveLineRef}
@@ -732,16 +577,6 @@ function WavyProgressScrubber({
             stroke={colors.outlineVariant}
             strokeWidth="4.5"
             strokeLinecap="round"
-          />
-          <path
-            ref={glowPathRef}
-            fill="none"
-            stroke={colors.primary}
-            strokeOpacity="0.28"
-            strokeWidth="10"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            className="m3p-scrubber-glow"
           />
           <path
             ref={activePathRef}
@@ -964,10 +799,6 @@ export default function MaterialPlayer({
   const [prevNudge, setPrevNudge] = useState(false);
   const [nextNudge, setNextNudge] = useState(false);
   const [heartBurst, setHeartBurst] = useState(false);
-  const [shufflePop, setShufflePop] = useState(0);
-  const [likePop, setLikePop] = useState(0);
-  const [playlistPop, setPlaylistPop] = useState(0);
-  const [sharePop, setSharePop] = useState(0);
   const [cuePop, setCuePop] = useState<{ dir: SlingDirection; seq: number } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [slingAim, setSlingAim] = useState<SlingAimState | null>(null);
@@ -1016,24 +847,20 @@ export default function MaterialPlayer({
     onToggleLike();
     if (willLike) {
       setHeartBurst(true);
-      setLikePop((n) => n + 1);
-      window.setTimeout(() => setHeartBurst(false), 520);
+      window.setTimeout(() => setHeartBurst(false), 480);
     }
   };
 
   const handleShuffle = () => {
-    setShufflePop((n) => n + 1);
     onToggleShuffle();
     showToast(!isShuffled ? 'Shuffle on' : 'Shuffle off');
   };
 
   const handlePlaylist = () => {
-    setPlaylistPop((n) => n + 1);
     onOpenPlaylist();
   };
 
   const handleShare = () => {
-    setSharePop((n) => n + 1);
     const shareUrl = videoId ? `https://music.youtube.com/watch?v=${encodeURIComponent(videoId)}` : '';
     const shareText = shareUrl ? `${title} — ${artist}\n${shareUrl}` : `${title} — ${artist}`;
     if (navigator.clipboard?.writeText) {
@@ -1147,7 +974,6 @@ export default function MaterialPlayer({
                 aria-hidden="true"
               >
                 <HugeiconsIcon icon={VolumeUpIcon} size={15} strokeWidth={2.2} />
-                {cuePop?.dir === 'up' && <ActionBurst triggerKey={cuePop.seq} count={7} />}
               </span>
 
               <div className="m3p-sling-mid">
@@ -1156,7 +982,6 @@ export default function MaterialPlayer({
                   aria-hidden="true"
                 >
                   <HugeiconsIcon icon={PreviousIcon} size={15} strokeWidth={2.2} />
-                  {cuePop?.dir === 'left' && <ActionBurst triggerKey={cuePop.seq} count={7} />}
                 </span>
 
                 <SlingButton
@@ -1171,11 +996,11 @@ export default function MaterialPlayer({
                   strokeWidth={3}
                   armAt={32}
                   maxPull={64}
-                  launchSpeed={2400}
-                  recoil={0.25}
-                  flight={94}
-                  particles={22}
-                  spread={68}
+                  launchSpeed={2200}
+                  recoil={0.22}
+                  flight={72}
+                  particles={4}
+                  spread={50}
                   axis="any"
                   tapSends
                   ariaLabel={`${isPlaying ? 'Pause' : 'Play'} — pull left for previous, right for next, up for volume up, down for volume down`}
@@ -1188,7 +1013,6 @@ export default function MaterialPlayer({
                   aria-hidden="true"
                 >
                   <HugeiconsIcon icon={NextIcon} size={15} strokeWidth={2.2} />
-                  {cuePop?.dir === 'right' && <ActionBurst triggerKey={cuePop.seq} count={7} />}
                 </span>
               </div>
 
@@ -1197,7 +1021,6 @@ export default function MaterialPlayer({
                 aria-hidden="true"
               >
                 <HugeiconsIcon icon={VolumeMinusIcon} size={15} strokeWidth={2.2} />
-                {cuePop?.dir === 'down' && <ActionBurst triggerKey={cuePop.seq} count={7} />}
               </span>
             </div>
           </div>
@@ -1251,7 +1074,6 @@ export default function MaterialPlayer({
         {/* 4. Secondary Action Controls Row */}
         <div className="m3p-actions">
           <div className="m3p-action-wrap">
-            <ActionBurst triggerKey={shufflePop} color="var(--m3-primary)" count={7} />
             <M3RippleButton
               onClick={handleShuffle}
               ariaLabel="Toggle shuffle"
@@ -1265,7 +1087,6 @@ export default function MaterialPlayer({
 
           <div className="m3p-action-wrap m3p-like-wrap">
             {heartBurst && <span className="m3p-burst-ring" aria-hidden="true" />}
-            <ActionBurst triggerKey={likePop} color="var(--m3-tertiary)" count={10} />
             <M3RippleButton
               onClick={handleLike}
               ariaLabel={isLiked ? 'Unlike track' : 'Like track'}
@@ -1280,7 +1101,6 @@ export default function MaterialPlayer({
           </div>
 
           <div className="m3p-action-wrap">
-            <ActionBurst triggerKey={playlistPop} color="var(--m3-secondary)" count={7} />
             <M3RippleButton
               onClick={handlePlaylist}
               ariaLabel={isInPlaylist ? 'Add or manage playlists' : 'Add to playlist'}
@@ -1292,7 +1112,6 @@ export default function MaterialPlayer({
           </div>
 
           <div className="m3p-action-wrap">
-            <ActionBurst triggerKey={sharePop} color="var(--m3-primary)" count={7} />
             <M3RippleButton
               onClick={handleShare}
               ariaLabel="Share track"

@@ -57,10 +57,9 @@ export default function Magnet({
   style,
   ...props
 }: MagnetProps) {
-  const [isActive, setIsActive] = useState(false);
-  const [position, setPosition] = useState({ x: 0, y: 0 });
   const [envDisabled, setEnvDisabled] = useState(() => isMobileMagnetEnvironment());
   const magnetRef = useRef<HTMLDivElement>(null);
+  const innerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -98,43 +97,63 @@ export default function Magnet({
   const effectivelyDisabled = disabled || envDisabled;
 
   useEffect(() => {
+    const outer = magnetRef.current;
+    const inner = innerRef.current;
+    if (!inner || !outer) return;
+
     if (effectivelyDisabled) {
-      setIsActive(false);
-      setPosition({ x: 0, y: 0 });
+      inner.style.transform = '';
+      inner.style.transition = '';
+      outer.dataset.magnet = 'disabled';
       return;
     }
 
+    outer.dataset.magnet = 'idle';
     const strength = Math.max(1, magnetStrength);
     const limit = Math.max(2, maxOffset);
+    let active = false;
+    let raf = 0;
+    let lastX = 0;
+    let lastY = 0;
 
     const reset = () => {
-      setIsActive(false);
-      setPosition({ x: 0, y: 0 });
+      if (!active) return;
+      active = false;
+      outer.dataset.magnet = 'idle';
+      inner.style.transition = inactiveTransition;
+      inner.style.transform = 'translate3d(0px, 0px, 0px)';
     };
 
-    const handleMouseMove = (e: MouseEvent) => {
-      const node = magnetRef.current;
-      if (!node) return;
-      const { left, top, width, height } = node.getBoundingClientRect();
+    const apply = () => {
+      raf = 0;
+      const { left, top, width, height } = outer.getBoundingClientRect();
       if (!width || !height) return;
 
       const centerX = left + width / 2;
       const centerY = top + height / 2;
-      const distX = Math.abs(centerX - e.clientX);
-      const distY = Math.abs(centerY - e.clientY);
+      const distX = Math.abs(centerX - lastX);
+      const distY = Math.abs(centerY - lastY);
 
       if (distX < width / 2 + padding && distY < height / 2 + padding) {
-        setIsActive(true);
-        const rawX = (e.clientX - centerX) / strength;
-        const rawY = (e.clientY - centerY) / strength;
-        setPosition({
-          x: Math.max(-limit, Math.min(limit, rawX)),
-          y: Math.max(-limit, Math.min(limit, rawY)),
-        });
+        if (!active) {
+          active = true;
+          outer.dataset.magnet = 'active';
+          inner.style.transition = activeTransition;
+        }
+        const rawX = (lastX - centerX) / strength;
+        const rawY = (lastY - centerY) / strength;
+        const x = Math.max(-limit, Math.min(limit, rawX));
+        const y = Math.max(-limit, Math.min(limit, rawY));
+        inner.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`;
       } else {
-        setIsActive(false);
-        setPosition({ x: 0, y: 0 });
+        reset();
       }
+    };
+
+    const handleMouseMove = (e: MouseEvent) => {
+      lastX = e.clientX;
+      lastY = e.clientY;
+      if (!raf) raf = requestAnimationFrame(apply);
     };
 
     window.addEventListener('mousemove', handleMouseMove, { passive: true });
@@ -142,11 +161,12 @@ export default function Magnet({
     document.addEventListener('mouseleave', reset);
 
     return () => {
+      if (raf) cancelAnimationFrame(raf);
       window.removeEventListener('mousemove', handleMouseMove);
       window.removeEventListener('blur', reset);
       document.removeEventListener('mouseleave', reset);
     };
-  }, [padding, effectivelyDisabled, magnetStrength, maxOffset]);
+  }, [padding, effectivelyDisabled, magnetStrength, maxOffset, activeTransition, inactiveTransition]);
 
   const outerStyle: CSSProperties = {
     position: 'relative',
@@ -155,30 +175,21 @@ export default function Magnet({
     ...style,
   };
 
-  const innerStyle: CSSProperties = effectivelyDisabled
-    ? {
-        display: 'inline-flex',
-        width: '100%',
-        height: '100%',
-      }
-    : {
-        transform: `translate3d(${position.x}px, ${position.y}px, 0)`,
-        transition: isActive ? activeTransition : inactiveTransition,
-        willChange: 'transform',
-        display: 'inline-flex',
-        width: '100%',
-        height: '100%',
-      };
+  const innerStyle: CSSProperties = {
+    display: 'inline-flex',
+    width: '100%',
+    height: '100%',
+  };
 
   return (
     <div
       ref={magnetRef}
       className={wrapperClassName}
-      data-magnet={effectivelyDisabled ? 'disabled' : isActive ? 'active' : 'idle'}
+      data-magnet={effectivelyDisabled ? 'disabled' : 'idle'}
       style={outerStyle}
       {...props}
     >
-      <div className={innerClassName} style={innerStyle}>
+      <div ref={innerRef} className={innerClassName} style={innerStyle}>
         {children}
       </div>
     </div>

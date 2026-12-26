@@ -14,6 +14,10 @@ import {
   normalizeImmersiveConfig,
   type ImmersiveLyricsConfig,
 } from '../utils/immersiveLyricsConfig';
+import GradientText from './GradientText';
+import TextPressure from './TextPressure';
+import FuzzyText from './FuzzyText';
+import NeonText from './NeonText';
 import './KineticLyrics3D.css';
 
 export interface LyricWord {
@@ -94,6 +98,17 @@ const CSS_EFFECTS = [
   'double-vision',
   'laser-scan',
   'electric-pulse',
+  'gradient-flow',
+  'gradient-conic',
+  'text-pressure',
+  'fuzzy-glitch',
+  'neon-tube',
+  'liquid-chrome',
+  'prism-shift',
+  'vapor-trail',
+  'pulse-beat',
+  'hologram-scan',
+  'split-shadow',
 ];
 
 const SAMPLE_LYRICS = [
@@ -1011,8 +1026,10 @@ export const KineticLyrics3D: React.FC<KineticLyrics3DProps> = ({
       const radialBoost = 0.6 + seededRandom(i * 7 + 3) * 0.55;
       const sideBias = (i % 2 === 0 ? 1 : -1) * (160 + seededRandom(i * 11 + 5) * 240) * (cfg.spread / 100);
       const roll = seededRandom(i * 19 + 7);
-      const isStroke = cfg.strokeEnabled && roll > 0.72;
-      const isNeon = cfg.neonEnabled && !isStroke && roll > 0.48;
+      const fx = activeEffects[i % activeEffects.length];
+      const isSpecialFx = fx === 'gradient-flow' || fx === 'gradient-conic' || fx === 'text-pressure' || fx === 'fuzzy-glitch' || fx === 'neon-tube';
+      const isStroke = cfg.strokeEnabled && !isSpecialFx && roll > 0.78;
+      const isNeon = cfg.neonEnabled && !isSpecialFx && !isStroke && roll > 0.62;
       const nextItem = i + 1 < wordsLen ? source[i + 1] : null;
       const gapMs =
         item.timeMs !== null && nextItem?.timeMs !== null && nextItem
@@ -1036,7 +1053,7 @@ export const KineticLyrics3D: React.FC<KineticLyrics3DProps> = ({
         rotZ: Math.round((seededRandom(i * 13 + 2) - 0.5) * 18 * tiltFactor),
         rotY: Math.round((i % 2 === 0 ? 1 : -1) * (12 + seededRandom(i * 17 + 9) * 16) * tiltFactor),
         color: wordColor,
-        effect: activeEffects[i % activeEffects.length],
+        effect: fx,
         isStroke,
         isNeon,
         wipeFrom: ST_WIPES[i % ST_WIPES.length],
@@ -1135,13 +1152,14 @@ export const KineticLyrics3D: React.FC<KineticLyrics3DProps> = ({
   useEffect(() => {
     let rafId = 0;
     let lastTime = performance.now();
+    let lastElapsedSec = -1;
+    const visibleIdx = new Set<number>();
 
     const beginJump = (nextIdx: number, isSeekJump: boolean) => {
       const st = stateRef.current;
       const nextWord = words[nextIdx] || words[0];
       const paceMs = wordPaceMs[nextIdx] || nextWord.duration || 400;
       const isTimestamped = nextWord.timeMs !== null;
-      // Tempo-adaptive jump duration: snappy launch yet long enough to clearly see the 3D fly-through
       const baseDur = computeJumpDurationSec(paceMs, isTimestamped, isSeekJump);
       const speedScale = Math.max(0.5, cfg.cameraSpeed / 100);
       st.jumpDurSec = Math.max(0.08, Math.min(0.85, baseDur / speedScale));
@@ -1170,7 +1188,6 @@ export const KineticLyrics3D: React.FC<KineticLyrics3DProps> = ({
       lastTime = now;
       const st = stateRef.current;
 
-      // Frame-accurate timestamp lookup (bypasses React state latency entirely)
       const liveTimeSec = getTimeRef.current ? getTimeRef.current() : currentTimeRef.current;
       const dur = externalDurationRef.current;
 
@@ -1189,9 +1206,12 @@ export const KineticLyrics3D: React.FC<KineticLyrics3DProps> = ({
         }
       }
 
-      // Smooth 60fps scrub bar & elapsed clock update via direct DOM refs
       if (isControlled && !isScrubbingRef.current && typeof liveTimeSec === 'number') {
-        if (elapsedRef.current) elapsedRef.current.textContent = formatTime(liveTimeSec);
+        const floored = Math.floor(liveTimeSec);
+        if (floored !== lastElapsedSec && elapsedRef.current) {
+          lastElapsedSec = floored;
+          elapsedRef.current.textContent = formatTime(liveTimeSec);
+        }
         if (dur && dur > 0) {
           const pct = Math.min(100, Math.max(0, (liveTimeSec / dur) * 100));
           if (scrubFillRef.current) scrubFillRef.current.style.width = `${pct.toFixed(2)}%`;
@@ -1208,8 +1228,9 @@ export const KineticLyrics3D: React.FC<KineticLyrics3DProps> = ({
         const easedGlide = progress * progress * (3 - 2 * progress);
         const paceSec = Math.max(0.085, Math.min(1.4, (wordPaceMs[st.activeIndex] || targetWord.duration) / 1000));
 
-        // Subtle continuous breathing float (scaled by user floatIntensity & toned down on high-BPM runs)
-        const floatScale = Math.max(0.15, Math.min(1, paceSec / 0.55)) * (cfg.floatIntensity / 100);
+        const floatScale = st.isPlaying
+          ? Math.max(0.15, Math.min(1, paceSec / 0.55)) * (cfg.floatIntensity / 100)
+          : 0;
         const t = now * 0.001;
         const floatX = (Math.sin(t * 0.55) * 12 + Math.cos(t * 0.27) * 5) * floatScale;
         const floatY = (Math.cos(t * 0.44) * 8 + Math.sin(t * 0.23) * 4) * floatScale;
@@ -1236,37 +1257,63 @@ export const KineticLyrics3D: React.FC<KineticLyrics3DProps> = ({
         const distantFloor = Math.max(0.06, Math.min(0.75, cfg.depthOpacity / 100));
         const maxBlur = cfg.depthBlur;
 
-        for (let idx = 0; idx < words.length; idx++) {
+        // Only update the small visible window around activeIndex instead of iterating all hundreds of words
+        const winStart = Math.max(0, st.activeIndex - 3);
+        const winEnd = Math.min(words.length - 1, st.activeIndex + 7);
+        const nextVisible = new Set<number>();
+
+        for (let idx = winStart; idx <= winEnd; idx++) {
           const el = wordRefs.current[idx];
           if (!el) continue;
           const w = words[idx];
           const relZ = w.z - st.camZ;
           const dz = -relZ;
           if (dz < -200 || dz > maxDist) {
-            el.style.opacity = '0';
-            el.style.visibility = 'hidden';
-          } else {
-            const relX = w.x - st.camX;
-            const relY = w.y - st.camY;
-            const relRotZ = w.rotZ + st.camRotZ;
-            const relRotY = w.rotY + st.camRotY;
-            el.style.transform = `translate3d(${relX.toFixed(2)}px, ${relY.toFixed(2)}px, ${relZ.toFixed(2)}px) translate(-50%, -50%) rotateZ(${relRotZ.toFixed(2)}deg) rotateY(${relRotY.toFixed(2)}deg)`;
-            const opacity =
-              idx === st.activeIndex
-                ? 1
-                : dz < 140
-                  ? Math.max(0, (dz + 200) / 340)
-                  : Math.max(distantFloor, 0.85 - (dz - 240) / (maxDist - 240));
-            el.style.visibility = 'visible';
-            el.style.opacity = opacity.toFixed(3);
-            if (maxBlur > 0) {
-              const blurPx = idx === st.activeIndex ? 0 : Math.min(maxBlur, Math.max(0, Math.abs(dz - 240) / 1400) * maxBlur);
-              el.style.filter = blurPx > 0.15 ? `blur(${blurPx.toFixed(1)}px)` : '';
-            } else if (el.style.filter) {
-              el.style.filter = '';
+            if (visibleIdx.has(idx)) {
+              el.style.opacity = '0';
+              el.style.visibility = 'hidden';
+              el.classList.remove('is-near');
             }
+            continue;
+          }
+          nextVisible.add(idx);
+          const relX = w.x - st.camX;
+          const relY = w.y - st.camY;
+          const relRotZ = w.rotZ + st.camRotZ;
+          const relRotY = w.rotY + st.camRotY;
+          el.style.transform = `translate3d(${relX.toFixed(1)}px, ${relY.toFixed(1)}px, ${relZ.toFixed(1)}px) translate(-50%, -50%) rotateZ(${relRotZ.toFixed(1)}deg) rotateY(${relRotY.toFixed(1)}deg)`;
+          const opacity =
+            idx === st.activeIndex
+              ? 1
+              : dz < 140
+                ? Math.max(0, (dz + 200) / 340)
+                : Math.max(distantFloor, 0.85 - (dz - 240) / (maxDist - 240));
+          if (!visibleIdx.has(idx)) {
+            el.style.visibility = 'visible';
+            el.classList.add('is-near');
+          }
+          el.style.opacity = opacity.toFixed(2);
+          if (maxBlur > 0) {
+            const blurPx = idx === st.activeIndex ? 0 : Math.min(maxBlur, Math.max(0, Math.abs(dz - 240) / 1400) * maxBlur);
+            el.style.filter = blurPx > 0.2 ? `blur(${blurPx.toFixed(1)}px)` : '';
+          } else if (el.style.filter) {
+            el.style.filter = '';
           }
         }
+
+        // Hide any words that just exited the visible window ONCE
+        visibleIdx.forEach((oldIdx) => {
+          if (!nextVisible.has(oldIdx)) {
+            const el = wordRefs.current[oldIdx];
+            if (el) {
+              el.style.opacity = '0';
+              el.style.visibility = 'hidden';
+              el.classList.remove('is-near');
+            }
+          }
+        });
+        visibleIdx.clear();
+        nextVisible.forEach((i) => visibleIdx.add(i));
       }
       rafId = requestAnimationFrame(animate);
     };
@@ -1318,7 +1365,7 @@ export const KineticLyrics3D: React.FC<KineticLyrics3DProps> = ({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  });
+  }, [onTogglePlay, words.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleTogglePlay = () => {
     if (onTogglePlay) onTogglePlay();
@@ -1419,25 +1466,75 @@ export const KineticLyrics3D: React.FC<KineticLyrics3DProps> = ({
         <div ref={stageRef} className="kl3d-stage">
           {words.map((w, idx) => {
             const isActive = idx === activeIndex;
+            const useNeon = isActive && (w.effect === 'neon-tube' || w.isNeon);
+            const useGradientFlow = isActive && w.effect === 'gradient-flow';
+            const useGradientConic = isActive && w.effect === 'gradient-conic';
+            const usePressure = isActive && w.effect === 'text-pressure';
+            const useFuzzy = isActive && w.effect === 'fuzzy-glitch';
             return (
               <div
                 key={`${w.text}-${idx}`}
                 ref={(el) => {
                   wordRefs.current[idx] = el;
                 }}
-                className="kl3d-word-slot"
+                className={`kl3d-word-slot${isActive ? ' is-near' : ''}`}
+                data-effect={isActive ? w.effect : undefined}
                 style={{
-                  width: w.isStroke || w.isNeon ? 'clamp(420px, 80vw, 1320px)' : undefined,
-                  height: w.isNeon ? 'clamp(220px, 32vw, 420px)' : undefined,
+                  width: w.isStroke ? 'clamp(420px, 80vw, 1320px)' : undefined,
                   transform: `translate3d(${w.x}px, ${w.y}px, ${w.z}px) translate(-50%, -50%) rotateZ(${w.rotZ}deg) rotateY(${w.rotY}deg)`,
-                  pointerEvents: w.isNeon && isActive ? 'auto' : 'none',
+                  pointerEvents: usePressure ? 'auto' : 'none',
                   '--accent': w.color,
                 } as React.CSSProperties}
               >
                 {w.isStroke && isActive ? (
                   <StrokeText key={`st-${idx}-${activeIndex}`} text={w.text} strokeColor={w.color} wipeFrom={w.wipeFrom} durationMs={w.duration} />
-                ) : w.isNeon && isActive ? (
-                  <NeonLogo key={`nl-${idx}-${activeIndex}`} text={w.text} baseColor={w.color} durationMs={w.duration} />
+                ) : useNeon ? (
+                  <span className="kl3d-word-text">
+                    <NeonText
+                      text={w.text}
+                      colors={[w.color, '#ffffff', '#38bdf8']}
+                      tubes={idx % 2 === 0 ? 'outline' : 'single'}
+                      glow={Math.max(0.4, cfg.glowIntensity / 100)}
+                      flicker={0.28}
+                      intro
+                    />
+                  </span>
+                ) : useGradientFlow || useGradientConic ? (
+                  <span className="kl3d-word-text">
+                    <GradientText
+                      colors={[w.color, '#FF9FFC', '#38bdf8', '#B497CF']}
+                      variant={useGradientConic ? 'conic' : 'flow'}
+                      animationSpeed={useGradientConic ? 4.5 : 5.2}
+                      glow={Math.min(0.65, 0.35 * (cfg.glowIntensity / 100))}
+                    >
+                      {w.text}
+                    </GradientText>
+                  </span>
+                ) : usePressure ? (
+                  <span className="kl3d-word-text">
+                    <TextPressure
+                      text={w.text}
+                      textColor="#ffffff"
+                      strokeColor={w.color}
+                      stroke={cfg.glowIntensity > 20}
+                      width
+                      weight
+                      italic
+                      idle="wave"
+                    />
+                  </span>
+                ) : useFuzzy ? (
+                  <FuzzyText
+                    fontSize={120}
+                    color="#ffffff"
+                    accentColor={w.color}
+                    colorSplit={0.62}
+                    sliceSize={3}
+                    baseIntensity={0.2}
+                    fps={24}
+                  >
+                    {w.text}
+                  </FuzzyText>
                 ) : (
                   <span
                     className={`kl3d-word-text${isActive ? ` kl3d-fx-${w.effect}` : ''}`}
@@ -1446,7 +1543,7 @@ export const KineticLyrics3D: React.FC<KineticLyrics3DProps> = ({
                       textShadow: isActive
                         ? undefined
                         : wordShadowGlow > 0.05
-                          ? `0 0 ${Math.round(24 * wordShadowGlow)}px ${w.color}aa, 0 0 ${Math.round(62 * wordShadowGlow)}px ${w.color}55`
+                          ? `0 0 ${Math.round(18 * wordShadowGlow)}px ${w.color}99`
                           : 'none',
                     }}
                   >

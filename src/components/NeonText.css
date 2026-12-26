@@ -1,0 +1,126 @@
+/* React Bits <NeonText /> — crisp gas-tube sign lighting with zero WebGL churn */
+
+.rb-neon-text {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--nt-font-family);
+  font-weight: var(--nt-font-weight, 800);
+  font-style: var(--nt-font-style, normal);
+  letter-spacing: var(--nt-tracking, -0.02em);
+  line-height: 1;
+  user-select: none;
+}
+
+.rb-neon-char {
+  position: relative;
+  display: inline-block;
+  --nt-color: #b14dff;
+}
+
+.rb-neon-layer {
+  display: block;
+  line-height: 1;
+}
+
+.rb-neon-halo,
+.rb-neon-gas {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* Single solid gas tube mode */
+.rb-neon-text.is-single .rb-neon-halo {
+  color: var(--nt-color);
+  opacity: calc(0.46 * var(--nt-glow, 1));
+  filter: blur(calc(12px * var(--nt-spread, 1)));
+}
+
+.rb-neon-text.is-single .rb-neon-gas {
+  color: var(--nt-color);
+  text-shadow:
+    0 0 calc(8px * var(--nt-spread, 1)) var(--nt-color),
+    0 0 calc(22px * var(--nt-spread, 1)) var(--nt-color);
+}
+
+.rb-neon-text.is-single .rb-neon-core {
+  position: relative;
+  color: color-mix(in srgb, #ffffff calc(var(--nt-core, 0.9) * 100%), var(--nt-color));
+  text-shadow: 0 0 6px rgba(255, 255, 255, 0.72);
+}
+
+/* Outline bent-glass tube mode (great for bold lyric fonts) */
+.rb-neon-text.is-outline .rb-neon-halo {
+  color: transparent;
+  -webkit-text-stroke: calc(var(--nt-stroke-w, 0.055em) * 2.1) var(--nt-color);
+  opacity: calc(0.55 * var(--nt-glow, 1));
+  filter: blur(calc(10px * var(--nt-spread, 1)));
+}
+
+.rb-neon-text.is-outline .rb-neon-gas {
+  color: transparent;
+  -webkit-text-stroke: calc(var(--nt-stroke-w, 0.055em) * 1.15) var(--nt-color);
+  text-shadow: 0 0 calc(16px * var(--nt-spread, 1)) var(--nt-color);
+}
+
+.rb-neon-text.is-outline .rb-neon-core {
+  position: relative;
+  color: transparent;
+  -webkit-text-stroke: calc(var(--nt-stroke-w, 0.055em) * 0.45)
+    color-mix(in srgb, #ffffff calc(var(--nt-core, 0.92) * 100%), var(--nt-color));
+  filter: brightness(var(--nt-brightness, 1));
+}
+
+/* Powered off glass tubes */
+.rb-neon-text.is-off .rb-neon-halo,
+.rb-neon-text.is-off .rb-neon-gas {
+  opacity: 0;
+}
+.rb-neon-text.is-off .rb-neon-core {
+  color: rgba(255, 255, 255, 0.14);
+  -webkit-text-stroke-color: rgba(255, 255, 255, 0.18);
+  text-shadow: none;
+}
+
+/* Strike-on intro */
+.rb-neon-text.has-intro .rb-neon-char {
+  animation: rb-neon-strike 0.36s cubic-bezier(0.22, 1, 0.36, 1) var(--nt-intro-delay, 0s) both;
+}
+
+/* Subtle tube flicker */
+.rb-neon-text.has-flicker .rb-neon-char {
+  animation:
+    rb-neon-strike 0.32s cubic-bezier(0.22, 1, 0.36, 1) var(--nt-intro-delay, 0s) both,
+    rb-neon-flicker 2.8s linear calc(0.32s + var(--nt-flicker-delay, 0s)) infinite;
+}
+
+@keyframes rb-neon-strike {
+  0% {
+    opacity: 0.15;
+  }
+  28% {
+    opacity: 0.95;
+  }
+  42% {
+    opacity: 0.38;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes rb-neon-flicker {
+  0%, 19%, 21%, 62%, 64%, 100% {
+    opacity: 1;
+  }
+  20%, 63% {
+    opacity: 0.62;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rb-neon-text .rb-neon-char {
+    animation: none !important;
+  }
+}

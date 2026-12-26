@@ -83,8 +83,6 @@ export default function GooeyNav({
     <nav ref={rootRef} className={`gooey-nav gooey-nav--${size}${frame ? ' gooey-nav--framed' : ''}${className ? ` ${className}` : ''}`} style={style} aria-label="Main navigation">
       <span className="gooey-nav__pill" aria-hidden="true" />
       {hoverEffect && <span className="gooey-nav__hover" aria-hidden="true" />}
-      <span className="gooey-nav__spark gooey-nav__spark--one" aria-hidden="true" />
-      <span className="gooey-nav__spark gooey-nav__spark--two" aria-hidden="true" />
       {items.map((item, index) => (
         <button
           type="button"
@@ -99,13 +97,6 @@ export default function GooeyNav({
           onBlur={() => setHovered(null)}
         >{item.label}</button>
       ))}
-      <svg className="gooey-nav__filter" aria-hidden="true" focusable="false">
-        <filter id="gooey-nav-filter">
-          <feGaussianBlur in="SourceGraphic" stdDeviation={1 + gooeyness * 3} result="blur" />
-          <feColorMatrix in="blur" mode="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 18 -7" result="goo" />
-          <feComposite in="SourceGraphic" in2="goo" operator="atop" />
-        </filter>
-      </svg>
     </nav>
   );
 }

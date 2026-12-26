@@ -1,7 +1,7 @@
 import type { Settings } from '../types';
 
 export type ImmersiveEasing = 'cubic' | 'expo' | 'smooth';
-export type ImmersiveEffectPack = 'all' | 'clean' | 'glow' | 'glitch' | 'neon' | 'kinetic';
+export type ImmersiveEffectPack = 'all' | 'expressive' | 'clean' | 'glow' | 'glitch' | 'neon' | 'kinetic';
 export type ImmersiveColorMode = 'dynamic' | 'palette' | 'monochrome';
 export type ImmersiveBgStyle = 'studio' | 'oled' | 'aurora' | 'vignette';
 
@@ -199,12 +199,33 @@ export const EFFECT_PACK_MAP: Record<ImmersiveEffectPack, readonly string[]> = {
     'double-vision',
     'laser-scan',
     'electric-pulse',
+    'gradient-flow',
+    'gradient-conic',
+    'text-pressure',
+    'fuzzy-glitch',
+    'neon-tube',
+    'liquid-chrome',
+    'prism-shift',
+    'vapor-trail',
+    'pulse-beat',
+    'hologram-scan',
+    'split-shadow',
   ],
-  clean: ['shimmer-sweep', 'glow-pulse', 'tracking-breathe'],
-  glow: ['glow-pulse', 'aurora-flow', 'shimmer-sweep', 'laser-scan', 'echo-stack'],
-  glitch: ['glitch-flash', 'rgb-slice', 'chromatic-pop', 'double-vision', 'electric-pulse'],
-  neon: ['neon-flicker', 'hollow-neon', 'outline-ghost', 'electric-pulse', 'glow-pulse'],
-  kinetic: ['tracking-breathe', 'echo-stack', 'double-vision', 'laser-scan', 'chromatic-pop'],
+  expressive: [
+    'gradient-flow',
+    'gradient-conic',
+    'text-pressure',
+    'fuzzy-glitch',
+    'neon-tube',
+    'liquid-chrome',
+    'prism-shift',
+    'pulse-beat',
+  ],
+  clean: ['shimmer-sweep', 'gradient-flow', 'liquid-chrome', 'glow-pulse', 'tracking-breathe'],
+  glow: ['glow-pulse', 'gradient-flow', 'gradient-conic', 'aurora-flow', 'shimmer-sweep', 'laser-scan', 'pulse-beat'],
+  glitch: ['fuzzy-glitch', 'glitch-flash', 'rgb-slice', 'prism-shift', 'hologram-scan', 'double-vision', 'electric-pulse'],
+  neon: ['neon-tube', 'neon-flicker', 'hollow-neon', 'outline-ghost', 'hologram-scan', 'electric-pulse', 'glow-pulse'],
+  kinetic: ['text-pressure', 'tracking-breathe', 'pulse-beat', 'split-shadow', 'vapor-trail', 'echo-stack', 'prism-shift'],
 };
 
 const clampNum = (value: number, min: number, max: number, fallback: number) =>
@@ -213,7 +234,7 @@ const clampNum = (value: number, min: number, max: number, fallback: number) =>
 export function normalizeImmersiveConfig(raw?: Partial<ImmersiveLyricsConfig>): ImmersiveLyricsConfig {
   const r = raw ?? {};
   const validEasing: ImmersiveEasing[] = ['cubic', 'expo', 'smooth'];
-  const validPack: ImmersiveEffectPack[] = ['all', 'clean', 'glow', 'glitch', 'neon', 'kinetic'];
+  const validPack: ImmersiveEffectPack[] = ['all', 'expressive', 'clean', 'glow', 'glitch', 'neon', 'kinetic'];
   const validColor: ImmersiveColorMode[] = ['dynamic', 'palette', 'monochrome'];
   const validBg: ImmersiveBgStyle[] = ['studio', 'oled', 'aurora', 'vignette'];
 

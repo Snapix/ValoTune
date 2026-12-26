@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -329,7 +328,9 @@ class _TvShellState extends State<TvShell> {
   }
 }
 
-class _TvAmbientBackdrop extends StatefulWidget {
+/// Lightweight static/crossfading ambient backdrop for Android TV.
+/// Avoids continuous 60fps full-screen radial gradient repaints that lag TV GPUs.
+class _TvAmbientBackdrop extends StatelessWidget {
   const _TvAmbientBackdrop({
     required this.colorA,
     required this.colorB,
@@ -341,75 +342,23 @@ class _TvAmbientBackdrop extends StatefulWidget {
   final bool animate;
 
   @override
-  State<_TvAmbientBackdrop> createState() => _TvAmbientBackdropState();
-}
-
-class _TvAmbientBackdropState extends State<_TvAmbientBackdrop> with SingleTickerProviderStateMixin {
-  late final AnimationController _ctrl;
-
-  @override
-  void initState() {
-    super.initState();
-    _ctrl = AnimationController(vsync: this, duration: const Duration(seconds: 18));
-    if (widget.animate) _ctrl.repeat(reverse: true);
-  }
-
-  @override
-  void didUpdateWidget(covariant _TvAmbientBackdrop old) {
-    super.didUpdateWidget(old);
-    if (widget.animate && !_ctrl.isAnimating) {
-      _ctrl.repeat(reverse: true);
-    } else if (!widget.animate && _ctrl.isAnimating) {
-      _ctrl.stop();
-    }
-  }
-
-  @override
-  void dispose() {
-    _ctrl.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: _ctrl,
-      builder: (_, _) {
-        final t = _ctrl.value;
-        final dx = math.sin(t * math.pi * 2) * 0.14;
-        return Stack(
-          children: [
-            Positioned.fill(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: RadialGradient(
-                    center: Alignment(-0.45 + dx, -0.55),
-                    radius: 1.0,
-                    colors: [
-                      widget.colorA.withValues(alpha: 0.18),
-                      Colors.transparent,
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            Positioned.fill(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: RadialGradient(
-                    center: Alignment(0.75 - dx, 0.72),
-                    radius: 0.9,
-                    colors: [
-                      widget.colorB.withValues(alpha: 0.12),
-                      Colors.transparent,
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ],
-        );
-      },
+    return RepaintBoundary(
+      child: AnimatedContainer(
+        duration: Duration(milliseconds: animate ? 650 : 0),
+        curve: Curves.easeOutCubic,
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              colorA.withValues(alpha: 0.16),
+              Colors.transparent,
+              colorB.withValues(alpha: 0.11),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

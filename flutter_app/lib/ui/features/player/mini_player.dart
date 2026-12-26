@@ -64,6 +64,16 @@ class _MiniPlayerBarState extends State<MiniPlayerBar> {
           duration: _dragX == 0 ? const Duration(milliseconds: 280) : Duration.zero,
           curve: Curves.easeOutBack,
           transform: Matrix4.translationValues(_dragX, 0, 0),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(24),
+            boxShadow: [
+              BoxShadow(
+                color: scheme.primary.withValues(alpha: player.playing ? 0.26 : 0.10),
+                blurRadius: player.playing ? 26 : 14,
+                offset: const Offset(0, 8),
+              ),
+            ],
+          ),
           child: Material(
             color: Color.lerp(scheme.surfaceContainerHigh, scheme.primaryContainer, 0.24),
             elevation: 4,

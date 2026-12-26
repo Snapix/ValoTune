@@ -227,7 +227,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             Text('ValoTune is made by Snappy / Girish.', style: textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w700)),
             const SizedBox(height: 8),
             Text(
-              'Built independently to give listeners a clean, ad-free, expressive music experience across web, desktop, and mobile — inspired by Material 3 Expressive and ArchiveTune.',
+              'Built independently to give listeners a clean, ad-free, expressive music experience across Android, Android TV, desktop, and web.',
               style: textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
             ),
           ],

@@ -1,11 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../domain/models/song.dart';
+import '../../tv/tv_mode.dart';
 
 /// Mirrors ValoTune web's `PosterImage.tsx` with:
 /// - Full candidate fallback chain (`hiRes` -> raw -> YouTube `sddefault` -> `hqdefault` -> `mqdefault`)
-/// - Smooth animated shimmer skeleton (no jarring mock icon boxes during load)
-/// - Crisp fade-in transition once artwork arrives
+/// - On-demand shimmer skeleton that stops once artwork loads (zero idle GPU burn on Android TV!)
+/// - Memory-friendly `cacheWidth`/`cacheHeight` sizing + crisp fade-in once artwork arrives
 class SongArtwork extends StatefulWidget {
   const SongArtwork({
     super.key,
@@ -31,16 +32,25 @@ class SongArtwork extends StatefulWidget {
 }
 
 class _SongArtworkState extends State<SongArtwork> with SingleTickerProviderStateMixin {
-  late final AnimationController _shimmer;
+  AnimationController? _shimmer;
   late List<String> _candidates;
   int _idx = 0;
+  bool _loaded = false;
 
   @override
   void initState() {
     super.initState();
-    _shimmer = AnimationController(vsync: this, duration: const Duration(milliseconds: 1200))
-      ..repeat();
     _candidates = _buildCandidates();
+    if (!TvMode.isTv && _candidates.isNotEmpty) {
+      _shimmer = AnimationController(vsync: this, duration: const Duration(milliseconds: 1200))
+        ..repeat();
+    }
+  }
+
+  void _stopShimmer() {
+    if (_shimmer?.isAnimating ?? false) {
+      _shimmer!.stop();
+    }
   }
 
   @override
@@ -49,12 +59,16 @@ class _SongArtworkState extends State<SongArtwork> with SingleTickerProviderStat
     if (old.url != widget.url || old.videoId != widget.videoId) {
       _candidates = _buildCandidates();
       _idx = 0;
+      _loaded = false;
+      if (!TvMode.isTv && _candidates.isNotEmpty && _shimmer != null && !_shimmer!.isAnimating) {
+        _shimmer!.repeat();
+      }
     }
   }
 
   @override
   void dispose() {
-    _shimmer.dispose();
+    _shimmer?.dispose();
     super.dispose();
   }
 
@@ -79,10 +93,14 @@ class _SongArtworkState extends State<SongArtwork> with SingleTickerProviderStat
   }
 
   Widget _buildShimmer(ColorScheme scheme) {
+    final shimmer = _shimmer;
+    if (shimmer == null || _loaded) {
+      return ColoredBox(color: scheme.surfaceContainerHigh);
+    }
     return AnimatedBuilder(
-      animation: _shimmer,
+      animation: shimmer,
       builder: (context, _) {
-        final t = _shimmer.value;
+        final t = shimmer.value;
         return DecoratedBox(
           decoration: BoxDecoration(
             gradient: LinearGradient(
@@ -135,6 +153,8 @@ class _SongArtworkState extends State<SongArtwork> with SingleTickerProviderStat
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final activeUrl = _idx < _candidates.length ? _candidates[_idx] : '';
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    final decodePx = (widget.size * dpr).round().clamp(96, TvMode.isTv ? 480 : 720);
 
     final content = activeUrl.isEmpty
         ? _buildFallback(scheme)
@@ -142,18 +162,28 @@ class _SongArtworkState extends State<SongArtwork> with SingleTickerProviderStat
             activeUrl,
             fit: BoxFit.cover,
             gaplessPlayback: true,
+            cacheWidth: decodePx,
+            cacheHeight: decodePx,
             width: widget.expand ? double.infinity : widget.size,
             height: widget.expand ? double.infinity : widget.size,
-            headers: const {'User-Agent': 'Mozilla/5.0 ValoTune/1.0'},
+            headers: const {'User-Agent': 'Mozilla/5.0 ValoTune/1.1'},
             frameBuilder: (context, child, frame, wasSync) {
-              if (wasSync) return child;
+              if (wasSync || frame != null) {
+                if (!_loaded) {
+                  _loaded = true;
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (mounted) _stopShimmer();
+                  });
+                }
+                if (wasSync) return child;
+              }
               return Stack(
                 fit: StackFit.expand,
                 children: [
                   if (frame == null) _buildShimmer(scheme),
                   AnimatedOpacity(
                     opacity: frame == null ? 0.0 : 1.0,
-                    duration: const Duration(milliseconds: 280),
+                    duration: Duration(milliseconds: TvMode.isTv ? 120 : 280),
                     curve: Curves.easeOut,
                     child: child,
                   ),
@@ -169,6 +199,7 @@ class _SongArtworkState extends State<SongArtwork> with SingleTickerProviderStat
                 });
                 return _buildShimmer(scheme);
               }
+              _stopShimmer();
               return _buildFallback(scheme);
             },
           );

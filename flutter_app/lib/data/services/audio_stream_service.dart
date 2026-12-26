@@ -30,9 +30,10 @@ class _ResolvedStream {
 }
 
 /// Resolves playable YouTube audio streams via InnerTube (IOS 20.10.4 primary,
-/// matching ArchiveTune's multi-client strategy) and serves them to libmpv/media_kit
-/// through an in-process loopback HTTP proxy that sends required chunked `Range:`
-/// requests (fixing HTTP 403 errors from direct googlevideo URLs).
+/// ANDROID_VR & IOS 19.45.4 fallbacks, plus youtube_explode_dart) and serves them
+/// to libmpv/media_kit through a resilient loopback HTTP proxy that sends chunked
+/// `Range:` requests and auto-retries/refreshes URLs mid-stream on 403/410/resets
+/// so songs never truncate or auto-skip early.
 class AudioStreamService {
   AudioStreamService({http.Client? client})
       : _client = client ?? http.Client(),
@@ -41,6 +42,7 @@ class AudioStreamService {
   final http.Client _client;
   final YoutubeExplode _yt;
   final Map<String, _ResolvedStream> _cache = {};
+  final Set<String> _truncatedVideos = {};
 
   HttpServer? _proxyServer;
   int? _proxyPort;
@@ -50,7 +52,12 @@ class AudioStreamService {
       'com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)';
   static const _ios19Ua =
       'com.google.ios.youtube/19.45.4 (iPhone16,2; U; CPU iOS 18_1_0 like Mac OS X;)';
-  static const _chunkSize = 512 * 1024;
+  static const _androidVrUa =
+      'com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip';
+  static const _chunkSize = 256 * 1024;
+  static const _maxChunkRetries = 4;
+
+  bool consumeTruncatedFlag(String videoId) => _truncatedVideos.remove(videoId);
 
   Future<void> _ensureProxy() async {
     if (_proxyServer != null) return;
@@ -64,6 +71,7 @@ class AudioStreamService {
   }
 
   Future<String> resolveAudioUrl(String videoId, {bool forceRefresh = false}) async {
+    _truncatedVideos.remove(videoId);
     _ResolvedStream? stream = forceRefresh ? null : _cache[videoId];
     if (stream == null || !stream.isValid) {
       stream = await _resolveStream(videoId);
@@ -78,7 +86,8 @@ class AudioStreamService {
     }
 
     await _ensureProxy();
-    return 'http://127.0.0.1:$_proxyPort/stream/$videoId.${stream.ext}';
+    final nonce = forceRefresh ? '?r=${DateTime.now().millisecondsSinceEpoch}' : '';
+    return 'http://127.0.0.1:$_proxyPort/stream/$videoId.${stream.ext}$nonce';
   }
 
   Future<_ResolvedStream> _resolveStream(String videoId) async {
@@ -98,7 +107,24 @@ class AudioStreamService {
       errors.add('IOS20: $e');
     }
 
-    // 2. IOS 19.45.4 fallback
+    // 2. ANDROID_VR 1.60.19 fallback (high reliability for long sessions)
+    try {
+      return await _resolveInnerTube(
+        videoId: videoId,
+        clientName: 'ANDROID_VR',
+        clientVersion: '1.60.19',
+        clientId: '28',
+        osVersion: '12L',
+        userAgent: _androidVrUa,
+        deviceMake: 'Oculus',
+        deviceModel: 'Quest 3',
+        osName: 'Android',
+      );
+    } catch (e) {
+      errors.add('AVR: $e');
+    }
+
+    // 3. IOS 19.45.4 fallback
     try {
       return await _resolveInnerTube(
         videoId: videoId,
@@ -156,6 +182,9 @@ class AudioStreamService {
     required String clientId,
     required String osVersion,
     required String userAgent,
+    String deviceMake = 'Apple',
+    String deviceModel = 'iPhone16,2',
+    String osName = 'iPhone',
   }) async {
     final res = await _client
         .post(
@@ -172,9 +201,9 @@ class AudioStreamService {
               'client': {
                 'clientName': clientName,
                 'clientVersion': clientVersion,
-                'deviceMake': 'Apple',
-                'deviceModel': 'iPhone16,2',
-                'osName': 'iPhone',
+                'deviceMake': deviceMake,
+                'deviceModel': deviceModel,
+                'osName': osName,
                 'osVersion': osVersion,
                 'hl': 'en',
                 'gl': 'US',
@@ -318,30 +347,124 @@ class AudioStreamService {
       return;
     }
 
-    final hc = HttpClient()..connectionTimeout = const Duration(seconds: 10);
+    final hc = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 10)
+      ..idleTimeout = const Duration(seconds: 20);
+    bool clientAborted = false;
+    bool hitUnrecoverableError = false;
+    _ResolvedStream activeStream = stream;
     try {
       int pos = start;
       while (end < 0 || pos <= end) {
         final chunkEnd = end >= 0 ? math.min(end, pos + _chunkSize - 1) : pos + _chunkSize - 1;
-        final outReq = await hc.getUrl(Uri.parse(stream.url));
-        outReq.headers.set(HttpHeaders.userAgentHeader, stream.userAgent);
-        outReq.headers.set(HttpHeaders.rangeHeader, 'bytes=$pos-$chunkEnd');
-        final outRes = await outReq.close();
+        final expectedBytes = chunkEnd - pos + 1;
+        int chunkReceived = 0;
+        bool chunkSucceeded = false;
 
-        if (outRes.statusCode != 200 && outRes.statusCode != 206) {
-          debugPrint('Stream proxy chunk $pos-$chunkEnd HTTP ${outRes.statusCode} for $videoId');
+        for (int attempt = 0; attempt < _maxChunkRetries; attempt++) {
+          if (clientAborted) break;
+          try {
+            final outReq = await hc.getUrl(Uri.parse(activeStream.url));
+            outReq.headers.set(HttpHeaders.userAgentHeader, activeStream.userAgent);
+            outReq.headers.set(HttpHeaders.rangeHeader, 'bytes=${pos + chunkReceived}-$chunkEnd');
+            final outRes = await outReq.close().timeout(const Duration(seconds: 12));
+
+            if (outRes.statusCode == 403 || outRes.statusCode == 410 || attempt >= 2) {
+              if (outRes.statusCode != 200 && outRes.statusCode != 206) {
+                debugPrint('Stream proxy HTTP ${outRes.statusCode} at byte ${pos + chunkReceived} for $videoId; refreshing URL (attempt ${attempt + 1})');
+                await outRes.drain<void>().catchError((_) {});
+                final refreshed = await _resolveStream(videoId);
+                // Only swap seamlessly if byte length matches (or length unknown)
+                if (activeStream.contentLength == 0 ||
+                    refreshed.contentLength == 0 ||
+                    refreshed.contentLength == activeStream.contentLength) {
+                  activeStream = refreshed;
+                  _cache[videoId] = refreshed;
+                } else {
+                  hitUnrecoverableError = true;
+                  break;
+                }
+                await Future<void>.delayed(Duration(milliseconds: 180 * (attempt + 1)));
+                continue;
+              }
+            } else if (outRes.statusCode != 200 && outRes.statusCode != 206) {
+              debugPrint('Stream proxy chunk $pos-$chunkEnd HTTP ${outRes.statusCode} for $videoId (attempt ${attempt + 1})');
+              await outRes.drain<void>().catchError((_) {});
+              await Future<void>.delayed(Duration(milliseconds: 220 * (attempt + 1)));
+              continue;
+            }
+
+            int subReceived = 0;
+            try {
+              await for (final chunk in outRes) {
+                try {
+                  req.response.add(chunk);
+                } catch (_) {
+                  clientAborted = true;
+                  break;
+                }
+                subReceived += chunk.length;
+              }
+              if (!clientAborted) await req.response.flush();
+            } catch (_) {
+              // Mid-chunk socket reset from googlevideo — retry from exact byte offset!
+              if (clientAborted) break;
+              chunkReceived += subReceived;
+              debugPrint('Stream proxy socket drop at byte ${pos + chunkReceived} for $videoId; retrying (attempt ${attempt + 1})');
+              await Future<void>.delayed(Duration(milliseconds: 200 * (attempt + 1)));
+              continue;
+            }
+
+            chunkReceived += subReceived;
+            if (clientAborted) break;
+            if (chunkReceived >= expectedBytes || (end < 0 && subReceived < expectedBytes && subReceived > 0)) {
+              chunkSucceeded = true;
+              break;
+            }
+            if (subReceived == 0) {
+              final refreshed = await _resolveStream(videoId);
+              if (activeStream.contentLength == 0 ||
+                  refreshed.contentLength == 0 ||
+                  refreshed.contentLength == activeStream.contentLength) {
+                activeStream = refreshed;
+                _cache[videoId] = refreshed;
+              }
+              await Future<void>.delayed(Duration(milliseconds: 200 * (attempt + 1)));
+            } else {
+              // Partial chunk delivered — loop continues from pos + chunkReceived.
+              if (end < 0) {
+                chunkSucceeded = true;
+                break;
+              }
+            }
+          } catch (e) {
+            if (clientAborted) break;
+            debugPrint('Stream proxy chunk retry ${attempt + 1}/$_maxChunkRetries for $videoId: $e');
+            if (attempt == 1) {
+              try {
+                final refreshed = await _resolveStream(videoId);
+                if (activeStream.contentLength == 0 ||
+                    refreshed.contentLength == 0 ||
+                    refreshed.contentLength == activeStream.contentLength) {
+                  activeStream = refreshed;
+                  _cache[videoId] = refreshed;
+                }
+              } catch (_) {}
+            }
+            await Future<void>.delayed(Duration(milliseconds: 250 * (attempt + 1)));
+          }
+        }
+
+        if (clientAborted) break;
+        if (!chunkSucceeded || hitUnrecoverableError) {
+          if (end >= 0 && pos + chunkReceived <= end) {
+            _truncatedVideos.add(videoId);
+            debugPrint('Stream proxy truncated at ${pos + chunkReceived}/$end for $videoId');
+          }
           break;
         }
-
-        int received = 0;
-        await for (final chunk in outRes) {
-          req.response.add(chunk);
-          received += chunk.length;
-        }
-        await req.response.flush();
-        if (received == 0) break;
-        pos += received;
-        if (end < 0 && received < _chunkSize) break;
+        pos += chunkReceived;
+        if (end < 0 && chunkReceived < _chunkSize) break;
       }
     } catch (_) {
       // Client disconnected (e.g., user skipped or sought to a new position).

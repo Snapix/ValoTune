@@ -10,6 +10,7 @@ import '../../../domain/models/song.dart';
 import '../../core/widgets/expressive_motion.dart';
 import '../../core/widgets/song_artwork.dart';
 import '../../core/widgets/wavy_scrubber.dart';
+import '../../tv/tv_mode.dart';
 
 /// Faithful Flutter port of ValoTune web's `KineticLyrics.tsx` + `KineticLyrics3D.css`:
 /// - True 3D Z-depth word-by-word fly-through (`Z_STEP = 1150`, `WORD_LEAD_MS = 75`)
@@ -626,7 +627,7 @@ class _KineticLyrics3DState extends State<KineticLyrics3D> with SingleTickerProv
     final perspective = widget.settings.kl3dPerspective.clamp(300.0, 2000.0);
     final maxDist = math.max(4200.0, _zStep * 4.5);
     const distantFloor = 0.20;
-    const maxBlur = 4.0;
+    final maxBlur = TvMode.isTv ? 0.0 : 4.0;
 
     // Build visible depth-sorted word layers (back to front)
     final items = <({int idx, double dz, double relX, double relY, double relZ, double rotZ, double rotY})>[];
@@ -778,16 +779,18 @@ class _KineticLyrics3DState extends State<KineticLyrics3D> with SingleTickerProv
               child: SafeArea(
                 child: Row(
                   children: [
-                    // Glass Track Card
+                    // Glass Track Card (no clipping on word-sync badge; lightweight on Android TV)
                     Flexible(
                       child: ClipRRect(
                         borderRadius: BorderRadius.circular(18),
                         child: BackdropFilter(
-                          filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+                          filter: TvMode.isTv
+                              ? ImageFilter.blur(sigmaX: 0.01, sigmaY: 0.01)
+                              : ImageFilter.blur(sigmaX: 24, sigmaY: 24),
                           child: Container(
                             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                             decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.08),
+                              color: Colors.white.withValues(alpha: TvMode.isTv ? 0.12 : 0.08),
                               borderRadius: BorderRadius.circular(18),
                               border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
                             ),
@@ -817,51 +820,49 @@ class _KineticLyrics3DState extends State<KineticLyrics3D> with SingleTickerProv
                                           fontSize: 14,
                                         ),
                                       ),
-                                      Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Flexible(
-                                            child: Text(
-                                              widget.song.artist,
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: TextStyle(color: Colors.white.withValues(alpha: 0.65), fontSize: 12),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        widget.song.artist,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(color: Colors.white.withValues(alpha: 0.65), fontSize: 11.5),
+                                      ),
+                                      const SizedBox(height: 3),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                        decoration: BoxDecoration(
+                                          color: activeAccent.withValues(alpha: 0.22),
+                                          borderRadius: BorderRadius.circular(99),
+                                          border: Border.all(color: activeAccent.withValues(alpha: 0.5)),
+                                        ),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Container(
+                                              width: 5,
+                                              height: 5,
+                                              decoration: BoxDecoration(color: activeAccent, shape: BoxShape.circle),
                                             ),
-                                          ),
-                                          const SizedBox(width: 8),
-                                          Container(
-                                            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                                            decoration: BoxDecoration(
-                                              color: activeAccent.withValues(alpha: 0.22),
-                                              borderRadius: BorderRadius.circular(99),
-                                              border: Border.all(color: activeAccent.withValues(alpha: 0.5)),
-                                            ),
-                                            child: Row(
-                                              mainAxisSize: MainAxisSize.min,
-                                              children: [
-                                                Container(
-                                                  width: 5,
-                                                  height: 5,
-                                                  decoration: BoxDecoration(color: activeAccent, shape: BoxShape.circle),
+                                            const SizedBox(width: 4),
+                                            Flexible(
+                                              child: Text(
+                                                _hasWordLevelTiming
+                                                    ? 'WORD SYNC${widget.record?.source != null ? ' · ${widget.record!.source.toUpperCase()}' : ''}'
+                                                    : _hasTiming
+                                                        ? 'LINE SYNC'
+                                                        : 'AMBIENT',
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: const TextStyle(
+                                                  color: Colors.white,
+                                                  fontSize: 9,
+                                                  fontWeight: FontWeight.w800,
+                                                  letterSpacing: 0.5,
                                                 ),
-                                                const SizedBox(width: 4),
-                                                Text(
-                                                  _hasWordLevelTiming
-                                                      ? 'WORD SYNC${widget.record?.source != null ? ' · ${widget.record!.source.toUpperCase()}' : ''}'
-                                                      : _hasTiming
-                                                          ? 'LINE SYNC'
-                                                          : 'AMBIENT',
-                                                  style: const TextStyle(
-                                                    color: Colors.white,
-                                                    fontSize: 9,
-                                                    fontWeight: FontWeight.w800,
-                                                    letterSpacing: 0.6,
-                                                  ),
-                                                ),
-                                              ],
+                                              ),
                                             ),
-                                          ),
-                                        ],
+                                          ],
+                                        ),
                                       ),
                                     ],
                                   ),

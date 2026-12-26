@@ -634,53 +634,41 @@ class TvSquareCard extends StatelessWidget {
       semanticLabel: '$title, $subtitle',
       child: null,
       builder: (context, focused, pressed) {
-        final scale = pressed ? 0.96 : (focused ? 1.08 : 1.0);
-        return SizedBox(
-          width: width,
-          child: Column(
-            crossAxisAlignment: circular ? CrossAxisAlignment.center : CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              AnimatedScale(
-                scale: scale,
-                duration: const Duration(milliseconds: 180),
-                curve: Curves.easeOutCubic,
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 180),
-                  width: width,
-                  height: width, // Strict 1:1 aspect ratio
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(radius),
-                    border: Border.all(
-                      color: focused
-                          ? Colors.white
-                          : isActive
-                              ? s.primary
-                              : Colors.white.withValues(alpha: 0.08),
-                      width: focused ? 3.0 : (isActive ? 2.2 : 1.0),
+        final scale = pressed ? 0.96 : (focused ? 1.06 : 1.0);
+        return RepaintBoundary(
+          child: SizedBox(
+            width: width,
+            child: Column(
+              crossAxisAlignment: circular ? CrossAxisAlignment.center : CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                AnimatedScale(
+                  scale: scale,
+                  duration: const Duration(milliseconds: 130),
+                  curve: Curves.easeOutCubic,
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 130),
+                    width: width,
+                    height: width, // Strict 1:1 aspect ratio
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(radius),
+                      border: Border.all(
+                        color: focused
+                            ? Colors.white
+                            : isActive
+                                ? s.primary
+                                : Colors.white.withValues(alpha: 0.08),
+                        width: focused ? 2.6 : (isActive ? 2.0 : 1.0),
+                      ),
+                      boxShadow: focused
+                          ? [
+                              BoxShadow(
+                                color: s.primary.withValues(alpha: 0.38),
+                                blurRadius: 12,
+                              ),
+                            ]
+                          : null,
                     ),
-                    boxShadow: focused
-                        ? [
-                            BoxShadow(
-                              color: s.primary.withValues(alpha: 0.48),
-                              blurRadius: 24,
-                              spreadRadius: 1,
-                              offset: const Offset(0, 8),
-                            ),
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.55),
-                              blurRadius: 16,
-                              offset: const Offset(0, 10),
-                            ),
-                          ]
-                        : [
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.28),
-                              blurRadius: 10,
-                              offset: const Offset(0, 4),
-                            ),
-                          ],
-                  ),
                   clipBehavior: Clip.antiAlias,
                   child: Stack(
                     fit: StackFit.expand,
@@ -765,6 +753,7 @@ class TvSquareCard extends StatelessWidget {
                 ),
               ),
             ],
+          ),
           ),
         );
       },

@@ -421,7 +421,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               onChanged: (v) { if (v != null) set(s.copyWith(defaultPlayerView: v)); },
             ),
           ),
-          _switch('Dynamic album colors', 'ArchiveTune-style artwork color tint in player', s.dynamicPlayerColors, (v) => set(s.copyWith(dynamicPlayerColors: v))),
+          _switch('Dynamic album colors', 'Adapt player colors smoothly from album artwork', s.dynamicPlayerColors, (v) => set(s.copyWith(dynamicPlayerColors: v))),
+          _switch('Android Auto live lyrics', 'Show synced lyric lines in Android Auto Now Playing', s.androidAutoLyrics, (v) => set(s.copyWith(androidAutoLyrics: v))),
           _switch('Compact mini player', 'Shorter bottom mini player bar', s.compactPlayer, (v) => set(s.copyWith(compactPlayer: v))),
           _switch('Keep screen awake', 'Prefer keeping display active during playback', s.keepScreenAwake, (v) => set(s.copyWith(keepScreenAwake: v))),
         ] else if (id == 'playback') ...[

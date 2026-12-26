@@ -38,8 +38,43 @@ class AppViewModel extends ChangeNotifier {
     player.autoplay = _settings.autoplay;
     player.skipUnavailable = _settings.skipUnavailable;
     player.resumeQueue = _settings.resumeQueue;
-    player.audioHandler?.stopOnTaskRemoved = _settings.stopOnTaskRemoved;
     player.setSleepAtEnd(_settings.sleepTimer == 'end');
+
+    final handler = player.audioHandler;
+    if (handler != null) {
+      handler.stopOnTaskRemoved = _settings.stopOnTaskRemoved;
+      handler.autoLyricsEnabled = _settings.androidAutoLyrics;
+      handler.isLikedProvider = (vid) => likedIds.contains(vid);
+      handler.onToggleLikeById = (vid) {
+        final song = player.current?.videoId == vid
+            ? player.current
+            : (_liked.where((s) => s.videoId == vid).firstOrNull ??
+                _recent.where((s) => s.videoId == vid).firstOrNull);
+        if (song != null) unawaited(toggleLike(song));
+      };
+      handler.onAutoLyricsChanged = (enabled) {
+        unawaited(updateSettings(_settings.copyWith(androidAutoLyrics: enabled)));
+      };
+      handler.onGetLikedSongs = () => _liked;
+      handler.onGetRecentSongs = () => _recent;
+      handler.onGetPlaylists = () => _playlists;
+      handler.onSearchSongs = (query) async {
+        final res = await musicApi.search(query);
+        return res.songs;
+      };
+      handler.onGetHomeSongs = () async {
+        if (_homeSections == null || _homeSections!.isEmpty) {
+          await loadHome();
+        }
+        final flat = <Song>[];
+        for (final sec in _homeSections ?? const <HomeSection>[]) {
+          for (final s in sec.songs) {
+            if (!flat.any((x) => x.videoId == s.videoId)) flat.add(s);
+          }
+        }
+        return flat;
+      };
+    }
   }
 
   late AppSettings _settings;
@@ -132,6 +167,7 @@ class AppViewModel extends ChangeNotifier {
     _player?.skipUnavailable = next.skipUnavailable;
     _player?.resumeQueue = next.resumeQueue;
     _player?.audioHandler?.stopOnTaskRemoved = next.stopOnTaskRemoved;
+    _player?.audioHandler?.autoLyricsEnabled = next.androidAutoLyrics;
     if (!next.resumeQueue) {
       await storage.clearResumeQueue();
     }
@@ -160,10 +196,33 @@ class AppViewModel extends ChangeNotifier {
     }
   }
 
+  String _carLyricsSongId = '';
+
   void recordPlayed(Song song) {
-    if (!_settings.saveListeningHistory) return;
-    _recent = [song, ..._recent.where((s) => s.videoId != song.videoId)].take(50).toList();
-    storage.saveRecent(_recent);
+    if (_settings.saveListeningHistory) {
+      _recent = [song, ..._recent.where((s) => s.videoId != song.videoId)].take(50).toList();
+      storage.saveRecent(_recent);
+    }
+    // Pre-fetch word/line-synced lyrics in the background so Android Auto gets live
+    // synced lyrics even when the Flutter player UI is minimized or not open!
+    if (_player?.audioHandler != null && song.videoId != _carLyricsSongId) {
+      _carLyricsSongId = song.videoId;
+      unawaited(
+        lyricsService.fetchLyrics(
+          song,
+          provider: _settings.lyricsProvider,
+          onUpgrade: (upgraded) {
+            if (_player?.current?.videoId == song.videoId) {
+              _player?.syncLyricsToCar(upgraded);
+            }
+          },
+        ).then((rec) {
+          if (_player?.current?.videoId == song.videoId) {
+            _player?.syncLyricsToCar(rec);
+          }
+        }).catchError((_) {}),
+      );
+    }
     notifyListeners();
   }
 

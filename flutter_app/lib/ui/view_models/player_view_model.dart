@@ -9,6 +9,7 @@ import '../../data/services/background_audio_handler.dart';
 import '../../data/services/mpv_ipc_backend.dart';
 import '../../data/services/storage_service.dart';
 import '../../data/services/yt_iframe_backend.dart';
+import '../../domain/models/lyrics.dart';
 import '../../domain/models/song.dart';
 
 class PlayerViewModel extends ChangeNotifier {
@@ -81,10 +82,14 @@ class PlayerViewModel extends ChangeNotifier {
   void setSleepAtEnd(bool v) => _sleepAtEnd = v;
 
   int _loadEpoch = 0;
+  int _handledEndEpoch = -1;
+  int _streamRecoveryAttempts = 0;
   int _consecutiveFailures = 0;
+  bool _recoveringStream = false;
   DateTime _lastPersist = DateTime.fromMillisecondsSinceEpoch(0);
   double _lastAudibleVolume = 70;
   bool _disposed = false;
+  int _lastSyncedQueueHash = 0;
 
   void _init() {
     final settings = _storage.loadSettings();
@@ -96,6 +101,7 @@ class PlayerViewModel extends ChangeNotifier {
     final handler = audioHandler;
     if (handler != null) {
       handler.isPlayingProvider = () => _playing;
+      handler.isShuffledProvider = () => _shuffled;
       handler.onPlay = () {
         if (!_playing) unawaited(togglePlay());
       };
@@ -106,6 +112,12 @@ class PlayerViewModel extends ChangeNotifier {
       handler.onSkipNext = () => unawaited(next());
       handler.onSkipPrevious = () => unawaited(previous());
       handler.onSeekTo = (pos) => unawaited(seek(pos));
+      handler.onToggleShuffle = toggleShuffle;
+      handler.onPlaySong = (song, {list}) => play(song, list: list);
+      handler.onPlayQueueIndex = playQueueIndex;
+      handler.onRemoveQueueIndex = removeQueueIndex;
+      handler.onEnqueueSong = (song) => enqueue([song]);
+      handler.onGetQueue = () => _queue;
     }
 
     if (_isLinux) {
@@ -134,7 +146,7 @@ class PlayerViewModel extends ChangeNotifier {
       }));
       _subs.add(_mpvIpc.completedStream.listen((done) {
         if (_disposed || _useYt || !done) return;
-        _handleTrackEnded();
+        _handlePotentialTrackEnd();
       }));
       _ytInitFuture = _yt.init();
       unawaited(_ytInitFuture!.then((ok) {
@@ -173,10 +185,18 @@ class PlayerViewModel extends ChangeNotifier {
         _subs.add(p.stream.error.listen((err) {
           if (_disposed || _useYt) return;
           debugPrint('media_kit error: $err');
+          // Attempt seamless recovery instead of letting mid-song playback silently end or skip.
+          final msg = err.toLowerCase();
+          if (!_loading &&
+              !_recoveringStream &&
+              _current != null &&
+              (msg.contains('http') || msg.contains('open') || msg.contains('stream') || msg.contains('io') || msg.contains('eof') || msg.contains('network'))) {
+            unawaited(_recoverStreamAtCurrentPosition());
+          }
         }));
         _subs.add(p.stream.completed.listen((done) {
           if (_disposed || _useYt || !done) return;
-          _handleTrackEnded();
+          _handlePotentialTrackEnd();
         }));
       } catch (e) {
         debugPrint('Audio backend initialization warning: $e');
@@ -261,7 +281,7 @@ class PlayerViewModel extends ChangeNotifier {
         } else if (st == 0) {
           _loading = false;
           _playing = false;
-          _handleTrackEnded();
+          _handlePotentialTrackEnd();
         }
       case 'error':
         debugPrint('YT IFrame error code=${evt.code} for ${evt.videoId}');
@@ -284,6 +304,9 @@ class PlayerViewModel extends ChangeNotifier {
     final song = _queue.isNotEmpty ? _queue[_index.clamp(0, _queue.length - 1)] : null;
     if (song == null) return;
     final epoch = ++_loadEpoch;
+    _handledEndEpoch = -1;
+    _streamRecoveryAttempts = 0;
+    _recoveringStream = false;
     _current = song;
     _loading = true;
     _mpvFallbackActive = false;
@@ -322,9 +345,10 @@ class PlayerViewModel extends ChangeNotifier {
     required int epoch,
     required bool playNow,
     Duration? startAt,
+    bool forceRefresh = false,
   }) async {
     try {
-      final url = await _streamService.resolveAudioUrl(song.videoId);
+      final url = await _streamService.resolveAudioUrl(song.videoId, forceRefresh: forceRefresh);
       if (_disposed || epoch != _loadEpoch) return;
       if (_isLinux) {
         final ok = await _mpvIpc.open(url, play: playNow, volume: _volume, startAt: startAt);
@@ -341,12 +365,14 @@ class PlayerViewModel extends ChangeNotifier {
       }
       _consecutiveFailures = 0;
       _loading = false;
+      _recoveringStream = false;
       notifyListeners();
     } catch (e) {
       if (_disposed || epoch != _loadEpoch) return;
       debugPrint('Playback load error for ${song.videoId}: $e');
       _loading = false;
       _playing = false;
+      _recoveringStream = false;
       _consecutiveFailures += 1;
       notifyListeners();
       if (skipUnavailable && _queue.length > 1 && _consecutiveFailures < _queue.length) {
@@ -356,6 +382,37 @@ class PlayerViewModel extends ChangeNotifier {
         onMessage('Unable to stream this track right now.');
       }
     }
+  }
+
+  /// Recovers seamlessly from a premature EOF or mid-song HTTP drop without auto-skipping.
+  Future<void> _recoverStreamAtCurrentPosition() async {
+    final song = _current;
+    if (_disposed || song == null || _recoveringStream) return;
+    if (_streamRecoveryAttempts >= 3) {
+      debugPrint('Stream recovery exhausted for ${song.videoId}');
+      _handleTrackEnded();
+      return;
+    }
+    _recoveringStream = true;
+    _streamRecoveryAttempts += 1;
+    final resumeAt = _position;
+    final epoch = ++_loadEpoch;
+    _handledEndEpoch = -1;
+    _loading = true;
+    notifyListeners();
+
+    final backoffMs = 350 * _streamRecoveryAttempts;
+    debugPrint('Recovering premature stream end for ${song.videoId} at ${resumeAt.inSeconds}s (attempt $_streamRecoveryAttempts/3)');
+    await Future<void>.delayed(Duration(milliseconds: backoffMs));
+    if (_disposed || epoch != _loadEpoch) return;
+
+    await _loadWithMpv(
+      song,
+      epoch: epoch,
+      playNow: true,
+      startAt: resumeAt,
+      forceRefresh: true,
+    );
   }
 
   Future<void> togglePlay() async {
@@ -489,6 +546,28 @@ class PlayerViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Reorders the queue using an already-adjusted target index (matching `onReorderItem`).
+  void moveQueueItem(int oldIndex, int newIndex) {
+    if (oldIndex < 0 || oldIndex >= _queue.length) return;
+    final target = newIndex.clamp(0, _queue.length - 1);
+    if (target == oldIndex) return;
+
+    final nextQueue = [..._queue];
+    final moved = nextQueue.removeAt(oldIndex);
+    nextQueue.insert(target, moved);
+
+    if (_index == oldIndex) {
+      _index = target;
+    } else if (oldIndex < _index && target >= _index) {
+      _index -= 1;
+    } else if (oldIndex > _index && target <= _index) {
+      _index += 1;
+    }
+    _queue = nextQueue;
+    _persistResume();
+    notifyListeners();
+  }
+
   void clearQueue() {
     if (_current == null) {
       _queue = [];
@@ -547,6 +626,24 @@ class PlayerViewModel extends ChangeNotifier {
     }
   }
 
+  void _handlePotentialTrackEnd() {
+    if (_disposed || _loading || _recoveringStream) return;
+    if (_handledEndEpoch == _loadEpoch) return;
+
+    final song = _current;
+    final wasTruncated = song != null && _streamService.consumeTruncatedFlag(song.videoId);
+    final isPrematureEof = _duration.inSeconds > 15 &&
+        _position < _duration - const Duration(seconds: 6);
+
+    if ((wasTruncated || isPrematureEof) && song != null && !_useYt) {
+      unawaited(_recoverStreamAtCurrentPosition());
+      return;
+    }
+
+    _handledEndEpoch = _loadEpoch;
+    _handleTrackEnded();
+  }
+
   void _handleTrackEnded() {
     if (_sleepAtEnd) {
       _sleepAtEnd = false;
@@ -584,6 +681,10 @@ class PlayerViewModel extends ChangeNotifier {
     super.notifyListeners();
   }
 
+  void syncLyricsToCar(LyricsRecord? record) {
+    audioHandler?.syncLyricsRecord(record);
+  }
+
   void _syncBackgroundHandler() {
     final handler = audioHandler;
     if (handler == null || _disposed) return;
@@ -593,10 +694,15 @@ class PlayerViewModel extends ChangeNotifier {
       _lastSyncedSongId = songId;
       handler.syncSong(song, duration: _duration > Duration.zero ? _duration : null);
     }
+    final qHash = Object.hash(_index, Object.hashAll(_queue.map((s) => s.videoId)));
+    if (qHash != _lastSyncedQueueHash) {
+      _lastSyncedQueueHash = qHash;
+      handler.syncQueue(_queue, currentIndex: _index);
+    }
     final now = DateTime.now();
     if (_playing != _lastSyncedPlaying ||
         _loading != _lastSyncedLoading ||
-        now.difference(_lastSyncedPosAt).inMilliseconds >= 900) {
+        now.difference(_lastSyncedPosAt).inMilliseconds >= 750) {
       _lastSyncedPlaying = _playing;
       _lastSyncedLoading = _loading;
       _lastSyncedPosAt = now;

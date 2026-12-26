@@ -169,9 +169,9 @@ class _FullscreenPlayerScreenState extends State<FullscreenPlayerScreen>
         child: SafeArea(
           child: Column(
             children: [
-              // ArchiveTune V11Header
+              // Header with 4-tab view switcher: Player | Lyrics | 3D | Queue
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                 child: Row(
                   children: [
                     IconButton.filledTonal(
@@ -183,26 +183,33 @@ class _FullscreenPlayerScreenState extends State<FullscreenPlayerScreen>
                       icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 26),
                       onPressed: () => Navigator.of(context).pop(),
                     ),
-                    const Spacer(),
-                    SegmentedButton<String>(
-                      segments: const [
-                        ButtonSegment(value: 'player', label: Text('Player')),
-                        ButtonSegment(value: 'lyrics', label: Text('Lyrics')),
-                        ButtonSegment(value: 'lyrics3d', label: Text('3D')),
-                      ],
-                      selected: {_view},
-                      showSelectedIcon: false,
-                      onSelectionChanged: (s) => setState(() => _view = s.first),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Center(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: _PlayerTabBar(
+                            selected: _view,
+                            queueCount: player.queue.length,
+                            scheme: scheme,
+                            onChanged: (v) => setState(() => _view = v),
+                          ),
+                        ),
+                      ),
                     ),
-                    const Spacer(),
+                    const SizedBox(width: 8),
                     IconButton.filledTonal(
-                      tooltip: 'Queue',
+                      tooltip: 'Share track',
                       style: IconButton.styleFrom(
                         backgroundColor: scheme.surfaceContainerHigh.withValues(alpha: 0.65),
                         foregroundColor: scheme.onSurface,
                       ),
-                      icon: const Icon(Icons.queue_music_rounded),
-                      onPressed: () => _showQueueSheet(context, player, scheme),
+                      icon: const Icon(Icons.share_outlined, size: 20),
+                      onPressed: () => SharePlus.instance.share(
+                        ShareParams(
+                          text: '${song.name} — ${song.artist}\nhttps://music.youtube.com/watch?v=${song.videoId}',
+                        ),
+                      ),
                     ),
                   ],
                 ),
@@ -220,29 +227,51 @@ class _FullscreenPlayerScreenState extends State<FullscreenPlayerScreen>
                             flex: 5,
                             child: Padding(
                               padding: const EdgeInsets.fromLTRB(4, 4, 24, 16),
-                              child: LyricsPanel(
-                                record: _lyrics,
-                                loading: _lyricsLoading,
-                                error: _lyricsError,
-                                currentSeconds: player.position.inMilliseconds / 1000.0,
-                                isPlaying: player.playing,
-                                syncOffsetMs: appVm.settings.lyricsSyncOffset,
-                                autoScroll: appVm.settings.lyricsAutoScroll,
-                                fontSize: appVm.settings.lyricsFontSize,
-                                alignment: appVm.settings.lyricsAlignment,
-                                reduceMotion: appVm.settings.reduceMotion,
-                                wordSyncEnabled: appVm.settings.lyricsWordSync,
-                                blurEnabled: appVm.settings.lyricsBlurEnabled,
-                                onSeek: (sec) => player.seek(Duration(milliseconds: (sec * 1000).round())),
-                                onRetry: () => _loadLyrics(song, appVm, bypassCache: true),
-                                scheme: scheme,
+                              child: AnimatedSwitcher(
+                                duration: Duration(milliseconds: appVm.settings.reduceMotion ? 0 : 280),
+                                transitionBuilder: (child, anim) => FadeTransition(
+                                  opacity: anim,
+                                  child: SlideTransition(
+                                    position: Tween(begin: const Offset(0.03, 0), end: Offset.zero).animate(anim),
+                                    child: child,
+                                  ),
+                                ),
+                                child: _view == 'queue'
+                                    ? _buildQueueTab(context, player, scheme)
+                                    : LyricsPanel(
+                                        key: const ValueKey('wide-lyrics'),
+                                        record: _lyrics,
+                                        loading: _lyricsLoading,
+                                        error: _lyricsError,
+                                        currentSeconds: player.position.inMilliseconds / 1000.0,
+                                        isPlaying: player.playing,
+                                        syncOffsetMs: appVm.settings.lyricsSyncOffset,
+                                        autoScroll: appVm.settings.lyricsAutoScroll,
+                                        fontSize: appVm.settings.lyricsFontSize,
+                                        alignment: appVm.settings.lyricsAlignment,
+                                        reduceMotion: appVm.settings.reduceMotion,
+                                        wordSyncEnabled: appVm.settings.lyricsWordSync,
+                                        blurEnabled: appVm.settings.lyricsBlurEnabled,
+                                        onSeek: (sec) => player.seek(Duration(milliseconds: (sec * 1000).round())),
+                                        onRetry: () => _loadLyrics(song, appVm, bypassCache: true),
+                                        scheme: scheme,
+                                      ),
                               ),
                             ),
                           ),
                         ],
                       )
                     : AnimatedSwitcher(
-                        duration: const Duration(milliseconds: 280),
+                        duration: Duration(milliseconds: appVm.settings.reduceMotion ? 0 : 280),
+                        switchInCurve: Curves.easeOutCubic,
+                        switchOutCurve: Curves.easeInCubic,
+                        transitionBuilder: (child, anim) => FadeTransition(
+                          opacity: anim,
+                          child: SlideTransition(
+                            position: Tween(begin: const Offset(0, 0.035), end: Offset.zero).animate(anim),
+                            child: child,
+                          ),
+                        ),
                         child: _view == 'lyrics'
                             ? LyricsPanel(
                                 key: const ValueKey('lyrics'),
@@ -262,7 +291,9 @@ class _FullscreenPlayerScreenState extends State<FullscreenPlayerScreen>
                                 onRetry: () => _loadLyrics(song, appVm, bypassCache: true),
                                 scheme: scheme,
                               )
-                            : _buildPlayerColumn(context, player, appVm, song, scheme, isLiked, isInPlaylist),
+                            : _view == 'queue'
+                                ? _buildQueueTab(context, player, scheme)
+                                : _buildPlayerColumn(context, player, appVm, song, scheme, isLiked, isInPlaylist),
                       ),
               ),
             ],
@@ -292,13 +323,29 @@ class _FullscreenPlayerScreenState extends State<FullscreenPlayerScreen>
           constraints: const BoxConstraints(maxWidth: 420),
           child: Column(
             children: [
-              // ArchiveTune V11ArtworkStage: rotating Cookie12 halo + swipeable morphing art card
+              // Ambient glowing aura + rotating Cookie12 halo + swipeable morphing art card
               SizedBox(
                 width: 340,
                 height: 340,
                 child: Stack(
                   alignment: Alignment.center,
                   children: [
+                    AnimatedContainer(
+                      duration: const Duration(milliseconds: 600),
+                      curve: Curves.easeOutCubic,
+                      width: player.playing ? 320 : 250,
+                      height: player.playing ? 320 : 250,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        boxShadow: [
+                          BoxShadow(
+                            color: scheme.primary.withValues(alpha: player.playing ? 0.34 : 0.14),
+                            blurRadius: player.playing ? 76 : 42,
+                            spreadRadius: player.playing ? 8 : 0,
+                          ),
+                        ],
+                      ),
+                    ),
                     AnimatedBuilder(
                       animation: _haloSpin,
                       builder: (context, _) {
@@ -575,55 +622,122 @@ class _FullscreenPlayerScreenState extends State<FullscreenPlayerScreen>
     );
   }
 
-  void _showQueueSheet(BuildContext context, PlayerViewModel player, ColorScheme scheme) {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      builder: (ctx) => DraggableScrollableSheet(
-        expand: false,
-        initialChildSize: 0.6,
-        maxChildSize: 0.9,
-        builder: (_, ctrl) => Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
-              child: Row(
+  Widget _buildQueueTab(BuildContext context, PlayerViewModel player, ColorScheme scheme) {
+    final textTheme = Theme.of(context).textTheme;
+    final queue = player.queue;
+    return Column(
+      key: const ValueKey('queue-tab'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 6, 16, 10),
+          child: Row(
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Up next (${player.queue.length})', style: Theme.of(ctx).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
-                  const Spacer(),
-                  TextButton.icon(
-                    onPressed: () {
-                      player.clearQueue();
-                      Navigator.pop(ctx);
-                    },
-                    icon: const Icon(Icons.clear_all_rounded, size: 18),
-                    label: const Text('Clear'),
+                  Text(
+                    'Up next',
+                    style: textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
+                  ),
+                  Text(
+                    '${queue.length} track${queue.length == 1 ? '' : 's'} · drag handle to reorder',
+                    style: textTheme.labelMedium?.copyWith(color: scheme.onSurfaceVariant),
                   ),
                 ],
               ),
-            ),
-            Expanded(
-              child: ListView.builder(
-                controller: ctrl,
-                itemCount: player.queue.length,
-                itemBuilder: (_, i) {
-                  final s = player.queue[i];
-                  return SongTile(
-                    song: s,
-                    isActive: i == player.index,
-                    isPlaying: player.playing && i == player.index,
-                    onTap: () => player.playQueueIndex(i),
-                    trailing: IconButton(
-                      icon: Icon(Icons.close_rounded, size: 18, color: scheme.onSurfaceVariant),
-                      onPressed: () => player.removeQueueIndex(i),
-                    ),
-                  );
-                },
+              const Spacer(),
+              IconButton.filledTonal(
+                tooltip: 'Shuffle queue',
+                style: player.shuffled
+                    ? IconButton.styleFrom(
+                        backgroundColor: scheme.primary,
+                        foregroundColor: scheme.onPrimary,
+                      )
+                    : null,
+                icon: const Icon(Icons.shuffle_rounded, size: 20),
+                onPressed: player.toggleShuffle,
               ),
-            ),
-          ],
+              const SizedBox(width: 6),
+              TextButton.icon(
+                onPressed: queue.length <= 1 ? null : player.clearQueue,
+                icon: const Icon(Icons.clear_all_rounded, size: 18),
+                label: const Text('Clear'),
+              ),
+            ],
+          ),
         ),
-      ),
+        Expanded(
+          child: queue.isEmpty
+              ? Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.queue_music_rounded, size: 48, color: scheme.onSurfaceVariant.withValues(alpha: 0.5)),
+                      const SizedBox(height: 10),
+                      Text('Your queue is empty.', style: textTheme.titleMedium?.copyWith(color: scheme.onSurfaceVariant)),
+                    ],
+                  ),
+                )
+              : ReorderableListView.builder(
+                  buildDefaultDragHandles: false,
+                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 24),
+                  itemCount: queue.length,
+                  onReorderItem: (oldIndex, newIndex) => player.moveQueueItem(oldIndex, newIndex),
+                  proxyDecorator: (child, index, animation) => Material(
+                    color: scheme.surfaceContainerHigh,
+                    elevation: 8,
+                    borderRadius: BorderRadius.circular(16),
+                    child: child,
+                  ),
+                  itemBuilder: (_, i) {
+                    final s = queue[i];
+                    final isActive = i == player.index;
+                    return Container(
+                      key: ValueKey('qitem-${s.videoId}-$i'),
+                      margin: const EdgeInsets.symmetric(vertical: 2),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(16),
+                        border: isActive
+                            ? Border.all(color: scheme.primary.withValues(alpha: 0.45), width: 1.2)
+                            : null,
+                        boxShadow: isActive
+                            ? [
+                                BoxShadow(
+                                  color: scheme.primary.withValues(alpha: 0.14),
+                                  blurRadius: 16,
+                                ),
+                              ]
+                            : null,
+                      ),
+                      child: SongTile(
+                        song: s,
+                        isActive: isActive,
+                        isPlaying: player.playing && isActive,
+                        onTap: () => player.playQueueIndex(i),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            IconButton(
+                              tooltip: 'Remove from queue',
+                              icon: Icon(Icons.close_rounded, size: 18, color: scheme.onSurfaceVariant),
+                              onPressed: () => player.removeQueueIndex(i),
+                            ),
+                            ReorderableDragStartListener(
+                              index: i,
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+                                child: Icon(Icons.drag_handle_rounded, color: scheme.onSurfaceVariant),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+        ),
+      ],
     );
   }
 
@@ -721,6 +835,74 @@ class _FullscreenPlayerScreenState extends State<FullscreenPlayerScreen>
             }),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Animated 4-tab pill bar (`Player | Lyrics | 3D | Queue`) with subtle active glow.
+class _PlayerTabBar extends StatelessWidget {
+  const _PlayerTabBar({
+    required this.selected,
+    required this.queueCount,
+    required this.scheme,
+    required this.onChanged,
+  });
+
+  final String selected;
+  final int queueCount;
+  final ColorScheme scheme;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final tabs = [
+      ('player', 'Player'),
+      ('lyrics', 'Lyrics'),
+      ('lyrics3d', '3D'),
+      ('queue', queueCount > 0 ? 'Queue ($queueCount)' : 'Queue'),
+    ];
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerHigh.withValues(alpha: 0.62),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.25)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: tabs.map((tab) {
+          final active = selected == tab.$1;
+          return GestureDetector(
+            onTap: () => onChanged(tab.$1),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeOutCubic,
+              padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
+              decoration: BoxDecoration(
+                color: active ? scheme.primary : Colors.transparent,
+                borderRadius: BorderRadius.circular(999),
+                boxShadow: active
+                    ? [
+                        BoxShadow(
+                          color: scheme.primary.withValues(alpha: 0.36),
+                          blurRadius: 12,
+                          offset: const Offset(0, 3),
+                        ),
+                      ]
+                    : null,
+              ),
+              child: Text(
+                tab.$2,
+                style: TextStyle(
+                  color: active ? scheme.onPrimary : scheme.onSurfaceVariant,
+                  fontWeight: active ? FontWeight.w800 : FontWeight.w600,
+                  fontSize: 12.5,
+                ),
+              ),
+            ),
+          );
+        }).toList(),
       ),
     );
   }

@@ -21,6 +21,7 @@ class AppSettings {
     this.showRecentlyPlayed = true,
     this.showArtworkInLists = true,
     this.stopOnTaskRemoved = false,
+    this.androidAutoLyrics = true,
     this.lyricsProvider = 'auto',
     this.sleepTimer = 'off',
     this.skipUnavailable = true,
@@ -78,6 +79,7 @@ class AppSettings {
   final bool showRecentlyPlayed;
   final bool showArtworkInLists;
   final bool stopOnTaskRemoved;
+  final bool androidAutoLyrics;
   final String lyricsProvider;
   final String sleepTimer; // off | 15 | 30 | 60 | end
   final bool skipUnavailable;
@@ -186,6 +188,7 @@ class AppSettings {
     bool? showRecentlyPlayed,
     bool? showArtworkInLists,
     bool? stopOnTaskRemoved,
+    bool? androidAutoLyrics,
     String? lyricsProvider,
     String? sleepTimer,
     bool? skipUnavailable,
@@ -242,6 +245,7 @@ class AppSettings {
         showRecentlyPlayed: showRecentlyPlayed ?? this.showRecentlyPlayed,
         showArtworkInLists: showArtworkInLists ?? this.showArtworkInLists,
         stopOnTaskRemoved: stopOnTaskRemoved ?? this.stopOnTaskRemoved,
+        androidAutoLyrics: androidAutoLyrics ?? this.androidAutoLyrics,
         lyricsProvider: lyricsProvider ?? this.lyricsProvider,
         sleepTimer: sleepTimer ?? this.sleepTimer,
         skipUnavailable: skipUnavailable ?? this.skipUnavailable,
@@ -299,6 +303,7 @@ class AppSettings {
         'showRecentlyPlayed': showRecentlyPlayed,
         'showArtworkInLists': showArtworkInLists,
         'stopOnTaskRemoved': stopOnTaskRemoved,
+        'androidAutoLyrics': androidAutoLyrics,
         'lyricsProvider': lyricsProvider,
         'sleepTimer': sleepTimer,
         'skipUnavailable': skipUnavailable,
@@ -360,6 +365,7 @@ class AppSettings {
       showRecentlyPlayed: b('showRecentlyPlayed', true),
       showArtworkInLists: b('showArtworkInLists', true),
       stopOnTaskRemoved: b('stopOnTaskRemoved', false),
+      androidAutoLyrics: b('androidAutoLyrics', true),
       lyricsProvider: s('lyricsProvider', 'auto'),
       sleepTimer: const {'off', '15', '30', '60', 'end'}.contains(json['sleepTimer']) ? json['sleepTimer'] as String : 'off',
       skipUnavailable: b('skipUnavailable', true),

@@ -1,7 +1,8 @@
 import 'dart:math' as math;
+import 'dart:ui';
 
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import 'features/artist/artist_screen.dart';
@@ -30,13 +31,23 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
   @override
   void initState() {
     super.initState();
-    _ambient = AnimationController(vsync: this, duration: const Duration(seconds: 18))..repeat();
+    _ambient = AnimationController(vsync: this, duration: const Duration(seconds: 22));
     final appVm = context.read<AppViewModel>();
+    if (appVm.settings.ambientBackground && !appVm.settings.reduceMotion) {
+      _ambient.repeat();
+    }
     appVm.onToast = (msg) {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
         ..clearSnackBars()
-        ..showSnackBar(SnackBar(content: Text(msg), duration: const Duration(seconds: 2)));
+        ..showSnackBar(
+          SnackBar(
+            behavior: SnackBarBehavior.floating,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            content: Text(msg),
+            duration: const Duration(seconds: 2),
+          ),
+        );
     };
   }
 
@@ -126,15 +137,20 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
       return const OnboardingScreen();
     }
 
-    final player = context.watch<PlayerViewModel>();
+    // Only rebuild shell when hasSong or playing changes — never on 4Hz position ticks!
+    final hasSong = context.select<PlayerViewModel, bool>((p) => p.current != null);
+    final isPlaying = context.select<PlayerViewModel, bool>((p) => p.playing);
+
     final baseScheme = Theme.of(context).colorScheme;
     final artScheme = appVm.playerArtScheme;
     final activeScheme = (artScheme != null && artScheme.brightness == baseScheme.brightness)
         ? artScheme
         : baseScheme;
     final idx = appVm.tabIndex;
+    final glowFactor = appVm.settings.glowFactor;
+    final ambientOn = appVm.settings.ambientBackground && !appVm.settings.amoledBlack && glowFactor > 0.02;
 
-    if (appVm.settings.ambientBackground && !appVm.settings.reduceMotion) {
+    if (ambientOn && !appVm.settings.reduceMotion) {
       if (!_ambient.isAnimating) _ambient.repeat();
     } else if (_ambient.isAnimating) {
       _ambient.stop();
@@ -174,7 +190,7 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
                 transitionBuilder: (child, anim) => FadeTransition(
                   opacity: anim,
                   child: SlideTransition(
-                    position: Tween(begin: const Offset(0, 0.025), end: Offset.zero).animate(anim),
+                    position: Tween(begin: const Offset(0, 0.022), end: Offset.zero).animate(anim),
                     child: child,
                   ),
                 ),
@@ -186,7 +202,7 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
                 right: 0,
                 bottom: 0,
                 child: AnimatedSlide(
-                  offset: player.current != null ? Offset.zero : const Offset(0, 1.2),
+                  offset: hasSong ? Offset.zero : const Offset(0, 1.25),
                   duration: const Duration(milliseconds: 360),
                   curve: Curves.easeOutBack,
                   child: Center(
@@ -203,22 +219,22 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
             ],
           );
 
-          final backdrop = _AliveAmbientBackdrop(
-            animation: _ambient,
-            enabled: appVm.settings.ambientBackground && !appVm.settings.amoledBlack,
-            surface: baseScheme.surface,
-            primaryGlow: activeScheme.primaryContainer.withValues(
-              alpha: baseScheme.brightness == Brightness.dark ? 0.38 : 0.32,
+          final isDark = baseScheme.brightness == Brightness.dark;
+          final backdrop = RepaintBoundary(
+            child: _AliveAmbientBackdrop(
+              animation: _ambient,
+              enabled: ambientOn,
+              surface: appVm.settings.amoledBlack && isDark ? Colors.black : baseScheme.surface,
+              primaryGlow: activeScheme.primary.withValues(alpha: (isDark ? 0.24 : 0.16) * glowFactor),
+              secondaryGlow: activeScheme.tertiary.withValues(alpha: (isDark ? 0.20 : 0.14) * glowFactor),
+              accentGlow: activeScheme.primaryContainer.withValues(alpha: (isDark ? 0.30 : 0.20) * glowFactor),
+              playingPulse: isPlaying ? 1.12 : 0.72,
             ),
-            secondaryGlow: activeScheme.tertiaryContainer.withValues(
-              alpha: baseScheme.brightness == Brightness.dark ? 0.28 : 0.24,
-            ),
-            playingPulse: player.playing ? 1.0 : 0.65,
           );
 
           final valoFab = (appVm.settings.buddyEnabled && appVm.settings.valoOrbVisible)
               ? Padding(
-                  padding: EdgeInsets.only(bottom: player.current != null ? 92 : 6),
+                  padding: EdgeInsets.only(bottom: hasSong ? 94 : 6),
                   child: AnimatedBuilder(
                     animation: _ambient,
                     builder: (_, child) {
@@ -228,9 +244,11 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
                           borderRadius: BorderRadius.circular(20),
                           boxShadow: [
                             BoxShadow(
-                              color: activeScheme.primary.withValues(alpha: player.playing ? 0.28 + pulse * 0.2 : 0.16),
-                              blurRadius: player.playing ? 22 + pulse * 8 : 14,
-                              spreadRadius: -2,
+                              color: activeScheme.primary.withValues(
+                                alpha: ((isPlaying ? 0.34 + pulse * 0.24 : 0.18) * glowFactor).clamp(0.0, 0.75),
+                              ),
+                              blurRadius: (isPlaying ? 26 + pulse * 12 : 16) * math.max(0.4, glowFactor),
+                              spreadRadius: -1,
                             ),
                           ],
                         ),
@@ -265,6 +283,7 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
                         extended: constraints.maxWidth >= 1060,
                         selectedIndex: idx,
                         onDestinationSelected: appVm.setTab,
+                        indicatorColor: activeScheme.primaryContainer.withValues(alpha: 0.82),
                         leading: Padding(
                           padding: const EdgeInsets.symmetric(vertical: 16),
                           child: Row(
@@ -275,8 +294,10 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
                                   borderRadius: BorderRadius.circular(12),
                                   boxShadow: [
                                     BoxShadow(
-                                      color: activeScheme.primary.withValues(alpha: player.playing ? 0.35 : 0.12),
-                                      blurRadius: 16,
+                                      color: activeScheme.primary.withValues(
+                                        alpha: ((isPlaying ? 0.45 : 0.18) * glowFactor).clamp(0.0, 0.7),
+                                      ),
+                                      blurRadius: 20,
                                     ),
                                   ],
                                 ),
@@ -327,7 +348,7 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
             );
           }
 
-          // ArchiveTune Floating Pill NavigationBar on narrow screens
+          // Expressive frosted glass floating pill NavigationBar on narrow screens
           return Scaffold(
             floatingActionButton: valoFab,
             backgroundColor: baseScheme.surface,
@@ -341,18 +362,44 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
               top: false,
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(28),
-                  child: NavigationBar(
-                    selectedIndex: idx,
-                    onDestinationSelected: appVm.setTab,
-                    destinations: destinations
-                        .map((d) => NavigationDestination(
-                              icon: Icon(d.$1),
-                              selectedIcon: Icon(d.$2),
-                              label: d.$3,
-                            ))
-                        .toList(),
+                child: Container(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(28),
+                    boxShadow: [
+                      BoxShadow(
+                        color: activeScheme.primary.withValues(
+                          alpha: ((isPlaying ? 0.16 : 0.08) * glowFactor).clamp(0.0, 0.35),
+                        ),
+                        blurRadius: 24,
+                        offset: const Offset(0, 8),
+                      ),
+                    ],
+                  ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(28),
+                    child: BackdropFilter(
+                      filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(28),
+                          border: Border.all(
+                            color: activeScheme.outlineVariant.withValues(alpha: 0.25),
+                          ),
+                        ),
+                        child: NavigationBar(
+                          backgroundColor: baseScheme.surfaceContainerHigh.withValues(alpha: 0.78),
+                          selectedIndex: idx,
+                          onDestinationSelected: appVm.setTab,
+                          destinations: destinations
+                              .map((d) => NavigationDestination(
+                                    icon: Icon(d.$1),
+                                    selectedIcon: Icon(d.$2),
+                                    label: d.$3,
+                                  ))
+                              .toList(),
+                        ),
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -364,8 +411,8 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
   }
 }
 
-/// Living, breathing dual-orb ambient backdrop spanning the entire app shell
-/// (eliminates harsh vertical rail seams and reacts softly to active album art).
+/// Living 3-orb ambient bloom backdrop spanning the entire app shell,
+/// reacting softly to the active album art palette & user glow intensity slider.
 class _AliveAmbientBackdrop extends StatelessWidget {
   const _AliveAmbientBackdrop({
     required this.animation,
@@ -373,6 +420,7 @@ class _AliveAmbientBackdrop extends StatelessWidget {
     required this.surface,
     required this.primaryGlow,
     required this.secondaryGlow,
+    required this.accentGlow,
     required this.playingPulse,
   });
 
@@ -381,6 +429,7 @@ class _AliveAmbientBackdrop extends StatelessWidget {
   final Color surface;
   final Color primaryGlow;
   final Color secondaryGlow;
+  final Color accentGlow;
   final double playingPulse;
 
   @override
@@ -395,6 +444,7 @@ class _AliveAmbientBackdrop extends StatelessWidget {
             surface: surface,
             primaryGlow: primaryGlow,
             secondaryGlow: secondaryGlow,
+            accentGlow: accentGlow,
             intensity: playingPulse,
           ),
         );
@@ -409,6 +459,7 @@ class _AmbientOrbsPainter extends CustomPainter {
     required this.surface,
     required this.primaryGlow,
     required this.secondaryGlow,
+    required this.accentGlow,
     required this.intensity,
   });
 
@@ -416,39 +467,58 @@ class _AmbientOrbsPainter extends CustomPainter {
   final Color surface;
   final Color primaryGlow;
   final Color secondaryGlow;
+  final Color accentGlow;
   final double intensity;
+
+  void _orb(Canvas canvas, Offset center, double radius, Color color) {
+    final alpha = (color.a * intensity).clamp(0.0, 0.55);
+    if (alpha <= 0.005) return;
+    canvas.drawCircle(
+      center,
+      radius,
+      Paint()
+        ..shader = RadialGradient(
+          colors: [
+            color.withValues(alpha: alpha),
+            color.withValues(alpha: alpha * 0.35),
+            color.withValues(alpha: 0),
+          ],
+          stops: const [0.0, 0.45, 1.0],
+        ).createShader(Rect.fromCircle(center: center, radius: radius)),
+    );
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
     canvas.drawRect(Offset.zero & size, Paint()..color = surface);
 
-    final c1 = Offset(
-      size.width * (0.20 + math.sin(t) * 0.08),
-      size.height * (0.14 + math.cos(t * 0.8) * 0.06),
+    _orb(
+      canvas,
+      Offset(
+        size.width * (0.18 + math.sin(t) * 0.09),
+        size.height * (0.12 + math.cos(t * 0.8) * 0.06),
+      ),
+      size.longestSide * (0.56 + math.sin(t * 1.4) * 0.05),
+      primaryGlow,
     );
-    final r1 = size.longestSide * (0.58 + math.sin(t * 1.4) * 0.04);
-    final p1 = Paint()
-      ..shader = RadialGradient(
-        colors: [
-          primaryGlow.withValues(alpha: primaryGlow.a * intensity),
-          primaryGlow.withValues(alpha: 0),
-        ],
-      ).createShader(Rect.fromCircle(center: c1, radius: r1));
-    canvas.drawCircle(c1, r1, p1);
-
-    final c2 = Offset(
-      size.width * (0.82 + math.cos(t * 0.7) * 0.08),
-      size.height * (0.26 + math.sin(t * 1.1) * 0.08),
+    _orb(
+      canvas,
+      Offset(
+        size.width * (0.84 + math.cos(t * 0.7) * 0.08),
+        size.height * (0.28 + math.sin(t * 1.1) * 0.08),
+      ),
+      size.longestSide * (0.50 + math.cos(t * 1.2) * 0.05),
+      secondaryGlow,
     );
-    final r2 = size.longestSide * (0.52 + math.cos(t * 1.2) * 0.05);
-    final p2 = Paint()
-      ..shader = RadialGradient(
-        colors: [
-          secondaryGlow.withValues(alpha: secondaryGlow.a * intensity),
-          secondaryGlow.withValues(alpha: 0),
-        ],
-      ).createShader(Rect.fromCircle(center: c2, radius: r2));
-    canvas.drawCircle(c2, r2, p2);
+    _orb(
+      canvas,
+      Offset(
+        size.width * (0.48 + math.sin(t * 0.5) * 0.14),
+        size.height * (0.88 + math.cos(t * 0.9) * 0.05),
+      ),
+      size.longestSide * (0.46 + math.sin(t * 1.1) * 0.04),
+      accentGlow,
+    );
   }
 
   @override
@@ -457,5 +527,6 @@ class _AmbientOrbsPainter extends CustomPainter {
       old.surface != surface ||
       old.primaryGlow != primaryGlow ||
       old.secondaryGlow != secondaryGlow ||
+      old.accentGlow != accentGlow ||
       old.intensity != intensity;
 }

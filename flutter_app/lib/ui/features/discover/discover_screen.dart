@@ -100,7 +100,8 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
   @override
   Widget build(BuildContext context) {
     final appVm = context.watch<AppViewModel>();
-    final player = context.watch<PlayerViewModel>();
+    final player = context.read<PlayerViewModel>();
+    context.select<PlayerViewModel, (String?, bool)>((p) => (p.current?.videoId, p.playing));
     final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
     final animate = !appVm.settings.reduceMotion;
@@ -488,6 +489,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                           child: Text('Top songs', style: textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w800)),
                         ),
                         ...pairedSongs.map((s) => SongTile(
+                    showArtwork: appVm.settings.showArtworkInLists,
                               song: s,
                               isActive: player.current?.videoId == s.videoId,
                               isPlaying: player.playing && player.current?.videoId == s.videoId,
@@ -551,6 +553,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
               index: i.clamp(0, 8),
               enabled: animate,
               child: SongTile(
+                    showArtwork: appVm.settings.showArtworkInLists,
                 song: song,
                 isActive: player.current?.videoId == song.videoId,
                 isPlaying: player.playing && player.current?.videoId == song.videoId,

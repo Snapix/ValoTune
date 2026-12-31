@@ -44,13 +44,14 @@ class MainActivity : AudioServiceActivity() {
                 "resolveStream" -> {
                     val videoId = call.argument<String>("videoId")?.trim().orEmpty()
                     val forceRefresh = call.argument<Boolean>("forceRefresh") ?: false
+                    val quality = call.argument<String>("quality")?.trim()?.lowercase() ?: "high"
                     if (videoId.isEmpty()) {
                         result.error("bad_args", "videoId is required", null)
                         return@setMethodCallHandler
                     }
                     resolverScope.launch {
                         try {
-                            val data = ValoStreamResolver.resolve(videoId, forceRefresh)
+                            val data = ValoStreamResolver.resolve(videoId, forceRefresh, quality)
                             withContext(Dispatchers.Main) {
                                 result.success(data)
                             }
@@ -61,9 +62,17 @@ class MainActivity : AudioServiceActivity() {
                         }
                     }
                 }
+                "warmUp" -> {
+                    ValoPoTokenEngine.warmUpAsync()
+                    result.success(true)
+                }
+                "getDiagnostics" -> {
+                    result.success(ValoPoTokenEngine.statusSummary())
+                }
                 "invalidateTokens" -> {
                     resolverScope.launch {
-                        ValoPoTokenEngine.invalidate()
+                        ValoPoTokenEngine.invalidate(clearCooldown = true)
+                        ValoPoTokenEngine.warmUpAsync()
                         withContext(Dispatchers.Main) { result.success(null) }
                     }
                 }

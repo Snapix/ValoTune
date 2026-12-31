@@ -95,11 +95,14 @@ class _FullscreenPlayerScreenState extends State<FullscreenPlayerScreen>
 
   @override
   Widget build(BuildContext context) {
-    final player = context.watch<PlayerViewModel>();
+    final player = context.read<PlayerViewModel>();
+    final song = context.select<PlayerViewModel, Song?>((p) => p.current);
+    final isPlaying = context.select<PlayerViewModel, bool>((p) => p.playing);
+    final isLoading = context.select<PlayerViewModel, bool>((p) => p.loading);
+    final queueCount = context.select<PlayerViewModel, int>((p) => p.queue.length);
     final appVm = context.watch<AppViewModel>();
-    final song = player.current;
 
-    if (player.playing && !appVm.settings.reduceMotion) {
+    if (isPlaying && !appVm.settings.reduceMotion) {
       if (!_haloSpin.isAnimating) _haloSpin.repeat();
     } else if (_haloSpin.isAnimating) {
       _haloSpin.stop();
@@ -129,19 +132,24 @@ class _FullscreenPlayerScreenState extends State<FullscreenPlayerScreen>
 
     if (_view == 'lyrics3d') {
       return Scaffold(
-        body: KineticLyrics3D(
-          song: song,
-          record: _lyrics,
-          currentSeconds: player.position.inMilliseconds / 1000.0,
-          durationSeconds: player.duration.inMilliseconds / 1000.0,
-          isPlaying: player.playing,
-          settings: appVm.settings,
-          onTogglePlay: player.togglePlay,
-          onPrev: player.previous,
-          onNext: player.next,
-          onSeek: (sec) => player.seek(Duration(milliseconds: (sec * 1000).round())),
-          onBack: () => setState(() => _view = 'player'),
-          scheme: scheme,
+        body: ValueListenableBuilder<Duration>(
+          valueListenable: player.positionNotifier,
+          builder: (context, pos, _) {
+            return KineticLyrics3D(
+              song: song,
+              record: _lyrics,
+              currentSeconds: pos.inMilliseconds / 1000.0,
+              durationSeconds: player.duration.inMilliseconds / 1000.0,
+              isPlaying: isPlaying,
+              settings: appVm.settings,
+              onTogglePlay: player.togglePlay,
+              onPrev: player.previous,
+              onNext: player.next,
+              onSeek: (sec) => player.seek(Duration(milliseconds: (sec * 1000).round())),
+              onBack: () => setState(() => _view = 'player'),
+              scheme: scheme,
+            );
+          },
         ),
       );
     }
@@ -149,6 +157,7 @@ class _FullscreenPlayerScreenState extends State<FullscreenPlayerScreen>
     final isWide = MediaQuery.sizeOf(context).width >= 900;
     final isLiked = appVm.likedIds.contains(song.videoId);
     final isInPlaylist = appVm.playlists.any((p) => p.songs.any((s) => s.videoId == song.videoId));
+    final glowFactor = appVm.settings.glowFactor;
 
     return Scaffold(
       backgroundColor: scheme.surfaceContainerLowest,
@@ -160,8 +169,8 @@ class _FullscreenPlayerScreenState extends State<FullscreenPlayerScreen>
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
             colors: [
-              Color.lerp(scheme.surfaceContainerLowest, scheme.primaryContainer, 0.36)!,
-              Color.lerp(scheme.surfaceContainerLowest, scheme.secondaryContainer, 0.22)!,
+              Color.lerp(scheme.surfaceContainerLowest, scheme.primaryContainer, (0.44 * glowFactor).clamp(0.12, 0.62))!,
+              Color.lerp(scheme.surfaceContainerLowest, scheme.secondaryContainer, (0.26 * glowFactor).clamp(0.08, 0.42))!,
               scheme.surfaceContainerLowest,
             ],
           ),
@@ -190,7 +199,7 @@ class _FullscreenPlayerScreenState extends State<FullscreenPlayerScreen>
                           fit: BoxFit.scaleDown,
                           child: _PlayerTabBar(
                             selected: _view,
-                            queueCount: player.queue.length,
+                            queueCount: queueCount,
                             scheme: scheme,
                             onChanged: (v) => setState(() => _view = v),
                           ),
@@ -221,7 +230,7 @@ class _FullscreenPlayerScreenState extends State<FullscreenPlayerScreen>
                         children: [
                           Expanded(
                             flex: 5,
-                            child: _buildPlayerColumn(context, player, appVm, song, scheme, isLiked, isInPlaylist),
+                            child: _buildPlayerColumn(context, player, appVm, song, scheme, isLiked, isInPlaylist, isPlaying, isLoading),
                           ),
                           Expanded(
                             flex: 5,
@@ -237,24 +246,27 @@ class _FullscreenPlayerScreenState extends State<FullscreenPlayerScreen>
                                   ),
                                 ),
                                 child: _view == 'queue'
-                                    ? _buildQueueTab(context, player, scheme)
-                                    : LyricsPanel(
-                                        key: const ValueKey('wide-lyrics'),
-                                        record: _lyrics,
-                                        loading: _lyricsLoading,
-                                        error: _lyricsError,
-                                        currentSeconds: player.position.inMilliseconds / 1000.0,
-                                        isPlaying: player.playing,
-                                        syncOffsetMs: appVm.settings.lyricsSyncOffset,
-                                        autoScroll: appVm.settings.lyricsAutoScroll,
-                                        fontSize: appVm.settings.lyricsFontSize,
-                                        alignment: appVm.settings.lyricsAlignment,
-                                        reduceMotion: appVm.settings.reduceMotion,
-                                        wordSyncEnabled: appVm.settings.lyricsWordSync,
-                                        blurEnabled: appVm.settings.lyricsBlurEnabled,
-                                        onSeek: (sec) => player.seek(Duration(milliseconds: (sec * 1000).round())),
-                                        onRetry: () => _loadLyrics(song, appVm, bypassCache: true),
-                                        scheme: scheme,
+                                    ? _buildQueueTab(context, player, appVm, scheme, isPlaying)
+                                    : ValueListenableBuilder<Duration>(
+                                        valueListenable: player.positionNotifier,
+                                        builder: (context, pos, _) => LyricsPanel(
+                                          key: const ValueKey('wide-lyrics'),
+                                          record: _lyrics,
+                                          loading: _lyricsLoading,
+                                          error: _lyricsError,
+                                          currentSeconds: pos.inMilliseconds / 1000.0,
+                                          isPlaying: isPlaying,
+                                          syncOffsetMs: appVm.settings.lyricsSyncOffset,
+                                          autoScroll: appVm.settings.lyricsAutoScroll,
+                                          fontSize: appVm.settings.lyricsFontSize,
+                                          alignment: appVm.settings.lyricsAlignment,
+                                          reduceMotion: appVm.settings.reduceMotion,
+                                          wordSyncEnabled: appVm.settings.lyricsWordSync,
+                                          blurEnabled: appVm.settings.lyricsBlurEnabled,
+                                          onSeek: (sec) => player.seek(Duration(milliseconds: (sec * 1000).round())),
+                                          onRetry: () => _loadLyrics(song, appVm, bypassCache: true),
+                                          scheme: scheme,
+                                        ),
                                       ),
                               ),
                             ),
@@ -273,27 +285,30 @@ class _FullscreenPlayerScreenState extends State<FullscreenPlayerScreen>
                           ),
                         ),
                         child: _view == 'lyrics'
-                            ? LyricsPanel(
-                                key: const ValueKey('lyrics'),
-                                record: _lyrics,
-                                loading: _lyricsLoading,
-                                error: _lyricsError,
-                                currentSeconds: player.position.inMilliseconds / 1000.0,
-                                isPlaying: player.playing,
-                                syncOffsetMs: appVm.settings.lyricsSyncOffset,
-                                autoScroll: appVm.settings.lyricsAutoScroll,
-                                fontSize: appVm.settings.lyricsFontSize,
-                                alignment: appVm.settings.lyricsAlignment,
-                                reduceMotion: appVm.settings.reduceMotion,
-                                wordSyncEnabled: appVm.settings.lyricsWordSync,
-                                blurEnabled: appVm.settings.lyricsBlurEnabled,
-                                onSeek: (sec) => player.seek(Duration(milliseconds: (sec * 1000).round())),
-                                onRetry: () => _loadLyrics(song, appVm, bypassCache: true),
-                                scheme: scheme,
+                            ? ValueListenableBuilder<Duration>(
+                                valueListenable: player.positionNotifier,
+                                builder: (context, pos, _) => LyricsPanel(
+                                  key: const ValueKey('lyrics'),
+                                  record: _lyrics,
+                                  loading: _lyricsLoading,
+                                  error: _lyricsError,
+                                  currentSeconds: pos.inMilliseconds / 1000.0,
+                                  isPlaying: isPlaying,
+                                  syncOffsetMs: appVm.settings.lyricsSyncOffset,
+                                  autoScroll: appVm.settings.lyricsAutoScroll,
+                                  fontSize: appVm.settings.lyricsFontSize,
+                                  alignment: appVm.settings.lyricsAlignment,
+                                  reduceMotion: appVm.settings.reduceMotion,
+                                  wordSyncEnabled: appVm.settings.lyricsWordSync,
+                                  blurEnabled: appVm.settings.lyricsBlurEnabled,
+                                  onSeek: (sec) => player.seek(Duration(milliseconds: (sec * 1000).round())),
+                                  onRetry: () => _loadLyrics(song, appVm, bypassCache: true),
+                                  scheme: scheme,
+                                ),
                               )
                             : _view == 'queue'
-                                ? _buildQueueTab(context, player, scheme)
-                                : _buildPlayerColumn(context, player, appVm, song, scheme, isLiked, isInPlaylist),
+                                ? _buildQueueTab(context, player, appVm, scheme, isPlaying)
+                                : _buildPlayerColumn(context, player, appVm, song, scheme, isLiked, isInPlaylist, isPlaying, isLoading),
                       ),
               ),
             ],
@@ -311,10 +326,11 @@ class _FullscreenPlayerScreenState extends State<FullscreenPlayerScreen>
     ColorScheme scheme,
     bool isLiked,
     bool isInPlaylist,
+    bool isPlaying,
+    bool isLoading,
   ) {
     final textTheme = Theme.of(context).textTheme;
-    final posSec = player.position.inMilliseconds / 1000.0;
-    final durSec = player.duration.inMilliseconds / 1000.0;
+    final glowFactor = appVm.settings.glowFactor;
 
     return SingleChildScrollView(
       padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 10),
@@ -333,15 +349,19 @@ class _FullscreenPlayerScreenState extends State<FullscreenPlayerScreen>
                     AnimatedContainer(
                       duration: const Duration(milliseconds: 600),
                       curve: Curves.easeOutCubic,
-                      width: player.playing ? 320 : 250,
-                      height: player.playing ? 320 : 250,
+                      width: isPlaying ? 326 : 250,
+                      height: isPlaying ? 326 : 250,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
                         boxShadow: [
                           BoxShadow(
-                            color: scheme.primary.withValues(alpha: player.playing ? 0.34 : 0.14),
-                            blurRadius: player.playing ? 76 : 42,
-                            spreadRadius: player.playing ? 8 : 0,
+                            color: scheme.primary.withValues(alpha: ((isPlaying ? 0.44 : 0.16) * glowFactor).clamp(0.0, 0.68)),
+                            blurRadius: isPlaying ? 84 * glowFactor.clamp(0.4, 1.5) : 42,
+                            spreadRadius: isPlaying ? 10 : 0,
+                          ),
+                          BoxShadow(
+                            color: scheme.tertiary.withValues(alpha: ((isPlaying ? 0.28 : 0.08) * glowFactor).clamp(0.0, 0.48)),
+                            blurRadius: isPlaying ? 110 * glowFactor.clamp(0.4, 1.4) : 48,
                           ),
                         ],
                       ),
@@ -350,7 +370,7 @@ class _FullscreenPlayerScreenState extends State<FullscreenPlayerScreen>
                       animation: _haloSpin,
                       builder: (context, _) {
                         return AnimatedScale(
-                          scale: player.playing ? 1.0 : 0.84,
+                          scale: isPlaying ? 1.0 : 0.84,
                           duration: const Duration(milliseconds: 520),
                           curve: Curves.easeOutCubic,
                           child: Transform.rotate(
@@ -380,7 +400,7 @@ class _FullscreenPlayerScreenState extends State<FullscreenPlayerScreen>
                       },
                       onHorizontalDragCancel: () => setState(() => _artDragX = 0),
                       child: AnimatedScale(
-                        scale: player.playing ? 1.0 : 0.90,
+                        scale: isPlaying ? 1.0 : 0.90,
                         duration: const Duration(milliseconds: 380),
                         curve: Curves.easeOutBack,
                         child: AnimatedContainer(
@@ -393,7 +413,7 @@ class _FullscreenPlayerScreenState extends State<FullscreenPlayerScreen>
                           width: 280,
                           height: 280,
                           decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(player.playing ? 32 : 58),
+                            borderRadius: BorderRadius.circular(isPlaying ? 32 : 58),
                             boxShadow: [
                               BoxShadow(
                                 color: Colors.black.withValues(alpha: 0.4),
@@ -417,7 +437,7 @@ class _FullscreenPlayerScreenState extends State<FullscreenPlayerScreen>
                               videoId: song.videoId,
                               fallbackText: song.name,
                               size: 280,
-                              borderRadius: player.playing ? 32 : 58,
+                              borderRadius: isPlaying ? 32 : 58,
                             ),
                           ),
                         ),
@@ -428,7 +448,6 @@ class _FullscreenPlayerScreenState extends State<FullscreenPlayerScreen>
               ),
               const SizedBox(height: 16),
 
-              // Metadata with slide/fade transition on track change
               AnimatedSwitcher(
                 duration: const Duration(milliseconds: 300),
                 child: Column(
@@ -470,42 +489,51 @@ class _FullscreenPlayerScreenState extends State<FullscreenPlayerScreen>
               ),
               const SizedBox(height: 18),
 
-              // ArchiveTune V11SeekSection (Wavy Expressive Scrubber)
-              WavyScrubber(
-                value: posSec,
-                max: durSec > 0 ? durSec : 1,
-                isPlaying: player.playing,
-                activeColor: scheme.primary,
-                inactiveColor: scheme.onSurface.withValues(alpha: 0.18),
-                onSeek: (sec) => player.seek(Duration(milliseconds: (sec * 1000).round())),
-              ),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    formatDuration(posSec),
-                    style: textTheme.labelMedium?.copyWith(
-                      color: scheme.onSurface.withValues(alpha: 0.8),
-                      fontWeight: FontWeight.w700,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                  Text(
-                    durSec > 0 ? formatDuration(durSec) : '--:--',
-                    style: textTheme.labelMedium?.copyWith(
-                      color: scheme.onSurface.withValues(alpha: 0.8),
-                      fontWeight: FontWeight.w700,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                ],
+              ValueListenableBuilder<Duration>(
+                valueListenable: player.positionNotifier,
+                builder: (context, pos, _) {
+                  final posSec = pos.inMilliseconds / 1000.0;
+                  final durSec = player.duration.inMilliseconds / 1000.0;
+                  return Column(
+                    children: [
+                      WavyScrubber(
+                        value: posSec,
+                        max: durSec > 0 ? durSec : 1,
+                        isPlaying: isPlaying,
+                        activeColor: scheme.primary,
+                        inactiveColor: scheme.onSurface.withValues(alpha: 0.18),
+                        onSeek: (sec) => player.seek(Duration(milliseconds: (sec * 1000).round())),
+                      ),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            formatDuration(posSec),
+                            style: textTheme.labelMedium?.copyWith(
+                              color: scheme.onSurface.withValues(alpha: 0.8),
+                              fontWeight: FontWeight.w700,
+                              fontFeatures: const [FontFeature.tabularFigures()],
+                            ),
+                          ),
+                          Text(
+                            durSec > 0 ? formatDuration(durSec) : '--:--',
+                            style: textTheme.labelMedium?.copyWith(
+                              color: scheme.onSurface.withValues(alpha: 0.8),
+                              fontWeight: FontWeight.w700,
+                              fontFeatures: const [FontFeature.tabularFigures()],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  );
+                },
               ),
               const SizedBox(height: 20),
 
-              // ArchiveTune V11TransportGroup (expanding morphing buttons — NO Slingshot, NO cluttered sliders!)
               AnimatedTransportGroup(
-                isPlaying: player.playing,
-                isLoading: player.loading,
+                isPlaying: isPlaying,
+                isLoading: isLoading,
                 onPrev: player.previous,
                 onPlayPause: player.togglePlay,
                 onNext: player.next,
@@ -622,7 +650,13 @@ class _FullscreenPlayerScreenState extends State<FullscreenPlayerScreen>
     );
   }
 
-  Widget _buildQueueTab(BuildContext context, PlayerViewModel player, ColorScheme scheme) {
+  Widget _buildQueueTab(
+    BuildContext context,
+    PlayerViewModel player,
+    AppViewModel appVm,
+    ColorScheme scheme,
+    bool isPlaying,
+  ) {
     final textTheme = Theme.of(context).textTheme;
     final queue = player.queue;
     return Column(
@@ -713,7 +747,8 @@ class _FullscreenPlayerScreenState extends State<FullscreenPlayerScreen>
                       child: SongTile(
                         song: s,
                         isActive: isActive,
-                        isPlaying: player.playing && isActive,
+                        isPlaying: isPlaying && isActive,
+                        showArtwork: appVm.settings.showArtworkInLists,
                         onTap: () => player.playQueueIndex(i),
                         trailing: Row(
                           mainAxisSize: MainAxisSize.min,

@@ -29,8 +29,39 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
+      - name: Analyze & Test
+        run: |
+          flutter analyze --no-fatal-infos --no-fatal-warnings
+          flutter test
+
       - name: Build Windows Release
-        run: flutter build windows --release
+        run: flutter build windows --release --dart-define=VALOTUNE_API=https://valotune.vercel.app
+
+      - name: Bundle VC++ runtime DLLs & verify audio runtime
+        shell: pwsh
+        run: |
+          $releaseDir = "build\windows\x64\runner\Release"
+          $exe = Join-Path $releaseDir "valotune.exe"
+          if (-not (Test-Path $exe)) { throw "valotune.exe missing!" }
+          if (-not (Test-Path (Join-Path $releaseDir "data\flutter_assets"))) { throw "flutter_assets missing!" }
+
+          # Bundle Microsoft VC++ runtime DLLs so ValoTune launches cleanly on fresh Windows PCs.
+          $crtDirs = Get-ChildItem "C:\Program Files\Microsoft Visual Studio\*\*\VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT" -Directory -ErrorAction SilentlyContinue | Sort-Object FullName -Descending
+          if ($crtDirs) {
+            $crt = $crtDirs[0].FullName
+            Write-Host "Bundling VC++ CRT DLLs from $crt"
+            Copy-Item (Join-Path $crt "*.dll") -Destination $releaseDir -Force
+          } else {
+            Write-Warning "VC++ CRT redist folder not found on runner"
+          }
+
+          # Verify media_kit libmpv runtime DLL is bundled.
+          $mpvDll = Get-ChildItem $releaseDir -Filter "*mpv*.dll" -ErrorAction SilentlyContinue
+          if (-not $mpvDll) {
+            throw "libmpv DLL missing from Windows Release folder! Check media_kit_libs_windows_audio."
+          }
+          Write-Host "Release directory contents:"
+          Get-ChildItem $releaseDir | Select-Object Name, Length | Format-Table -AutoSize
 
       - name: Sign Windows executable (if certificate secrets are configured)
         shell: pwsh

@@ -78,7 +78,9 @@ class _TvHomeScreenState extends State<TvHomeScreen> {
   @override
   Widget build(BuildContext context) {
     final appVm = context.watch<AppViewModel>();
-    final player = context.watch<PlayerViewModel>();
+    final player = context.read<PlayerViewModel>();
+    final currentSong = context.select<PlayerViewModel, Song?>((p) => p.current);
+    final isPlaying = context.select<PlayerViewModel, bool>((p) => p.playing);
     final scheme = Theme.of(context).colorScheme;
     final sections = appVm.homeSections;
     final settings = appVm.settings;
@@ -136,7 +138,7 @@ class _TvHomeScreenState extends State<TvHomeScreen> {
     final heroList = (sections != null && sections.isNotEmpty)
         ? sections.first.songs.where((s) => s.thumb.isNotEmpty).toList()
         : <Song>[];
-    final heroSong = player.current ?? (heroList.isNotEmpty ? heroList.first : null);
+    final heroSong = currentSong ?? (heroList.isNotEmpty ? heroList.first : null);
     final pickIdx = (sections != null && sections.isNotEmpty)
         ? _pickIdx.clamp(0, sections.length - 1)
         : 0;
@@ -198,19 +200,19 @@ class _TvHomeScreenState extends State<TvHomeScreen> {
                   if (heroSong != null)
                     _TvHeroBanner(
                       song: heroSong,
-                      isCurrent: player.current?.videoId == heroSong.videoId,
-                      isPlaying: player.current?.videoId == heroSong.videoId && player.playing,
+                      isCurrent: currentSong?.videoId == heroSong.videoId,
+                      isPlaying: currentSong?.videoId == heroSong.videoId && isPlaying,
                       primaryFocusNode: widget.primaryFocusNode,
                       onLeftEdge: _goNav,
                       onPlay: () => _play(player, heroSong, heroList.isNotEmpty ? heroList : [heroSong]),
                       onOpenLyrics: () {
-                        if (player.current == null) {
+                        if (currentSong == null) {
                           player.play(heroSong, list: heroList.isNotEmpty ? heroList : [heroSong]);
                         }
                         widget.onOpenPlayer('player');
                       },
                       onOpen3d: () {
-                        if (player.current == null) {
+                        if (currentSong == null) {
                           player.play(heroSong, list: heroList.isNotEmpty ? heroList : [heroSong]);
                         }
                         widget.onOpenPlayer('lyrics3d');
@@ -228,8 +230,8 @@ class _TvHomeScreenState extends State<TvHomeScreen> {
                 context: context,
                 title: 'Recently played',
                 songs: appVm.recent.take(14).toList(),
-                currentVideoId: player.current?.videoId,
-                isPlaying: player.playing,
+                currentVideoId: currentSong?.videoId,
+                isPlaying: isPlaying,
                 onPlay: (song, list) => _play(player, song, list),
                 onLeftEdge: _goNav,
               ),

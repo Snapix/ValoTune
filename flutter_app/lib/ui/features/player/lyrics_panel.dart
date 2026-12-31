@@ -72,8 +72,11 @@ class _LyricsPanelState extends State<LyricsPanel> with SingleTickerProviderStat
     _anchorSec = widget.currentSeconds;
     _smoothSec = widget.currentSeconds;
     _lastRecord = widget.record;
-    if (widget.isPlaying) _anchorWatch.start();
-    _ticker = createTicker(_onTick)..start();
+    _ticker = createTicker(_onTick);
+    if (widget.isPlaying) {
+      _anchorWatch.start();
+      _ticker.start();
+    }
   }
 
   @override
@@ -93,8 +96,10 @@ class _LyricsPanelState extends State<LyricsPanel> with SingleTickerProviderStat
       _anchorWatch.reset();
       if (widget.isPlaying) {
         _anchorWatch.start();
+        if (!_ticker.isActive) _ticker.start();
       } else {
         _anchorWatch.stop();
+        if (_ticker.isActive) _ticker.stop();
       }
       // Snap immediately on pause, backward seek, or large jump
       if (!widget.isPlaying ||

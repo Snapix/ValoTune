@@ -14,6 +14,8 @@ class MpvIpcBackend {
   Timer? _pollTimer;
   bool _hasMedia = false;
   bool _disposed = false;
+  bool _polling = false;
+  int _seekEpoch = 0;
   int _reqId = 1;
   final Map<int, Completer<dynamic>> _pending = {};
   final _buf = StringBuffer();
@@ -22,11 +24,13 @@ class MpvIpcBackend {
   final _posCtrl = StreamController<Duration>.broadcast();
   final _durCtrl = StreamController<Duration>.broadcast();
   final _doneCtrl = StreamController<bool>.broadcast();
+  final _errCtrl = StreamController<String>.broadcast();
 
   Stream<bool> get playingStream => _playingCtrl.stream;
   Stream<Duration> get positionStream => _posCtrl.stream;
   Stream<Duration> get durationStream => _durCtrl.stream;
   Stream<bool> get completedStream => _doneCtrl.stream;
+  Stream<String> get errorStream => _errCtrl.stream;
   bool get hasMedia => _hasMedia;
 
   Future<bool> _ensureStarted() async {
@@ -44,8 +48,11 @@ class MpvIpcBackend {
         '--load-scripts=no',
         '--no-video',
         '--ytdl=no',
+        '--cache=yes',
+        '--demuxer-max-bytes=33554432',
         '--network-timeout=15',
         '--idle=yes',
+        '--keep-open=yes',
         '--force-window=no',
         '--input-ipc-server=$sockPath',
       ]);
@@ -86,7 +93,7 @@ class MpvIpcBackend {
 
       _pollTimer?.cancel();
       _pollTimer = Timer.periodic(const Duration(milliseconds: 250), (_) {
-        if (_hasMedia && _socket != null && !_disposed) {
+        if (_hasMedia && _socket != null && !_disposed && !_polling) {
           unawaited(_pollState());
         }
       });
@@ -114,9 +121,16 @@ class MpvIpcBackend {
           _pending.remove(id)!.complete(json['data']);
         }
         final ev = json['event']?.toString();
-        if (ev == 'end-file' && json['reason'] == 'eof') {
-          _playingCtrl.add(false);
-          _doneCtrl.add(true);
+        if (ev == 'end-file') {
+          final reason = json['reason']?.toString();
+          if (reason == 'eof') {
+            _playingCtrl.add(false);
+            _doneCtrl.add(true);
+          } else if (reason == 'error') {
+            final errText = json['file_error']?.toString() ?? 'mpv stream error';
+            _playingCtrl.add(false);
+            _errCtrl.add(errText);
+          }
         }
       } catch (_) {}
     }
@@ -128,7 +142,13 @@ class MpvIpcBackend {
     final id = _reqId++;
     final completer = Completer<dynamic>();
     _pending[id] = completer;
-    sock.writeln(jsonEncode({'command': command, 'request_id': id}));
+    try {
+      sock.writeln(jsonEncode({'command': command, 'request_id': id}));
+    } catch (_) {
+      _pending.remove(id);
+      _cleanupSocket();
+      return null;
+    }
     return completer.future.timeout(
       const Duration(seconds: 3),
       onTimeout: () {
@@ -139,25 +159,59 @@ class MpvIpcBackend {
   }
 
   Future<void> _pollState() async {
-    final results = await Future.wait([
-      _cmd(['get_property', 'pause']),
-      _cmd(['get_property', 'time-pos']),
-      _cmd(['get_property', 'duration']),
-    ]);
-    if (_disposed) return;
-    if (results[0] is bool) _playingCtrl.add(!(results[0] as bool));
-    if (results[1] is num) {
-      _posCtrl.add(Duration(milliseconds: ((results[1] as num) * 1000).round()));
-    }
-    if (results[2] is num && (results[2] as num) > 0) {
-      _durCtrl.add(Duration(milliseconds: ((results[2] as num) * 1000).round()));
+    if (_polling) return;
+    _polling = true;
+    final epochBefore = _seekEpoch;
+    try {
+      final results = await Future.wait([
+        _cmd(['get_property', 'pause']),
+        _cmd(['get_property', 'time-pos']),
+        _cmd(['get_property', 'duration']),
+        _cmd(['get_property', 'eof-reached']),
+      ]);
+      if (_disposed || epochBefore != _seekEpoch) return;
+      if (results[3] == true) {
+        _playingCtrl.add(false);
+        _doneCtrl.add(true);
+        return;
+      }
+      if (results[0] is bool) _playingCtrl.add(!(results[0] as bool));
+      if (results[1] is num) {
+        _posCtrl.add(Duration(milliseconds: ((results[1] as num) * 1000).round()));
+      }
+      if (results[2] is num && (results[2] as num) > 0) {
+        _durCtrl.add(Duration(milliseconds: ((results[2] as num) * 1000).round()));
+      }
+    } finally {
+      _polling = false;
     }
   }
 
-  Future<bool> open(String url, {bool play = true, double volume = 70, Duration? startAt}) async {
+  Future<bool> open(
+    String url, {
+    Map<String, String> headers = const {},
+    bool play = true,
+    double volume = 70,
+    Duration? startAt,
+  }) async {
     if (!await _ensureStarted()) return false;
     _hasMedia = true;
+    _seekEpoch += 1;
     await _cmd(['set_property', 'volume', volume.clamp(0.0, 100.0)]);
+    // Pass matching YouTube CDN headers (`User-Agent`, `Origin`, `Referer`) so direct URLs never 403.
+    final ua = headers['User-Agent'] ?? headers['user-agent'];
+    if (ua != null && ua.isNotEmpty) {
+      await _cmd(['set_property', 'user-agent', ua]);
+    }
+    final extraHeaders = headers.entries
+        .where((e) => e.key.toLowerCase() != 'user-agent' && e.value.isNotEmpty)
+        .map((e) => '${e.key}: ${e.value}')
+        .toList();
+    if (extraHeaders.isNotEmpty) {
+      await _cmd(['set_property', 'http-header-fields', extraHeaders.join(',')]);
+    } else {
+      await _cmd(['set_property', 'http-header-fields', '']);
+    }
     await _cmd(['loadfile', url, 'replace']);
     await _cmd(['set_property', 'pause', !play]);
     if (startAt != null && startAt > Duration.zero) {
@@ -181,12 +235,14 @@ class MpvIpcBackend {
 
   Future<void> stop() async {
     _hasMedia = false;
+    _seekEpoch += 1;
     await _cmd(['stop']);
     _playingCtrl.add(false);
   }
 
   Future<void> seek(Duration target) async {
     if (!_hasMedia) return;
+    _seekEpoch += 1;
     await _cmd(['seek', target.inMilliseconds / 1000.0, 'absolute']);
   }
 
@@ -220,5 +276,6 @@ class MpvIpcBackend {
     _posCtrl.close();
     _durCtrl.close();
     _doneCtrl.close();
+    _errCtrl.close();
   }
 }

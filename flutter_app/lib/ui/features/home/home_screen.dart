@@ -59,7 +59,9 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final appVm = context.watch<AppViewModel>();
-    final player = context.watch<PlayerViewModel>();
+    final player = context.read<PlayerViewModel>();
+    final currentId = context.select<PlayerViewModel, String?>((p) => p.current?.videoId);
+    final isPlaying = context.select<PlayerViewModel, bool>((p) => p.playing);
     final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
     final sections = appVm.homeSections;
@@ -136,7 +138,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                 ],
                               ),
                             ),
-                            if (player.current != null) ...[
+                            if (currentId != null) ...[
                               Container(
                                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
                                 margin: const EdgeInsets.only(right: 10),
@@ -151,13 +153,13 @@ class _HomeScreenState extends State<HomeScreen> {
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
                                     PlayingEqIndicator(
-                                      playing: player.playing,
+                                      playing: isPlaying,
                                       color: scheme.primary,
                                       size: 14,
                                     ),
                                     const SizedBox(width: 7),
                                     Text(
-                                      player.playing ? 'LIVE' : 'PAUSED',
+                                      isPlaying ? 'LIVE' : 'PAUSED',
                                       style: textTheme.labelSmall?.copyWith(
                                         color: scheme.onPrimaryContainer,
                                         fontWeight: FontWeight.w800,
@@ -247,8 +249,8 @@ class _HomeScreenState extends State<HomeScreen> {
                             enabled: animate,
                             child: AccordionGallery(
                               songs: featured,
-                              currentId: player.current?.videoId,
-                              isPlaying: player.playing,
+                              currentId: currentId,
+                              isPlaying: isPlaying,
                               height: 330,
                               radius: 30,
                               onSelect: (song) => _act(player, song, featured),
@@ -337,7 +339,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             child: DepthCarousel(
                               key: ValueKey('picker-$pickIdx'),
                               songs: pickSongs,
-                              currentId: player.current?.videoId,
+                              currentId: currentId,
                               autoplay: animate,
                               cardHeight: 330,
                               onSelect: (s) => _act(player, s, pickSongs),
@@ -353,14 +355,14 @@ class _HomeScreenState extends State<HomeScreen> {
                         child: appVm.recent.length >= 3
                             ? DepthCarousel(
                                 songs: appVm.recent.take(12).toList(),
-                                currentId: player.current?.videoId,
+                                currentId: currentId,
                                 autoplay: false,
                                 cardHeight: 280,
                                 onSelect: (s) => _act(player, s, appVm.recent),
                               )
                             : _CompactRowShelf(
                                 songs: appVm.recent,
-                                currentId: player.current?.videoId,
+                                currentId: currentId,
                                 onTap: (s) => _act(player, s, appVm.recent),
                                 onArtistTap: (s) => widget.onOpenArtist(name: s.artist, artistId: s.artistId),
                               ),
@@ -383,7 +385,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             child: sections[idx].songs.length >= 3
                                 ? DepthCarousel(
                                     songs: sections[idx].songs,
-                                    currentId: player.current?.videoId,
+                                    currentId: currentId,
                                     autoplay: animate,
                                     autoplayDelay: Duration(milliseconds: 4200 + idx * 500),
                                     cardHeight: 290,
@@ -392,7 +394,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                   )
                                 : _CompactRowShelf(
                                     songs: sections[idx].songs,
-                                    currentId: player.current?.videoId,
+                                    currentId: currentId,
                                     onTap: (s) => _act(player, s, sections[idx].songs),
                                     onArtistTap: (s) => widget.onOpenArtist(name: s.artist, artistId: s.artistId),
                                   ),

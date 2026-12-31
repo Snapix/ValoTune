@@ -58,7 +58,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final appVm = context.watch<AppViewModel>();
-    final player = context.watch<PlayerViewModel>();
+    final player = context.read<PlayerViewModel>();
     final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
     final animate = !appVm.settings.reduceMotion;
@@ -404,7 +404,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ],
             ),
           ),
-          _switch('Ambient background', 'Living dual-orb tonal glow behind app shell', s.ambientBackground, (v) => set(s.copyWith(ambientBackground: v))),
+          _switch('Ambient background', 'Living 3-orb tonal bloom behind app shell', s.ambientBackground, (v) => set(s.copyWith(ambientBackground: v))),
+          _stepperTile(
+            'Ambient glow strength',
+            '${s.ambientGlowStrength.round()}%',
+            () => set(s.copyWith(ambientGlowStrength: s.ambientGlowStrength - 20)),
+            () => set(s.copyWith(ambientGlowStrength: s.ambientGlowStrength + 20)),
+          ),
           _switch('AMOLED true black', 'Pure black surfaces in dark mode', s.amoledBlack, (v) => set(s.copyWith(amoledBlack: v))),
         ] else if (id == 'player') ...[
           _tile(
@@ -421,11 +427,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
               onChanged: (v) { if (v != null) set(s.copyWith(defaultPlayerView: v)); },
             ),
           ),
-          _switch('Dynamic album colors', 'Adapt player colors smoothly from album artwork', s.dynamicPlayerColors, (v) => set(s.copyWith(dynamicPlayerColors: v))),
+          _switch('Dynamic album colors', 'Adapt player colors & glow from album artwork', s.dynamicPlayerColors, (v) => set(s.copyWith(dynamicPlayerColors: v))),
           _switch('Android Auto live lyrics', 'Show synced lyric lines in Android Auto Now Playing', s.androidAutoLyrics, (v) => set(s.copyWith(androidAutoLyrics: v))),
           _switch('Compact mini player', 'Shorter bottom mini player bar', s.compactPlayer, (v) => set(s.copyWith(compactPlayer: v))),
-          _switch('Keep screen awake', 'Prefer keeping display active during playback', s.keepScreenAwake, (v) => set(s.copyWith(keepScreenAwake: v))),
+          _switch('Keep screen awake', 'Prevent display sleep while music is playing', s.keepScreenAwake, (v) => set(s.copyWith(keepScreenAwake: v))),
         ] else if (id == 'playback') ...[
+          _tile(
+            'Audio quality',
+            'Higher quality or faster start on slow networks',
+            DropdownButton<String>(
+              value: s.audioQuality,
+              underline: const SizedBox.shrink(),
+              items: AppSettings.audioQualityOptions
+                  .map((q) => DropdownMenuItem(value: q.$1, child: Text(q.$2)))
+                  .toList(),
+              onChanged: (v) { if (v != null) set(s.copyWith(audioQuality: v)); },
+            ),
+          ),
+          _switch('Instant next-track prefetch', 'Pre-resolve upcoming songs in the background', s.prefetchNext, (v) => set(s.copyWith(prefetchNext: v))),
           _tile(
             'Default volume',
             '${s.volume.round()}%',
@@ -470,6 +489,44 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 DropdownMenuItem(value: 'end', child: Text('End of track')),
               ],
               onChanged: (v) { if (v != null) set(s.copyWith(sleepTimer: v)); },
+            ),
+          ),
+          _card(
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Stream engine tools', style: textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w800)),
+                const SizedBox(height: 4),
+                Text(
+                  'Test live audio resolution or reset cached stream URLs & Android PoTokens if playback stalls.',
+                  style: textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    FilledButton.tonalIcon(
+                      icon: const Icon(Icons.bolt_rounded, size: 18),
+                      label: const Text('Test audio'),
+                      onPressed: () => player.testCurrentOrSamplePlayback(),
+                    ),
+                    OutlinedButton.icon(
+                      icon: const Icon(Icons.refresh_rounded, size: 18),
+                      label: const Text('Reset audio cache'),
+                      onPressed: player.clearStreamCache,
+                    ),
+                    OutlinedButton.icon(
+                      icon: const Icon(Icons.monitor_heart_outlined, size: 18),
+                      label: const Text('Engine status'),
+                      onPressed: () async {
+                        final d = await player.getDiagnostics();
+                        appVm.toast('Last: ${d.lastSource} (${d.lastResolveMs}ms) · Cache: ${d.cachedCount} · PoToken: ${d.nativePoTokenWarm ? 'warm' : d.nativeCoolingDown ? 'cooldown' : 'standby'}');
+                      },
+                    ),
+                  ],
+                ),
+              ],
             ),
           ),
         ] else if (id == 'lyrics') ...[
@@ -608,7 +665,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 onChanged: (v) { if (v != null) set(s.copyWith(kl3dBgStyle: v)); },
               ),
             ),
-            _switch('Album art nebula wash', 'Subtle blurred cover wash (Aurora mode)', s.kl3dArtWash, (v) => set(s.copyWith(kl3dArtWash: v))),
+            _switch('Album art nebula wash', 'Blurred cover glow behind Studio, Aurora & Vignette modes', s.kl3dArtWash, (v) => set(s.copyWith(kl3dArtWash: v))),
             _tile(
               'Color mode',
               'Dynamic accent, neon palette, or monochrome',
@@ -623,13 +680,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 onChanged: (v) { if (v != null) set(s.copyWith(kl3dColorMode: v)); },
               ),
             ),
-            _switch('Studio dot grid', 'Show subtle dot backdrop', s.kl3dBgDots, (v) => set(s.copyWith(kl3dBgDots: v))),
+            _switch('Starfield & bokeh particles', 'Floating 3D space dust synchronized to camera flight', s.kl3dParticles, (v) => set(s.copyWith(kl3dParticles: v))),
+            _switch('Studio dot grid', 'Show subtle radially masked dot backdrop', s.kl3dBgDots, (v) => set(s.copyWith(kl3dBgDots: v))),
             _switch('Start in cinema mode', 'Auto-hide controls on open', s.kl3dDockAutoHide, (v) => set(s.copyWith(kl3dDockAutoHide: v))),
           ],
         ] else if (id == 'home') ...[
           _switch('Music shelves', 'Show DepthCarousel recommendation rows', s.showHomeShelves, (v) => set(s.copyWith(showHomeShelves: v))),
           _switch('Explore by mood', 'Show genre and mood shortcuts', s.showGenres, (v) => set(s.copyWith(showGenres: v))),
           _switch('Recently played shelf', 'Show recently played tracks on Home', s.showRecentlyPlayed, (v) => set(s.copyWith(showRecentlyPlayed: v))),
+          _switch('Show artwork in lists', 'Display album covers inside Queue and song rows', s.showArtworkInLists, (v) => set(s.copyWith(showArtworkInLists: v))),
         ] else if (id == 'accessibility') ...[
           _switch('Reduce animations', 'Minimize transitions and carousel autoplay', s.reduceMotion, (v) => set(s.copyWith(reduceMotion: v))),
           _switch('High contrast', 'Force material-theme.zip high-contrast scheme', s.highContrast, (v) => set(s.copyWith(highContrast: v))),
@@ -661,30 +720,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ),
         ] else if (id == 'assistant') ...[
-          _switch('Enable Valo assistant', 'Show Valo command assistant across the app', s.buddyEnabled, (v) => set(s.copyWith(buddyEnabled: v))),
-          _switch('Show floating orb', 'Display quick-access Valo button', s.valoOrbVisible, (v) => set(s.copyWith(valoOrbVisible: v))),
-          _tile(
-            'Wake mode',
-            'How you prefer invoking Valo',
-            DropdownButton<String>(
-              value: const {'both', 'button', 'voice'}.contains(s.valoWakeMode) ? s.valoWakeMode : 'both',
-              underline: const SizedBox.shrink(),
-              items: const [
-                DropdownMenuItem(value: 'both', child: Text('Button + Text')),
-                DropdownMenuItem(value: 'button', child: Text('Button only')),
-                DropdownMenuItem(value: 'voice', child: Text('Voice cue')),
-              ],
-              onChanged: (v) { if (v != null) set(s.copyWith(valoWakeMode: v)); },
-            ),
-          ),
-          _switch('Wake chime', 'Play soft cue when Valo activates', s.valoWakeChime, (v) => set(s.copyWith(valoWakeChime: v))),
-          _switch('Voice replies', 'Prefer spoken responses when available', s.valoVoiceReply, (v) => set(s.copyWith(valoVoiceReply: v))),
-          _stepperTile(
-            'Listen timeout',
-            '${s.valoListenTimeout}s',
-            () => set(s.copyWith(valoListenTimeout: s.valoListenTimeout - 2)),
-            () => set(s.copyWith(valoListenTimeout: s.valoListenTimeout + 2)),
-          ),
+          _switch('Enable Valo assistant', 'Show Valo command palette across the app', s.buddyEnabled, (v) => set(s.copyWith(buddyEnabled: v))),
+          _switch('Show floating orb', 'Display quick-access glowing Valo button', s.valoOrbVisible, (v) => set(s.copyWith(valoOrbVisible: v))),
           const SizedBox(height: 12),
           Text('Command tester', style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
           const SizedBox(height: 8),

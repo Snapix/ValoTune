@@ -24,16 +24,22 @@
     };
     vm.a(program, cb, true, undefined, function() {}, [[], []]);
     return new Promise(function(resolve, reject) {
-      var tries = 0;
-      var timer = setInterval(function() {
+      var elapsed = 0;
+      var delay = 10;
+      function poll() {
         if (vtBgVmFunctions && vtBgVmFunctions.asyncSnapshotFunction) {
-          clearInterval(timer);
           resolve(vtBgVmFunctions);
-        } else if (++tries >= 10000) {
-          clearInterval(timer);
-          reject(new Error('Timeout waiting for attestation snapshot'));
+          return;
         }
-      }, 1);
+        elapsed += delay;
+        if (elapsed >= 12000) {
+          reject(new Error('Timeout waiting for attestation snapshot'));
+          return;
+        }
+        delay = Math.min(50, delay + 5);
+        setTimeout(poll, delay);
+      }
+      setTimeout(poll, delay);
     });
   }
 

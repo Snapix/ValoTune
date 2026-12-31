@@ -41,8 +41,17 @@ class _WavyScrubberState extends State<WavyScrubber> with SingleTickerProviderSt
     super.initState();
     _amp = widget.isPlaying ? 1.0 : 0.0;
     _ticker = AnimationController(vsync: this, duration: const Duration(days: 1))
-      ..addListener(_onTick)
-      ..repeat();
+      ..addListener(_onTick);
+    if (widget.isPlaying) _ticker.repeat();
+  }
+
+  @override
+  void didUpdateWidget(covariant WavyScrubber old) {
+    super.didUpdateWidget(old);
+    if (widget.isPlaying != old.isPlaying && !_ticker.isAnimating) {
+      _lastElapsed = Duration.zero;
+      _ticker.repeat();
+    }
   }
 
   void _onTick() {
@@ -57,6 +66,10 @@ class _WavyScrubberState extends State<WavyScrubber> with SingleTickerProviderSt
     }
     if ((nextAmp - _amp).abs() > 0.002 || (widget.isPlaying && _dragRatio == null)) {
       _amp = nextAmp;
+      setState(() {});
+    } else if (!widget.isPlaying && _ticker.isAnimating) {
+      _amp = 0;
+      _ticker.stop();
       setState(() {});
     }
   }
@@ -172,6 +185,17 @@ class _WavyScrubberPainter extends CustomPainter {
       }
       path.lineTo(endX, cy + math.sin(endX * freq + phase) * amplitude);
 
+      if (amplitude > 0.2) {
+        final glowPaint = Paint()
+          ..color = activeColor.withValues(alpha: 0.34)
+          ..strokeWidth = strokeWidth * 2.8
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round
+          ..style = PaintingStyle.stroke
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5);
+        canvas.drawPath(path, glowPaint);
+      }
+
       final activePaint = Paint()
         ..color = activeColor
         ..strokeWidth = strokeWidth
@@ -181,12 +205,18 @@ class _WavyScrubberPainter extends CustomPainter {
       canvas.drawPath(path, activePaint);
     }
 
-    // Vertical pill thumb
+    // Vertical pill thumb with subtle bloom
     final thumbW = dragging ? 6.5 : 4.5;
     final thumbH = dragging ? size.height * 0.85 : size.height * 0.66;
     final rect = RRect.fromRectAndRadius(
       Rect.fromCenter(center: Offset(thumbX, cy), width: thumbW, height: thumbH),
       Radius.circular(thumbW),
+    );
+    canvas.drawRRect(
+      rect,
+      Paint()
+        ..color = activeColor.withValues(alpha: dragging ? 0.55 : 0.32)
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, dragging ? 7 : 4),
     );
     canvas.drawRRect(rect, Paint()..color = activeColor);
   }

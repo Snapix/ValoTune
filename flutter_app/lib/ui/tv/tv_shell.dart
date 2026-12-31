@@ -168,7 +168,7 @@ class _TvShellState extends State<TvShell> {
   @override
   Widget build(BuildContext context) {
     final appVm = context.watch<AppViewModel>();
-    final player = context.watch<PlayerViewModel>();
+    final player = context.read<PlayerViewModel>();
     final settings = appVm.settings;
     final scheme = Theme.of(context).colorScheme;
 
@@ -193,7 +193,7 @@ class _TvShellState extends State<TvShell> {
           backgroundColor: settings.amoledBlack ? Colors.black : scheme.surface,
           body: Stack(
             children: [
-              // Subtle ambient glow backdrop behind TV pages
+              // Lightweight static/crossfading ambient backdrop (zero continuous TV GPU burn)
               if (settings.ambientBackground && !settings.amoledBlack)
                 Positioned.fill(
                   child: IgnorePointer(
@@ -201,6 +201,7 @@ class _TvShellState extends State<TvShell> {
                       colorA: (appVm.playerArtScheme ?? scheme).primary,
                       colorB: (appVm.playerArtScheme ?? scheme).tertiary,
                       animate: !settings.reduceMotion,
+                      glowFactor: settings.glowFactor,
                     ),
                   ),
                 ),
@@ -208,71 +209,75 @@ class _TvShellState extends State<TvShell> {
               // Active TV screen inset past collapsed 78dp rail
               Positioned.fill(
                 left: 78,
-                child: ExcludeFocus(
-                  excluding: _valoOpen,
-                  child: IndexedStack(
-                    index: _selectedIndex,
-                    children: [
-                      ExcludeFocus(
-                        excluding: _selectedIndex != 0,
-                        child: TvHomeScreen(
-                          primaryFocusNode: _pagePrimaryNodes[0],
-                          onRequestNavFocus: _focusNavDrawer,
-                          onOpenPlayer: (mode) => _selectTab(3, playerMode: mode),
-                          onExploreMood: _exploreMood,
+                child: RepaintBoundary(
+                  child: ExcludeFocus(
+                    excluding: _valoOpen,
+                    child: IndexedStack(
+                      index: _selectedIndex,
+                      children: [
+                        ExcludeFocus(
+                          excluding: _selectedIndex != 0,
+                          child: TvHomeScreen(
+                            primaryFocusNode: _pagePrimaryNodes[0],
+                            onRequestNavFocus: _focusNavDrawer,
+                            onOpenPlayer: (mode) => _selectTab(3, playerMode: mode),
+                            onExploreMood: _exploreMood,
+                          ),
                         ),
-                      ),
-                      ExcludeFocus(
-                        excluding: _selectedIndex != 1,
-                        child: TvDiscoverScreen(
-                          key: _discoverKey,
-                          primaryFocusNode: _pagePrimaryNodes[1],
-                          onRequestNavFocus: _focusNavDrawer,
-                          initialQuery: _pendingMoodQuery,
-                          onConsumedInitialQuery: () => _pendingMoodQuery = null,
+                        ExcludeFocus(
+                          excluding: _selectedIndex != 1,
+                          child: TvDiscoverScreen(
+                            key: _discoverKey,
+                            primaryFocusNode: _pagePrimaryNodes[1],
+                            onRequestNavFocus: _focusNavDrawer,
+                            initialQuery: _pendingMoodQuery,
+                            onConsumedInitialQuery: () => _pendingMoodQuery = null,
+                          ),
                         ),
-                      ),
-                      ExcludeFocus(
-                        excluding: _selectedIndex != 2,
-                        child: TvLibraryScreen(
-                          key: _libraryKey,
-                          primaryFocusNode: _pagePrimaryNodes[2],
-                          onRequestNavFocus: _focusNavDrawer,
+                        ExcludeFocus(
+                          excluding: _selectedIndex != 2,
+                          child: TvLibraryScreen(
+                            key: _libraryKey,
+                            primaryFocusNode: _pagePrimaryNodes[2],
+                            onRequestNavFocus: _focusNavDrawer,
+                          ),
                         ),
-                      ),
-                      ExcludeFocus(
-                        excluding: _selectedIndex != 3,
-                        child: TvPlayerScreen(
-                          key: _playerKey,
-                          primaryFocusNode: _pagePrimaryNodes[3],
-                          onRequestNavFocus: _focusNavDrawer,
-                          onBrowseHome: () => _selectTab(0),
-                          initialView: _playerInitialView,
+                        ExcludeFocus(
+                          excluding: _selectedIndex != 3,
+                          child: TvPlayerScreen(
+                            key: _playerKey,
+                            primaryFocusNode: _pagePrimaryNodes[3],
+                            onRequestNavFocus: _focusNavDrawer,
+                            onBrowseHome: () => _selectTab(0),
+                            initialView: _playerInitialView,
+                          ),
                         ),
-                      ),
-                      ExcludeFocus(
-                        excluding: _selectedIndex != 4,
-                        child: TvSettingsScreen(
-                          primaryFocusNode: _pagePrimaryNodes[4],
-                          onRequestNavFocus: _focusNavDrawer,
+                        ExcludeFocus(
+                          excluding: _selectedIndex != 4,
+                          child: TvSettingsScreen(
+                            primaryFocusNode: _pagePrimaryNodes[4],
+                            onRequestNavFocus: _focusNavDrawer,
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),
 
               // Collapsible Google TV Navigation Drawer overlaid cleanly
               Positioned.fill(
-                child: ExcludeFocus(
-                  excluding: _valoOpen,
-                  child: TvNavDrawer(
-                    selectedIndex: _selectedIndex,
-                    itemFocusNodes: _navNodes,
-                    valoFocusNode: _valoNavNode,
-                    onSelect: (idx) => _selectTab(idx),
-                    onOpenValo: _openValo,
-                    onExitRight: _focusActivePage,
+                child: RepaintBoundary(
+                  child: ExcludeFocus(
+                    excluding: _valoOpen,
+                    child: TvNavDrawer(
+                      selectedIndex: _selectedIndex,
+                      itemFocusNodes: _navNodes,
+                      valoFocusNode: _valoNavNode,
+                      onSelect: (idx) => _selectTab(idx),
+                      onOpenValo: _openValo,
+                      onExitRight: _focusActivePage,
+                    ),
                   ),
                 ),
               ),
@@ -335,11 +340,13 @@ class _TvAmbientBackdrop extends StatelessWidget {
     required this.colorA,
     required this.colorB,
     required this.animate,
+    this.glowFactor = 1.0,
   });
 
   final Color colorA;
   final Color colorB;
   final bool animate;
+  final double glowFactor;
 
   @override
   Widget build(BuildContext context) {
@@ -352,9 +359,9 @@ class _TvAmbientBackdrop extends StatelessWidget {
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
             colors: [
-              colorA.withValues(alpha: 0.16),
+              colorA.withValues(alpha: (0.20 * glowFactor).clamp(0.0, 0.34)),
               Colors.transparent,
-              colorB.withValues(alpha: 0.11),
+              colorB.withValues(alpha: (0.14 * glowFactor).clamp(0.0, 0.24)),
             ],
           ),
         ),

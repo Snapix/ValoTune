@@ -134,14 +134,19 @@ class TvPlayerScreenState extends State<TvPlayerScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final player = context.watch<PlayerViewModel>();
+    final player = context.read<PlayerViewModel>();
+    final song = context.select<PlayerViewModel, Song?>((p) => p.current);
+    final isPlaying = context.select<PlayerViewModel, bool>((p) => p.playing);
+    final isLoading = context.select<PlayerViewModel, bool>((p) => p.loading);
+    final isShuffled = context.select<PlayerViewModel, bool>((p) => p.shuffled);
+    final isRepeatOne = context.select<PlayerViewModel, bool>((p) => p.repeatOne);
+    final queueCount = context.select<PlayerViewModel, int>((p) => p.queue.length);
     final appVm = context.watch<AppViewModel>();
     final baseScheme = Theme.of(context).colorScheme;
     final artScheme = appVm.playerArtScheme;
     final scheme = (artScheme != null && artScheme.brightness == baseScheme.brightness)
         ? artScheme
         : baseScheme;
-    final song = player.current;
 
     if (song == null) {
       return Center(
@@ -185,9 +190,6 @@ class TvPlayerScreenState extends State<TvPlayerScreen> {
       });
     }
 
-    final currentSec = player.position.inMilliseconds / 1000.0;
-    final durationSec = player.duration.inMilliseconds / 1000.0;
-
     if (_view == 'lyrics3d') {
       return Focus(
         focusNode: _lyrics3dFocus,
@@ -227,19 +229,22 @@ class TvPlayerScreenState extends State<TvPlayerScreen> {
         },
         child: Stack(
           children: [
-            KineticLyrics3D(
-              song: song,
-              record: _lyrics,
-              currentSeconds: currentSec,
-              durationSeconds: durationSec,
-              isPlaying: player.playing,
-              settings: appVm.settings,
-              onTogglePlay: player.togglePlay,
-              onPrev: player.previous,
-              onNext: player.next,
-              onSeek: (sec) => player.seek(Duration(milliseconds: (sec * 1000).round())),
-              onBack: handleBack,
-              scheme: scheme,
+            ValueListenableBuilder<Duration>(
+              valueListenable: player.positionNotifier,
+              builder: (context, pos, _) => KineticLyrics3D(
+                song: song,
+                record: _lyrics,
+                currentSeconds: pos.inMilliseconds / 1000.0,
+                durationSeconds: player.duration.inMilliseconds / 1000.0,
+                isPlaying: isPlaying,
+                settings: appVm.settings,
+                onTogglePlay: player.togglePlay,
+                onPrev: player.previous,
+                onNext: player.next,
+                onSeek: (sec) => player.seek(Duration(milliseconds: (sec * 1000).round())),
+                onBack: handleBack,
+                scheme: scheme,
+              ),
             ),
             Positioned(
               left: 24,
@@ -332,9 +337,9 @@ class TvPlayerScreenState extends State<TvPlayerScreen> {
                                       borderRadius: BorderRadius.circular(18),
                                       boxShadow: [
                                         BoxShadow(
-                                          color: scheme.primary.withValues(alpha: player.playing ? 0.28 : 0.12),
-                                          blurRadius: 22,
-                                          offset: const Offset(0, 8),
+                                          color: scheme.primary.withValues(alpha: isPlaying ? 0.28 : 0.12),
+                                          blurRadius: 16,
+                                          offset: const Offset(0, 6),
                                         ),
                                       ],
                                     ),
@@ -376,28 +381,29 @@ class TvPlayerScreenState extends State<TvPlayerScreen> {
                                 ),
                                 SizedBox(height: gap),
 
-                                // D-pad-seekable WavyScrubber
                                 ConstrainedBox(
                                   constraints: const BoxConstraints(maxWidth: 380),
-                                  child: _TvSeekableScrubber(
-                                    focusNode: _scrubberFocus,
-                                    currentSeconds: currentSec,
-                                    durationSeconds: durationSec,
-                                    isPlaying: player.playing,
-                                    activeColor: scheme.primary,
-                                    onSeek: (sec) => player.seek(Duration(milliseconds: (sec * 1000).round())),
+                                  child: ValueListenableBuilder<Duration>(
+                                    valueListenable: player.positionNotifier,
+                                    builder: (context, pos, _) => _TvSeekableScrubber(
+                                      focusNode: _scrubberFocus,
+                                      currentSeconds: pos.inMilliseconds / 1000.0,
+                                      durationSeconds: player.duration.inMilliseconds / 1000.0,
+                                      isPlaying: isPlaying,
+                                      activeColor: scheme.primary,
+                                      onSeek: (sec) => player.seek(Duration(milliseconds: (sec * 1000).round())),
+                                    ),
                                   ),
                                 ),
                                 SizedBox(height: gap),
 
-                                // Primary transport controls (sized cleanly for 10-foot viewing without overflow)
                                 Row(
                                   mainAxisAlignment: MainAxisAlignment.center,
                                   children: [
                                     TvIconButton(
                                       icon: Icons.shuffle_rounded,
                                       tooltip: 'Shuffle',
-                                      active: player.shuffled,
+                                      active: isShuffled,
                                       size: auxBtnSize,
                                       iconSize: 18,
                                       scheme: scheme,
@@ -417,12 +423,12 @@ class TvPlayerScreenState extends State<TvPlayerScreen> {
                                     const SizedBox(width: 12),
                                     TvIconButton(
                                       focusNode: widget.primaryFocusNode,
-                                      icon: player.loading
+                                      icon: isLoading
                                           ? Icons.hourglass_top_rounded
-                                          : player.playing
+                                          : isPlaying
                                               ? Icons.pause_rounded
                                               : Icons.play_arrow_rounded,
-                                      tooltip: player.playing ? 'Pause' : 'Play',
+                                      tooltip: isPlaying ? 'Pause' : 'Play',
                                       filled: true,
                                       size: playBtnSize,
                                       iconSize: compactTv ? 26 : 30,
@@ -441,9 +447,9 @@ class TvPlayerScreenState extends State<TvPlayerScreen> {
                                     ),
                                     const SizedBox(width: 10),
                                     TvIconButton(
-                                      icon: player.repeatOne ? Icons.repeat_one_rounded : Icons.repeat_rounded,
+                                      icon: isRepeatOne ? Icons.repeat_one_rounded : Icons.repeat_rounded,
                                       tooltip: 'Repeat',
-                                      active: player.repeatOne,
+                                      active: isRepeatOne,
                                       size: auxBtnSize,
                                       iconSize: 18,
                                       scheme: scheme,
@@ -453,7 +459,6 @@ class TvPlayerScreenState extends State<TvPlayerScreen> {
                                 ),
                                 SizedBox(height: gap),
 
-                                // Secondary actions row
                                 Wrap(
                                   spacing: 8,
                                   runSpacing: 8,
@@ -469,7 +474,7 @@ class TvPlayerScreenState extends State<TvPlayerScreen> {
                                     ),
                                     TvOutlinedButton(
                                       icon: Icons.queue_music_rounded,
-                                      label: 'Queue (${player.queue.length})',
+                                      label: 'Queue ($queueCount)',
                                       scheme: scheme,
                                       onPressed: () {
                                         setState(() => _queueOpen = true);
@@ -543,22 +548,25 @@ class TvPlayerScreenState extends State<TvPlayerScreen> {
                               ),
                               const SizedBox(height: 6),
                               Expanded(
-                                child: LyricsPanel(
-                                  record: _lyrics,
-                                  loading: _lyricsLoading,
-                                  error: _lyricsError,
-                                  currentSeconds: currentSec,
-                                  isPlaying: player.playing,
-                                  syncOffsetMs: appVm.settings.lyricsSyncOffset,
-                                  autoScroll: appVm.settings.lyricsAutoScroll,
-                                  fontSize: compactTv ? 'small' : appVm.settings.lyricsFontSize,
-                                  alignment: appVm.settings.lyricsAlignment,
-                                  onSeek: (sec) => player.seek(Duration(milliseconds: (sec * 1000).round())),
-                                  onRetry: () => _loadLyrics(song, appVm, bypassCache: true),
-                                  scheme: scheme,
-                                  reduceMotion: appVm.settings.reduceMotion,
-                                  wordSyncEnabled: appVm.settings.lyricsWordSync,
-                                  blurEnabled: false,
+                                child: ValueListenableBuilder<Duration>(
+                                  valueListenable: player.positionNotifier,
+                                  builder: (context, pos, _) => LyricsPanel(
+                                    record: _lyrics,
+                                    loading: _lyricsLoading,
+                                    error: _lyricsError,
+                                    currentSeconds: pos.inMilliseconds / 1000.0,
+                                    isPlaying: isPlaying,
+                                    syncOffsetMs: appVm.settings.lyricsSyncOffset,
+                                    autoScroll: appVm.settings.lyricsAutoScroll,
+                                    fontSize: compactTv ? 'small' : appVm.settings.lyricsFontSize,
+                                    alignment: appVm.settings.lyricsAlignment,
+                                    onSeek: (sec) => player.seek(Duration(milliseconds: (sec * 1000).round())),
+                                    onRetry: () => _loadLyrics(song, appVm, bypassCache: true),
+                                    scheme: scheme,
+                                    reduceMotion: appVm.settings.reduceMotion,
+                                    wordSyncEnabled: appVm.settings.lyricsWordSync,
+                                    blurEnabled: false,
+                                  ),
                                 ),
                               ),
                             ],

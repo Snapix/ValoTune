@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
-/// Complete settings model covering every ValoTune web feature,
-/// plus ArchiveTune UI preferences and material-theme.zip contrast levels.
+/// Complete settings model covering every ValoTune feature,
+/// playback quality & prefetch controls, ambient bloom glow, and 3D lyrics stage options.
 class AppSettings {
   const AppSettings({
     this.theme = 'dark',
@@ -9,6 +9,8 @@ class AppSettings {
     this.accent = 'theme',
     this.fontFamily = 'Inter',
     this.volume = 70,
+    this.audioQuality = 'high',
+    this.prefetchNext = true,
     this.autoplay = true,
     this.compactPlayer = false,
     this.playerControls = 'material',
@@ -16,6 +18,7 @@ class AppSettings {
     this.dynamicPlayerColors = true,
     this.reduceMotion = false,
     this.ambientBackground = true,
+    this.ambientGlowStrength = 100,
     this.showHomeShelves = true,
     this.showGenres = true,
     this.showRecentlyPlayed = true,
@@ -46,19 +49,20 @@ class AppSettings {
     this.valoListenTimeout = 10,
     this.valoLanguage = 'en-US',
     this.apiBaseUrl = 'https://valotune.vercel.app',
-    // Immersive 3D lyrics (pitch-black background by default)
+    // Immersive 3D lyrics (pitch-black cosmic stage by default)
     this.kl3dZoom = 100,
     this.kl3dPerspective = 780,
     this.kl3dDepthSpacing = 1150,
     this.kl3dSpread = 100,
     this.kl3dTilt = 100,
     this.kl3dCameraSpeed = 100,
-    this.kl3dGlowIntensity = 100,
+    this.kl3dGlowIntensity = 120,
     this.kl3dWordScale = 100,
     this.kl3dColorMode = 'dynamic',
     this.kl3dBgStyle = 'oled',
-    this.kl3dArtWash = false,
+    this.kl3dArtWash = true,
     this.kl3dBgDots = true,
+    this.kl3dParticles = true,
     this.kl3dDockAutoHide = false,
   });
 
@@ -67,13 +71,16 @@ class AppSettings {
   final String accent; // 'theme' (material-theme.zip blue) or '#RRGGBB'
   final String fontFamily; // Inter | DM Sans | Plus Jakarta Sans | Outfit | Lora
   final double volume; // 0..100
+  final String audioQuality; // high | balanced | saver
+  final bool prefetchNext;
   final bool autoplay;
   final bool compactPlayer;
-  final String playerControls; // material
+  final String playerControls; // kept for legacy backup compatibility
   final String defaultPlayerView; // player | lyrics | lyrics3d
   final bool dynamicPlayerColors;
   final bool reduceMotion;
   final bool ambientBackground;
+  final double ambientGlowStrength; // 0..160 (%)
   final bool showHomeShelves;
   final bool showGenres;
   final bool showRecentlyPlayed;
@@ -98,11 +105,11 @@ class AppSettings {
   final bool resumeQueue;
   final bool buddyEnabled;
   final bool valoOrbVisible;
-  final String valoWakeMode;
-  final bool valoWakeChime;
-  final bool valoVoiceReply;
-  final int valoListenTimeout;
-  final String valoLanguage;
+  final String valoWakeMode; // legacy backup field
+  final bool valoWakeChime; // legacy backup field
+  final bool valoVoiceReply; // legacy backup field
+  final int valoListenTimeout; // legacy backup field
+  final String valoLanguage; // legacy backup field
   final String apiBaseUrl;
 
   final double kl3dZoom;
@@ -117,6 +124,7 @@ class AppSettings {
   final String kl3dBgStyle;
   final bool kl3dArtWash;
   final bool kl3dBgDots;
+  final bool kl3dParticles;
   final bool kl3dDockAutoHide;
 
   static const List<String> fontOptions = [
@@ -135,6 +143,12 @@ class AppSettings {
     '#34d399',
     '#f59e0b',
     '#f43f5e',
+  ];
+
+  static const List<(String id, String label)> audioQualityOptions = [
+    ('high', 'High quality (best Opus / M4A)'),
+    ('balanced', 'Balanced (~128 kbps, fast start)'),
+    ('saver', 'Data saver (instant on slow networks)'),
   ];
 
   static const List<(String id, String label)> lyricsProviders = [
@@ -163,6 +177,7 @@ class AppSettings {
   }
 
   String get effectiveContrast => highContrast ? 'high' : contrast;
+  double get glowFactor => (ambientGlowStrength / 100.0).clamp(0.0, 1.6);
 
   ThemeMode get themeMode => switch (theme) {
         'light' => ThemeMode.light,
@@ -176,6 +191,8 @@ class AppSettings {
     String? accent,
     String? fontFamily,
     double? volume,
+    String? audioQuality,
+    bool? prefetchNext,
     bool? autoplay,
     bool? compactPlayer,
     String? playerControls,
@@ -183,6 +200,7 @@ class AppSettings {
     bool? dynamicPlayerColors,
     bool? reduceMotion,
     bool? ambientBackground,
+    double? ambientGlowStrength,
     bool? showHomeShelves,
     bool? showGenres,
     bool? showRecentlyPlayed,
@@ -225,6 +243,7 @@ class AppSettings {
     String? kl3dBgStyle,
     bool? kl3dArtWash,
     bool? kl3dBgDots,
+    bool? kl3dParticles,
     bool? kl3dDockAutoHide,
   }) =>
       AppSettings(
@@ -233,6 +252,8 @@ class AppSettings {
         accent: accent ?? this.accent,
         fontFamily: fontFamily ?? this.fontFamily,
         volume: (volume ?? this.volume).clamp(0, 100),
+        audioQuality: audioQuality ?? this.audioQuality,
+        prefetchNext: prefetchNext ?? this.prefetchNext,
         autoplay: autoplay ?? this.autoplay,
         compactPlayer: compactPlayer ?? this.compactPlayer,
         playerControls: playerControls ?? this.playerControls,
@@ -240,6 +261,7 @@ class AppSettings {
         dynamicPlayerColors: dynamicPlayerColors ?? this.dynamicPlayerColors,
         reduceMotion: reduceMotion ?? this.reduceMotion,
         ambientBackground: ambientBackground ?? this.ambientBackground,
+        ambientGlowStrength: (ambientGlowStrength ?? this.ambientGlowStrength).clamp(0, 160),
         showHomeShelves: showHomeShelves ?? this.showHomeShelves,
         showGenres: showGenres ?? this.showGenres,
         showRecentlyPlayed: showRecentlyPlayed ?? this.showRecentlyPlayed,
@@ -282,6 +304,7 @@ class AppSettings {
         kl3dBgStyle: kl3dBgStyle ?? this.kl3dBgStyle,
         kl3dArtWash: kl3dArtWash ?? this.kl3dArtWash,
         kl3dBgDots: kl3dBgDots ?? this.kl3dBgDots,
+        kl3dParticles: kl3dParticles ?? this.kl3dParticles,
         kl3dDockAutoHide: kl3dDockAutoHide ?? this.kl3dDockAutoHide,
       );
 
@@ -291,6 +314,8 @@ class AppSettings {
         'accent': accent,
         'fontFamily': fontFamily,
         'volume': volume,
+        'audioQuality': audioQuality,
+        'prefetchNext': prefetchNext,
         'autoplay': autoplay,
         'compactPlayer': compactPlayer,
         'playerControls': playerControls,
@@ -298,6 +323,7 @@ class AppSettings {
         'dynamicPlayerColors': dynamicPlayerColors,
         'reduceMotion': reduceMotion,
         'ambientBackground': ambientBackground,
+        'ambientGlowStrength': ambientGlowStrength,
         'showHomeShelves': showHomeShelves,
         'showGenres': showGenres,
         'showRecentlyPlayed': showRecentlyPlayed,
@@ -340,6 +366,7 @@ class AppSettings {
         'kl3dBgStyle': kl3dBgStyle,
         'kl3dArtWash': kl3dArtWash,
         'kl3dBgDots': kl3dBgDots,
+        'kl3dParticles': kl3dParticles,
         'kl3dDockAutoHide': kl3dDockAutoHide,
       };
 
@@ -353,6 +380,8 @@ class AppSettings {
       accent: s('accent', 'theme'),
       fontFamily: fontOptions.contains(json['fontFamily']) ? json['fontFamily'] as String : 'Inter',
       volume: n('volume', 70),
+      audioQuality: const {'high', 'balanced', 'saver'}.contains(json['audioQuality']) ? json['audioQuality'] as String : 'high',
+      prefetchNext: b('prefetchNext', true),
       autoplay: b('autoplay', true),
       compactPlayer: b('compactPlayer', false),
       playerControls: const {'sling', 'material'}.contains(json['playerControls']) ? 'material' : 'material',
@@ -360,6 +389,7 @@ class AppSettings {
       dynamicPlayerColors: b('dynamicPlayerColors', true),
       reduceMotion: b('reduceMotion', false),
       ambientBackground: b('ambientBackground', true),
+      ambientGlowStrength: n('ambientGlowStrength', 100),
       showHomeShelves: b('showHomeShelves', true),
       showGenres: b('showGenres', true),
       showRecentlyPlayed: b('showRecentlyPlayed', true),
@@ -396,12 +426,13 @@ class AppSettings {
       kl3dSpread: n('kl3dSpread', 100),
       kl3dTilt: n('kl3dTilt', 100),
       kl3dCameraSpeed: n('kl3dCameraSpeed', 100),
-      kl3dGlowIntensity: n('kl3dGlowIntensity', 100),
+      kl3dGlowIntensity: n('kl3dGlowIntensity', 120),
       kl3dWordScale: n('kl3dWordScale', 100),
       kl3dColorMode: s('kl3dColorMode', 'dynamic'),
       kl3dBgStyle: s('kl3dBgStyle', 'oled'),
-      kl3dArtWash: b('kl3dArtWash', false),
+      kl3dArtWash: b('kl3dArtWash', true),
       kl3dBgDots: b('kl3dBgDots', true),
+      kl3dParticles: b('kl3dParticles', true),
       kl3dDockAutoHide: b('kl3dDockAutoHide', false),
     );
   }

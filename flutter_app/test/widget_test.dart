@@ -76,18 +76,26 @@ void main() {
       contrast: 'high',
       amoledBlack: true,
       volume: 82,
+      audioQuality: 'balanced',
+      prefetchNext: false,
+      ambientGlowStrength: 140,
       lyricsSyncOffset: -200,
       kl3dZoom: 120,
       kl3dWordScale: 112,
+      kl3dParticles: false,
     );
     final restored = AppSettings.fromJson(orig.toJson());
     expect(restored.theme, 'light');
     expect(restored.contrast, 'high');
     expect(restored.amoledBlack, isTrue);
     expect(restored.volume, 82);
+    expect(restored.audioQuality, 'balanced');
+    expect(restored.prefetchNext, isFalse);
+    expect(restored.ambientGlowStrength, 140);
     expect(restored.lyricsSyncOffset, -200);
     expect(restored.kl3dZoom, 120);
     expect(restored.kl3dWordScale, 112);
+    expect(restored.kl3dParticles, isFalse);
     expect(restored.playerControls, 'material');
     expect(AppSettings.fromJson({'playerControls': 'sling'}).playerControls, 'material');
   });

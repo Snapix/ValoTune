@@ -68,7 +68,7 @@ flutter {
 
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
-    implementation("com.github.TeamNewPipe:NewPipeExtractor:0.27.1")
+    implementation("com.github.TeamNewPipe:NewPipeExtractor:0.27.3")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
 }

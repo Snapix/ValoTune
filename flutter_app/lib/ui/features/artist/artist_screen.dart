@@ -112,6 +112,7 @@ class _ArtistScreenState extends State<ArtistScreen> {
                 itemBuilder: (_, i) {
                   final s = detail.songs[i];
                   return SongTile(
+                    showArtwork: appVm.settings.showArtworkInLists,
                     song: s,
                     isActive: player.current?.videoId == s.videoId,
                     isPlaying: player.playing && player.current?.videoId == s.videoId,
@@ -129,7 +130,8 @@ class _ArtistScreenState extends State<ArtistScreen> {
   @override
   Widget build(BuildContext context) {
     final appVm = context.watch<AppViewModel>();
-    final player = context.watch<PlayerViewModel>();
+    final player = context.read<PlayerViewModel>();
+    context.select<PlayerViewModel, (String?, bool)>((p) => (p.current?.videoId, p.playing));
     final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
     final animate = !appVm.settings.reduceMotion;
@@ -187,6 +189,7 @@ class _ArtistScreenState extends State<ArtistScreen> {
                               index: e.key + 1,
                               enabled: animate,
                               child: SongTile(
+                    showArtwork: appVm.settings.showArtworkInLists,
                                 song: e.value,
                                 isActive: player.current?.videoId == e.value.videoId,
                                 isPlaying: player.playing && player.current?.videoId == e.value.videoId,

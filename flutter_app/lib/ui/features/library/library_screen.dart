@@ -30,7 +30,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
   @override
   Widget build(BuildContext context) {
     final appVm = context.watch<AppViewModel>();
-    final player = context.watch<PlayerViewModel>();
+    final player = context.read<PlayerViewModel>();
+    context.select<PlayerViewModel, (String?, bool)>((p) => (p.current?.videoId, p.playing));
     final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
 
@@ -254,6 +255,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
               index: e.key,
               enabled: animate,
               child: SongTile(
+                    showArtwork: appVm.settings.showArtworkInLists,
                 song: e.value,
                 isActive: player.current?.videoId == e.value.videoId,
                 isPlaying: player.playing && player.current?.videoId == e.value.videoId,
@@ -306,6 +308,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
           index: i - 1,
           enabled: animate,
           child: SongTile(
+                    showArtwork: appVm.settings.showArtworkInLists,
             song: song,
             isActive: player.current?.videoId == song.videoId,
             isPlaying: player.playing && player.current?.videoId == song.videoId,

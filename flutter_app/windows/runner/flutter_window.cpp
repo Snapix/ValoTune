@@ -1,5 +1,7 @@
 #include "flutter_window.h"
 
+#include <dwmapi.h>
+
 #include <optional>
 
 #include "flutter/generated_plugin_registrant.h"
@@ -27,9 +29,19 @@ bool FlutterWindow::OnCreate() {
   RegisterPlugins(flutter_controller_->engine());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
+  // Enable dark immersive title bar on Windows 10/11 when supported.
+  BOOL use_dark = TRUE;
+  constexpr DWORD kDwmUseImmersiveDarkMode = 20;
+  ::DwmSetWindowAttribute(GetHandle(), kDwmUseImmersiveDarkMode, &use_dark,
+                          sizeof(use_dark));
+
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
     this->Show();
   });
+
+  // Fallback timer so the window can never stay permanently hidden if startup
+  // takes slightly longer or a plugin delays the very first Flutter frame.
+  ::SetTimer(GetHandle(), 1001, 2500, nullptr);
 
   // Flutter can complete the first frame before the "show window" callback is
   // registered. The following call ensures a frame is pending to ensure the
@@ -62,6 +74,13 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   }
 
   switch (message) {
+    case WM_TIMER:
+      if (wparam == 1001) {
+        ::KillTimer(hwnd, 1001);
+        this->Show();
+        return 0;
+      }
+      break;
     case WM_FONTCHANGE:
       flutter_controller_->engine()->ReloadSystemFonts();
       break;

@@ -44,8 +44,8 @@ data class ValoPoTokens(
 /**
  * Generates Web Proof-of-Origin tokens on-device using YouTube's public attestation
  * flow inside a sandboxed headless WebView (network calls are restricted to OkHttp
- * with a strict host allowlist). Tokens are cached per-session and per-video so
- * songs stream cleanly past YouTube's 1 MB CDN gate without HTTP 403 cutoffs.
+ * with a strict host allowlist). Uses temporary exponential cooldown instead of a
+ * permanent kill-switch so transient JS errors never break playback permanently.
  */
 object ValoPoTokenEngine {
     private const val CHALLENGE_PAGE_URL = "https://www.youtube.com/?hl=en"
@@ -56,26 +56,39 @@ object ValoPoTokenEngine {
     private const val BRIDGE = "VtAttestBridge"
     private const val WV_UA =
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
-    private const val COLD_TIMEOUT_MS = 40_000L
-    private const val WARM_TIMEOUT_MS = 6_000L
-    private const val MAX_CACHE = 200
+    private const val COLD_TIMEOUT_MS = 18_000L
+    private const val WARM_TIMEOUT_MS = 4_000L
+    private const val MAX_CACHE = 256
+    private const val BASE_COOLDOWN_MS = 45_000L
+    private const val MAX_COOLDOWN_MS = 5 * 60_000L
     private val ALLOWED_HOSTS = setOf("www.youtube.com", "www.google.com", "www.gstatic.com")
 
     private val http = OkHttpClient.Builder()
-        .connectTimeout(12, TimeUnit.SECONDS)
-        .readTimeout(15, TimeUnit.SECONDS)
-        .callTimeout(20, TimeUnit.SECONDS)
+        .connectTimeout(8, TimeUnit.SECONDS)
+        .readTimeout(10, TimeUnit.SECONDS)
+        .callTimeout(14, TimeUnit.SECONDS)
         .followRedirects(false)
         .followSslRedirects(false)
         .build()
 
     private val mutex = Mutex()
+    private val warmScope = MainScope()
+    @Volatile
     private var appContext: Context? = null
+    @Volatile
     private var engine: AttestEngine? = null
+    @Volatile
     private var cachedVisitorData: String? = null
+    @Volatile
     private var cachedSessionToken: String? = null
+    @Volatile
     private var generation = 0L
-    private var broken = false
+    @Volatile
+    private var consecutiveFailures = 0
+    @Volatile
+    private var cooldownUntilMs = 0L
+    @Volatile
+    private var lastError: String? = null
 
     private val videoTokenCache = object : LinkedHashMap<String, String>(0, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>): Boolean =
@@ -86,46 +99,142 @@ object ValoPoTokenEngine {
         appContext = context.applicationContext
     }
 
-    suspend fun mint(videoId: String): ValoPoTokens? {
+    fun statusSummary(): Map<String, Any> {
+        val active = engine
+        val warm = active != null && !active.isExpired() && !cachedVisitorData.isNullOrBlank()
+        val now = System.currentTimeMillis()
+        val cooling = cooldownUntilMs > now
+        return mapOf(
+            "warm" to warm,
+            "generation" to generation,
+            "cachedTokens" to synchronized(videoTokenCache) { videoTokenCache.size },
+            "coolingDown" to cooling,
+            "cooldownRemainingSec" to if (cooling) ((cooldownUntilMs - now) / 1000L).coerceAtLeast(0L) else 0L,
+            "consecutiveFailures" to consecutiveFailures,
+            "lastError" to (lastError ?: ""),
+        )
+    }
+
+    /**
+     * Asynchronously pre-warms the WebView attestation engine in the background
+     * so the user's first track doesn't wait for cold attestation.
+     */
+    fun warmUpAsync() {
+        val ctx = appContext ?: return
+        warmScope.launch(Dispatchers.IO) {
+            try {
+                mintIfReadyOrWarm(ctx)
+            } catch (_: Exception) {
+                // Best-effort warmup only.
+            }
+        }
+    }
+
+    private suspend fun mintIfReadyOrWarm(ctx: Context) {
+        if (System.currentTimeMillis() < cooldownUntilMs) return
+        mutex.withLock {
+            val active = engine
+            if (active != null && !active.isExpired() && !cachedVisitorData.isNullOrBlank()) {
+                return
+            }
+            try {
+                val warmed = withTimeoutOrNull(COLD_TIMEOUT_MS) {
+                    ensureEngineLocked(ctx)
+                }
+                if (warmed == null) {
+                    recordFailure(IOException("Warmup timed out after ${COLD_TIMEOUT_MS}ms"))
+                    withContext(NonCancellable) { destroyLocked() }
+                } else {
+                    consecutiveFailures = 0
+                    cooldownUntilMs = 0L
+                    lastError = null
+                }
+            } catch (e: Exception) {
+                recordFailure(e)
+                withContext(NonCancellable) { destroyLocked() }
+            }
+        }
+    }
+
+    /**
+     * Fast non-blocking lookup returning already-warmed tokens or null immediately,
+     * used when racing fast clients without stalling on cold WebView startup.
+     */
+    fun peekWarmTokens(videoId: String): ValoPoTokens? {
+        val active = engine ?: return null
+        val vd = cachedVisitorData
+        val st = cachedSessionToken
+        if (active.isExpired() || vd.isNullOrBlank() || st.isNullOrBlank()) return null
+        val cached = synchronized(videoTokenCache) { videoTokenCache[videoId] } ?: return null
+        return ValoPoTokens(vd, cached, st, generation)
+    }
+
+    suspend fun mint(videoId: String, allowColdStart: Boolean = true): ValoPoTokens? {
         val ctx = appContext ?: return null
-        if (broken || videoId.isBlank()) return null
+        if (videoId.isBlank()) return null
+        val now = System.currentTimeMillis()
+        if (now < cooldownUntilMs) return null
+
         return mutex.withLock {
             try {
                 val active = engine
                 val vd = cachedVisitorData
                 val st = cachedSessionToken
-                if (active != null && !active.isExpired() && !vd.isNullOrBlank() && !st.isNullOrBlank()) {
-                    videoTokenCache[videoId]?.let { cached ->
-                        return@withLock ValoPoTokens(vd, cached, st, generation)
+                val isWarm = active != null && !active.isExpired() && !vd.isNullOrBlank() && !st.isNullOrBlank()
+                if (isWarm) {
+                    val cached = synchronized(videoTokenCache) { videoTokenCache[videoId] }
+                    if (cached != null) {
+                        return@withLock ValoPoTokens(vd!!, cached, st!!, generation)
                     }
+                } else if (!allowColdStart) {
+                    return@withLock null
                 }
 
-                val isWarm = active != null && !active.isExpired() && !vd.isNullOrBlank() && !st.isNullOrBlank()
                 val timeoutMs = if (isWarm) WARM_TIMEOUT_MS else COLD_TIMEOUT_MS
                 val result = withTimeoutOrNull(timeoutMs) {
                     val (eng, visitorData, sessionToken) = ensureEngineLocked(ctx)
                     val videoToken = eng.mintToken(videoId)
-                    videoTokenCache[videoId] = videoToken
+                    synchronized(videoTokenCache) { videoTokenCache[videoId] = videoToken }
                     ValoPoTokens(visitorData, videoToken, sessionToken, generation)
                 }
                 if (result == null) {
+                    recordFailure(IOException("Attestation timed out after ${timeoutMs}ms"))
                     destroyLocked()
+                } else {
+                    consecutiveFailures = 0
+                    cooldownUntilMs = 0L
+                    lastError = null
                 }
                 result
             } catch (e: Exception) {
-                if (e.message?.contains("SyntaxError", ignoreCase = true) == true) {
-                    broken = true
-                }
+                recordFailure(e)
                 withContext(NonCancellable) { destroyLocked() }
                 null
             }
         }
     }
 
-    suspend fun invalidate(ifGeneration: Long? = null) {
+    private fun recordFailure(err: Throwable) {
+        consecutiveFailures = (consecutiveFailures + 1).coerceAtMost(8)
+        lastError = err.message ?: err::class.simpleName
+        val isSyntax = err.message?.contains("SyntaxError", ignoreCase = true) == true
+        val backoff = if (isSyntax) {
+            (BASE_COOLDOWN_MS * (1L shl (consecutiveFailures - 1).coerceAtMost(3))).coerceAtMost(MAX_COOLDOWN_MS)
+        } else {
+            (15_000L * consecutiveFailures).coerceAtMost(2 * 60_000L)
+        }
+        cooldownUntilMs = System.currentTimeMillis() + backoff
+    }
+
+    suspend fun invalidate(ifGeneration: Long? = null, clearCooldown: Boolean = false) {
         mutex.withLock {
             if (ifGeneration != null && generation != ifGeneration) return@withLock
-            videoTokenCache.clear()
+            synchronized(videoTokenCache) { videoTokenCache.clear() }
+            if (clearCooldown) {
+                cooldownUntilMs = 0L
+                consecutiveFailures = 0
+                lastError = null
+            }
             destroyLocked()
         }
     }
@@ -150,11 +259,11 @@ object ValoPoTokenEngine {
             withContext(NonCancellable + Dispatchers.Main) { created.close() }
             throw e
         }
-        engine = created
+        synchronized(videoTokenCache) { videoTokenCache.clear() }
+        generation += 1
         cachedVisitorData = vd
         cachedSessionToken = sessionToken
-        generation += 1
-        videoTokenCache.clear()
+        engine = created
         return Triple(created, vd, sessionToken)
     }
 
@@ -454,7 +563,6 @@ object ValoPoTokenEngine {
             }
             waiting.forEach { it.resumeWithException(IOException("Token engine closed")) }
             webView.clearHistory()
-            webView.clearCache(true)
             webView.loadUrl("about:blank")
             webView.onPause()
             webView.removeAllViews()
@@ -471,8 +579,11 @@ object ValoPoTokenEngine {
                         settings.blockNetworkLoads = true
                         webChromeClient = object : WebChromeClient() {
                             override fun onConsoleMessage(m: ConsoleMessage): Boolean {
-                                if (!eng.closed.get() && m.message().contains("Uncaught")) {
-                                    eng.fail(IOException("SyntaxError: ${m.message()}"))
+                                if (!eng.closed.get() &&
+                                    m.messageLevel() == ConsoleMessage.MessageLevel.ERROR &&
+                                    m.message().contains("Uncaught")
+                                ) {
+                                    eng.fail(IOException("WebView JS error: ${m.message()}"))
                                 }
                                 return super.onConsoleMessage(m)
                             }

@@ -38,6 +38,9 @@ class AppViewModel extends ChangeNotifier {
     player.autoplay = _settings.autoplay;
     player.skipUnavailable = _settings.skipUnavailable;
     player.resumeQueue = _settings.resumeQueue;
+    player.prefetchEnabled = _settings.prefetchNext;
+    player.audioQuality = _settings.audioQuality;
+    player.updateWakelockPreference(_settings.keepScreenAwake);
     player.setSleepAtEnd(_settings.sleepTimer == 'end');
 
     final handler = player.audioHandler;
@@ -45,6 +48,9 @@ class AppViewModel extends ChangeNotifier {
       handler.stopOnTaskRemoved = _settings.stopOnTaskRemoved;
       handler.autoLyricsEnabled = _settings.androidAutoLyrics;
       handler.isLikedProvider = (vid) => likedIds.contains(vid);
+      handler.sleepTimerProvider = () => _settings.sleepTimer;
+      handler.onSetSleepTimer = (mode) => unawaited(updateSettings(_settings.copyWith(sleepTimer: mode)));
+      handler.onToggleAutoplay = () => unawaited(updateSettings(_settings.copyWith(autoplay: !_settings.autoplay)));
       handler.onToggleLikeById = (vid) {
         final song = player.current?.videoId == vid
             ? player.current
@@ -58,9 +64,16 @@ class AppViewModel extends ChangeNotifier {
       handler.onGetLikedSongs = () => _liked;
       handler.onGetRecentSongs = () => _recent;
       handler.onGetPlaylists = () => _playlists;
+      handler.onGetSearchHistory = () => _searchHistory;
       handler.onSearchSongs = (query) async {
         final res = await musicApi.search(query);
         return res.songs;
+      };
+      handler.onGetHomeSections = ({bool force = false}) async {
+        if (force || _homeSections == null || _homeSections!.isEmpty) {
+          await loadHome(force: force);
+        }
+        return _homeSections ?? const <HomeSection>[];
       };
       handler.onGetHomeSongs = () async {
         if (_homeSections == null || _homeSections!.isEmpty) {
@@ -166,8 +179,12 @@ class AppViewModel extends ChangeNotifier {
     _player?.autoplay = next.autoplay;
     _player?.skipUnavailable = next.skipUnavailable;
     _player?.resumeQueue = next.resumeQueue;
+    _player?.prefetchEnabled = next.prefetchNext;
+    _player?.audioQuality = next.audioQuality;
+    _player?.updateWakelockPreference(next.keepScreenAwake);
     _player?.audioHandler?.stopOnTaskRemoved = next.stopOnTaskRemoved;
     _player?.audioHandler?.autoLyricsEnabled = next.androidAutoLyrics;
+    _player?.audioHandler?.notifyControlsChanged();
     if (!next.resumeQueue) {
       await storage.clearResumeQueue();
     }
@@ -375,8 +392,11 @@ class AppViewModel extends ChangeNotifier {
     }
   }
 
+  int _paletteEpoch = 0;
+
   Future<void> extractPlayerPalette(String thumbUrl, Brightness brightness) async {
     if (!_settings.dynamicPlayerColors || thumbUrl.isEmpty) {
+      _paletteEpoch += 1;
       if (_playerArtScheme != null) {
         _playerArtScheme = null;
         _lastArtUrl = '';
@@ -386,11 +406,13 @@ class AppViewModel extends ChangeNotifier {
     }
     if (thumbUrl == _lastArtUrl && _playerArtScheme?.brightness == brightness) return;
     _lastArtUrl = thumbUrl;
+    final epoch = ++_paletteEpoch;
     try {
       final scheme = await ColorScheme.fromImageProvider(
         provider: ResizeImage(NetworkImage(thumbUrl), width: 64, height: 64),
         brightness: brightness,
       );
+      if (epoch != _paletteEpoch) return;
       _playerArtScheme = scheme;
       notifyListeners();
     } catch (_) {

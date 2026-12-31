@@ -91,7 +91,7 @@ class _TvFocusableState extends State<TvFocusable> {
           Scrollable.ensureVisible(
             context,
             alignment: widget.scrollAlignment,
-            duration: const Duration(milliseconds: 220),
+            duration: const Duration(milliseconds: 120),
             curve: Curves.easeOutCubic,
           );
         }
@@ -203,15 +203,14 @@ class TvFilledButton extends StatelessWidget {
               color: bg,
               borderRadius: BorderRadius.circular(999),
               border: Border.all(
-                color: focused ? Colors.white.withValues(alpha: 0.9) : Colors.transparent,
+                color: focused ? Colors.white.withValues(alpha: 0.94) : Colors.transparent,
                 width: 2.2,
               ),
               boxShadow: focused
                   ? [
                       BoxShadow(
-                        color: s.primary.withValues(alpha: 0.50),
-                        blurRadius: 20,
-                        spreadRadius: 1,
+                        color: s.primary.withValues(alpha: 0.42),
+                        blurRadius: 10,
                       ),
                     ]
                   : null,
@@ -319,7 +318,7 @@ class TvOutlinedButton extends StatelessWidget {
                   ? [
                       BoxShadow(
                         color: Colors.black.withValues(alpha: 0.45),
-                        blurRadius: 16,
+                        blurRadius: 8,
                         offset: const Offset(0, 6),
                       ),
                     ]
@@ -440,7 +439,7 @@ class TvIconButton extends StatelessWidget {
                   ? [
                       BoxShadow(
                         color: (filled ? s.primary : Colors.white).withValues(alpha: 0.35),
-                        blurRadius: 18,
+                        blurRadius: 8,
                       ),
                     ]
                   : null,
@@ -521,7 +520,7 @@ class TvWideButton extends StatelessWidget {
                   ? [
                       BoxShadow(
                         color: a.withValues(alpha: 0.30),
-                        blurRadius: 18,
+                        blurRadius: 8,
                       ),
                     ]
                   : null,

@@ -398,6 +398,12 @@ class _TvSettingsScreenState extends State<TvSettingsScreen> {
             settings.kl3dBgDots,
             (v) => appVm.updateSettings(settings.copyWith(kl3dBgDots: v)),
           ),
+          toggleRow(
+            '3D starfield & bokeh dust',
+            'Floating space particles reacting to 3D camera flight.',
+            settings.kl3dParticles,
+            (v) => appVm.updateSettings(settings.copyWith(kl3dParticles: v)),
+          ),
           const SizedBox(height: 8),
           TvWideButton(
             title: 'Clear lyrics cache',
@@ -418,6 +424,18 @@ class _TvSettingsScreenState extends State<TvSettingsScreen> {
             const [('player', 'Now Playing'), ('lyrics', 'Lyrics'), ('lyrics3d', '3D stage')],
             settings.defaultPlayerView,
             (v) => appVm.updateSettings(settings.copyWith(defaultPlayerView: v)),
+          ),
+          chipRow(
+            'Audio quality',
+            const [('high', 'High'), ('balanced', 'Balanced'), ('saver', 'Data saver')],
+            settings.audioQuality,
+            (v) => appVm.updateSettings(settings.copyWith(audioQuality: v)),
+          ),
+          toggleRow(
+            'Instant next-track prefetch',
+            'Pre-resolve upcoming songs in the background.',
+            settings.prefetchNext,
+            (v) => appVm.updateSettings(settings.copyWith(prefetchNext: v)),
           ),
           toggleRow(
             'Dynamic album colors',
@@ -502,18 +520,6 @@ class _TvSettingsScreenState extends State<TvSettingsScreen> {
             'Allow launching Valo from the navigation drawer.',
             settings.buddyEnabled,
             (v) => appVm.updateSettings(settings.copyWith(buddyEnabled: v)),
-          ),
-          toggleRow(
-            'Wake chime',
-            'Play a subtle chime when Valo listens.',
-            settings.valoWakeChime,
-            (v) => appVm.updateSettings(settings.copyWith(valoWakeChime: v)),
-          ),
-          toggleRow(
-            'Voice replies',
-            'Speak short confirmations after commands.',
-            settings.valoVoiceReply,
-            (v) => appVm.updateSettings(settings.copyWith(valoVoiceReply: v)),
           ),
         ];
 

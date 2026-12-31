@@ -31,17 +31,22 @@ class StorageService {
   static const _kPlaylists = 'vt:playlists';
   static const _kSearchHistory = 'vt:search-history';
   static const _kResumeQueue = 'vt:resume-queue';
+  static const _kResumePos = 'vt:resume-pos';
   static const _kSeenIds = 'vt:seenIds';
   static const _kLastSeeds = 'vt:lastSeeds';
-  static const _kLyricsCache = 'vt:lyrics-cache:v3';
+  static const _kLyricsCache = 'vt:lyrics-cache:v3'; // legacy
+  static const _kLyricsIndex = 'vt:lyrics-index:v4';
+  static const _kLyricsPrefix = 'vt:lyr:v4:';
 
   static Future<StorageService> create() async {
     final prefs = await SharedPreferences.getInstance();
     return StorageService(prefs);
   }
 
-  bool get onboardingComplete => _prefs.getString(_kOnboarding) == 'true' || _prefs.getBool(_kOnboarding) == true;
-  Future<void> setOnboardingComplete(bool value) => _prefs.setString(_kOnboarding, value ? 'true' : 'false');
+  bool get onboardingComplete =>
+      _prefs.getString(_kOnboarding) == 'true' || _prefs.getBool(_kOnboarding) == true;
+  Future<void> setOnboardingComplete(bool value) =>
+      _prefs.setString(_kOnboarding, value ? 'true' : 'false');
 
   String get username => _prefs.getString(_kUsername) ?? '';
   Future<void> setUsername(String value) => _prefs.setString(_kUsername, value.trim());
@@ -160,33 +165,67 @@ class StorageService {
       if (queue.isEmpty) return null;
       final idx = (map['index'] is num ? (map['index'] as num).toInt() : 0)
           .clamp(0, queue.length - 1);
-      final time = (map['time'] is num ? (map['time'] as num).toDouble() : 0.0)
-          .clamp(0.0, 86400.0);
+      final fastPos = _prefs.getDouble(_kResumePos);
+      final fallbackTime = (map['time'] is num ? (map['time'] as num).toDouble() : 0.0);
+      final time = (fastPos ?? fallbackTime).clamp(0.0, 86400.0);
       return ResumeState(queue: queue, index: idx, positionSeconds: time);
     } catch (_) {
       return null;
     }
   }
 
-  Future<void> saveResumeQueue(List<Song> queue, int index, double timeSec) {
-    if (queue.isEmpty) return _prefs.remove(_kResumeQueue);
-    return _prefs.setString(
+  Future<void> saveResumeQueue(List<Song> queue, int index, double timeSec) async {
+    if (queue.isEmpty) {
+      await clearResumeQueue();
+      return;
+    }
+    final safeTime = timeSec.isFinite ? timeSec.clamp(0.0, 86400.0) : 0.0;
+    await _prefs.setDouble(_kResumePos, safeTime);
+    await _prefs.setString(
       _kResumeQueue,
       jsonEncode({
-        'queue': queue.map((s) => s.toJson()).toList(),
-        'index': index.clamp(0, queue.length - 1),
-        'time': timeSec.isFinite ? timeSec.clamp(0.0, 86400.0) : 0.0,
+        'queue': queue.take(120).map((s) => s.toJson()).toList(),
+        'index': index.clamp(0, (queue.length > 120 ? 120 : queue.length) - 1),
+        'time': safeTime,
       }),
     );
   }
 
-  Future<void> clearResumeQueue() => _prefs.remove(_kResumeQueue);
+  /// Lightweight position-only update so periodic playback ticks never re-serialize the entire queue.
+  Future<void> saveResumePosition(double timeSec) {
+    final safeTime = timeSec.isFinite ? timeSec.clamp(0.0, 86400.0) : 0.0;
+    return _prefs.setDouble(_kResumePos, safeTime);
+  }
 
+  Future<void> clearResumeQueue() async {
+    await _prefs.remove(_kResumeQueue);
+    await _prefs.remove(_kResumePos);
+  }
+
+  /// Per-entry lyrics cache avoids re-decoding & re-encoding a giant 60-song blob on every song.
   LyricsRecord? getCachedLyrics(String key) {
-    final raw = _prefs.getString(_kLyricsCache);
-    if (raw == null || raw.isEmpty) return null;
+    final raw = _prefs.getString('$_kLyricsPrefix$key');
+    if (raw != null && raw.isNotEmpty) {
+      try {
+        final entry = jsonDecode(raw);
+        if (entry is Map) {
+          final expiresAt = entry['expiresAt'];
+          if (expiresAt is num && expiresAt.toInt() <= DateTime.now().millisecondsSinceEpoch) {
+            return null;
+          }
+          final rec = entry['rec'];
+          if (rec is Map) {
+            return LyricsRecord.fromJson(Map<String, dynamic>.from(rec)).asCached();
+          }
+        }
+      } catch (_) {}
+      return null;
+    }
+    // One-time read fallback for legacy v3 entries.
+    final legacyRaw = _prefs.getString(_kLyricsCache);
+    if (legacyRaw == null || legacyRaw.isEmpty) return null;
     try {
-      final map = jsonDecode(raw);
+      final map = jsonDecode(legacyRaw);
       if (map is! Map) return null;
       final entry = map[key];
       if (entry is! Map) return null;
@@ -203,37 +242,48 @@ class StorageService {
   }
 
   Future<void> setCachedLyrics(String key, LyricsRecord rec) async {
-    Map<String, dynamic> map = {};
-    final raw = _prefs.getString(_kLyricsCache);
-    if (raw != null && raw.isNotEmpty) {
-      try {
-        final decoded = jsonDecode(raw);
-        if (decoded is Map) map = Map<String, dynamic>.from(decoded);
-      } catch (_) {}
-    }
     final ttlMs = rec.synced
         ? const Duration(hours: 24).inMilliseconds
         : const Duration(hours: 6).inMilliseconds;
-    map[key] = {
-      'rec': rec.toJson(),
-      'expiresAt': DateTime.now().millisecondsSinceEpoch + ttlMs,
-    };
-    if (map.length > 60) {
-      final keys = map.keys.toList();
-      for (final oldKey in keys.take(map.length - 50)) {
-        map.remove(oldKey);
-      }
+    await _prefs.setString(
+      '$_kLyricsPrefix$key',
+      jsonEncode({
+        'rec': rec.toJson(),
+        'expiresAt': DateTime.now().millisecondsSinceEpoch + ttlMs,
+      }),
+    );
+
+    final index = loadStringList(_kLyricsIndex);
+    index.remove(key);
+    index.add(key);
+    while (index.length > 60) {
+      final evicted = index.removeAt(0);
+      await _prefs.remove('$_kLyricsPrefix$evicted');
     }
-    await _prefs.setString(_kLyricsCache, jsonEncode(map));
+    await _prefs.setString(_kLyricsIndex, jsonEncode(index));
   }
 
-  Future<void> clearLyricsCache() => _prefs.remove(_kLyricsCache);
+  Future<void> clearLyricsCache() async {
+    final index = loadStringList(_kLyricsIndex);
+    for (final key in index) {
+      await _prefs.remove('$_kLyricsPrefix$key');
+    }
+    await _prefs.remove(_kLyricsIndex);
+    await _prefs.remove(_kLyricsCache);
+  }
 
   /// Exports a JSON backup fully compatible with ValoTune web's `valotune-backup.json`.
   String exportBackupJson() {
     final data = <String, String>{};
     for (final key in _prefs.getKeys()) {
-      if (!key.startsWith('vt:') || key == 'vt:sync-welcome') continue;
+      if (!key.startsWith('vt:') ||
+          key == 'vt:sync-welcome' ||
+          key.startsWith(_kLyricsPrefix) ||
+          key == _kLyricsIndex ||
+          key == _kLyricsCache ||
+          key == _kResumePos) {
+        continue;
+      }
       final value = _prefs.get(key);
       if (value is String) data[key] = value;
     }
@@ -258,7 +308,10 @@ class StorageService {
     }
     final incoming = Map<String, dynamic>.from(decoded['data'] as Map);
     for (final key in _prefs.getKeys().toList()) {
-      if (key.startsWith('vt:') && !incoming.containsKey(key)) {
+      if (key.startsWith('vt:') &&
+          !key.startsWith(_kLyricsPrefix) &&
+          key != _kLyricsIndex &&
+          !incoming.containsKey(key)) {
         await _prefs.remove(key);
       }
     }

@@ -12,6 +12,7 @@ class SongTile extends StatelessWidget {
     this.isActive = false,
     this.isPlaying = false,
     this.isLiked = false,
+    this.showArtwork = true,
     this.onToggleLike,
     this.onArtistTap,
     this.trailing,
@@ -22,6 +23,7 @@ class SongTile extends StatelessWidget {
   final bool isActive;
   final bool isPlaying;
   final bool isLiked;
+  final bool showArtwork;
   final VoidCallback? onToggleLike;
   final VoidCallback? onArtistTap;
   final Widget? trailing;
@@ -31,41 +33,59 @@ class SongTile extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
 
-    return Material(
-      color: isActive ? scheme.secondaryContainer.withValues(alpha: 0.55) : Colors.transparent,
-      borderRadius: BorderRadius.circular(16),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-          child: Row(
-            children: [
-              Stack(
-                alignment: Alignment.center,
-                children: [
-                  SongArtwork(
-                    url: song.thumb,
-                    videoId: song.videoId,
-                    fallbackText: song.name,
-                    size: 52,
-                    borderRadius: 12,
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(18),
+        boxShadow: isActive
+            ? [
+                BoxShadow(
+                  color: scheme.primary.withValues(alpha: isPlaying ? 0.18 : 0.08),
+                  blurRadius: 18,
+                  spreadRadius: -4,
+                ),
+              ]
+            : null,
+      ),
+      child: Material(
+        color: isActive ? scheme.secondaryContainer.withValues(alpha: 0.62) : Colors.transparent,
+        borderRadius: BorderRadius.circular(18),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(18),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            child: Row(
+              children: [
+                if (showArtwork) ...[
+                  Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      SongArtwork(
+                        url: song.thumb,
+                        videoId: song.videoId,
+                        fallbackText: song.name,
+                        size: 52,
+                        borderRadius: 12,
+                      ),
+                      if (isActive)
+                        Container(
+                          width: 52,
+                          height: 52,
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.48),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Center(
+                            child: PlayingEqIndicator(playing: isPlaying, color: Colors.white, size: 20),
+                          ),
+                        ),
+                    ],
                   ),
-                  if (isActive)
-                    Container(
-                      width: 52,
-                      height: 52,
-                      decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: 0.48),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Center(
-                        child: PlayingEqIndicator(playing: isPlaying, color: Colors.white, size: 20),
-                      ),
-                    ),
+                  const SizedBox(width: 14),
+                ] else if (isActive) ...[
+                  PlayingEqIndicator(playing: isPlaying, color: scheme.primary, size: 18),
+                  const SizedBox(width: 12),
                 ],
-              ),
-              const SizedBox(width: 14),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -127,6 +147,7 @@ class SongTile extends StatelessWidget {
           ),
         ),
       ),
+    ),
     );
   }
 }

@@ -79,7 +79,8 @@ class TvLibraryScreenState extends State<TvLibraryScreen> {
   @override
   Widget build(BuildContext context) {
     final appVm = context.watch<AppViewModel>();
-    final player = context.watch<PlayerViewModel>();
+    final player = context.read<PlayerViewModel>();
+    context.select<PlayerViewModel, (String?, bool)>((p) => (p.current?.videoId, p.playing));
     final scheme = Theme.of(context).colorScheme;
 
     if (_openPlaylistId != null) {

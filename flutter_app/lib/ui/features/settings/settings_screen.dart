@@ -7,7 +7,6 @@ import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../domain/models/app_settings.dart';
-import '../../../domain/models/buddy_command.dart';
 import '../../../domain/models/lyrics.dart';
 import '../../core/widgets/expressive_motion.dart';
 import '../../view_models/app_view_model.dart';
@@ -50,7 +49,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     ('home', 'Home & Discover', 'Carousels, moods & history', Icons.home_outlined),
     ('accessibility', 'Accessibility', 'Motion, contrast & shortcuts', Icons.accessibility_new_rounded),
     ('privacy', 'Privacy & Data', 'History controls & reset', Icons.shield_outlined),
-    ('assistant', 'Assistant', 'Valo preferences & tester', Icons.auto_awesome_outlined),
     ('backup', 'Backup & Sync', 'Export/import ValoTune JSON & API', Icons.sync_rounded),
     ('about', 'About', 'Made By Snappy · Girish & links', Icons.info_outline_rounded),
   ];
@@ -191,17 +189,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                   glyphFg: scheme.onSecondary,
                                   lobes: 12,
                                   onTap: () => setState(() => _activeCategory = 'lyrics'),
-                                ),
-                                _HighlightTile(
-                                  title: 'Valo',
-                                  subtitle: 'Assistant',
-                                  icon: Icons.auto_awesome_rounded,
-                                  bg: scheme.surfaceContainerHighest,
-                                  fg: scheme.onSurface,
-                                  glyphBg: scheme.inverseSurface,
-                                  glyphFg: scheme.onInverseSurface,
-                                  lobes: 6,
-                                  onTap: () => setState(() => _activeCategory = 'assistant'),
                                 ),
                               ],
                             );
@@ -639,6 +626,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
             ),
           ] else ...[
+            _tile(
+              '3D space mode',
+              'Hollow Z-depth tunnel or angled glowing Board',
+              SegmentedButton<String>(
+                segments: const [
+                  ButtonSegment(value: 'hollow', label: Text('Hollow')),
+                  ButtonSegment(value: 'board', label: Text('Board')),
+                ],
+                selected: {s.kl3dSpaceMode},
+                onSelectionChanged: (sel) => set(s.copyWith(kl3dSpaceMode: sel.first)),
+              ),
+            ),
+            const SizedBox(height: 12),
             Wrap(
               spacing: 8,
               runSpacing: 8,
@@ -726,29 +726,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
               onPressed: appVm.resetPreferences,
               child: const Text('Reset'),
             ),
-          ),
-        ] else if (id == 'assistant') ...[
-          _switch('Enable Valo assistant', 'Show Valo command palette across the app', s.buddyEnabled, (v) => set(s.copyWith(buddyEnabled: v))),
-          _switch('Show floating orb', 'Display quick-access glowing Valo button', s.valoOrbVisible, (v) => set(s.copyWith(valoOrbVisible: v))),
-          const SizedBox(height: 12),
-          Text('Command tester', style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: kValoPresetCommands.map((cmd) {
-              return ActionChip(
-                label: Text(cmd.label),
-                onPressed: () async {
-                  try {
-                    final reply = await appVm.runValoCommand(cmd.command, onOpenPlayer: widget.onOpenPlayerView);
-                    appVm.toast(reply);
-                  } catch (e) {
-                    appVm.toast('Command error: $e');
-                  }
-                },
-              );
-            }).toList(),
           ),
         ] else if (id == 'backup') ...[
           _card(

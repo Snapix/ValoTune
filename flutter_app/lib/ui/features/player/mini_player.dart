@@ -70,8 +70,8 @@ class _MiniPlayerBarState extends State<MiniPlayerBar> {
             borderRadius: BorderRadius.circular(26),
             boxShadow: [
               BoxShadow(
-                color: scheme.primary.withValues(alpha: ((playing ? 0.26 : 0.12) * glowFactor).clamp(0.0, 0.45)),
-                blurRadius: 12,
+                color: scheme.primary.withValues(alpha: (0.24 * glowFactor).clamp(0.0, 0.44)),
+                blurRadius: 16,
                 spreadRadius: -2,
                 offset: const Offset(0, 8),
               ),
@@ -95,7 +95,7 @@ class _MiniPlayerBarState extends State<MiniPlayerBar> {
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(26),
                   side: BorderSide(
-                    color: scheme.primary.withValues(alpha: playing ? 0.32 : 0.14),
+                    color: scheme.primary.withValues(alpha: 0.28),
                   ),
                 ),
                 clipBehavior: Clip.antiAlias,

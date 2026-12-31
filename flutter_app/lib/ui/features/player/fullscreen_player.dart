@@ -16,6 +16,7 @@ import '../../view_models/app_view_model.dart';
 import '../../view_models/player_view_model.dart';
 import 'kinetic_lyrics_3d.dart';
 import 'lyrics_panel.dart';
+import 'whiteboard_lyrics_3d.dart';
 
 /// ArchiveTune V11-inspired fullscreen player:
 /// - Smoothly animated album-art tonal gradient background
@@ -65,8 +66,10 @@ class _FullscreenPlayerScreenState extends State<FullscreenPlayerScreen>
   Future<void> _loadLyrics(Song song, AppViewModel appVm, {bool bypassCache = false}) async {
     final key = '${song.videoId}:${appVm.settings.lyricsProvider}';
     if (!bypassCache && key == _loadedSongKey && (_lyrics != null || _lyricsLoading)) return;
+    final songChanged = key != _loadedSongKey;
     _loadedSongKey = key;
     setState(() {
+      if (songChanged) _lyrics = null;
       _lyricsLoading = true;
       _lyricsError = false;
     });
@@ -77,19 +80,23 @@ class _FullscreenPlayerScreenState extends State<FullscreenPlayerScreen>
         bypassCache: bypassCache,
         onUpgrade: (upgraded) {
           if (!mounted || _loadedSongKey != key) return;
-          setState(() => _lyrics = upgraded);
+          setState(() {
+            _lyrics = upgraded;
+            _lyricsError = false;
+          });
         },
       );
       if (!mounted || _loadedSongKey != key) return;
       setState(() {
         _lyrics = rec;
         _lyricsLoading = false;
+        _lyricsError = false;
       });
     } catch (_) {
       if (!mounted || _loadedSongKey != key) return;
       setState(() {
         _lyricsLoading = false;
-        _lyricsError = true;
+        _lyricsError = _lyrics == null;
       });
     }
   }
@@ -132,23 +139,49 @@ class _FullscreenPlayerScreenState extends State<FullscreenPlayerScreen>
     }
 
     if (_view == 'lyrics3d') {
+      final isBoard = appVm.settings.kl3dSpaceMode == 'board';
       return Scaffold(
         body: ValueListenableBuilder<Duration>(
           valueListenable: player.positionNotifier,
           builder: (context, pos, _) {
-            return KineticLyrics3D(
-              song: song,
-              record: _lyrics,
-              currentSeconds: pos.inMilliseconds / 1000.0,
-              durationSeconds: player.duration.inMilliseconds / 1000.0,
-              isPlaying: isPlaying,
-              settings: appVm.settings,
-              onTogglePlay: player.togglePlay,
-              onPrev: player.previous,
-              onNext: player.next,
-              onSeek: (sec) => player.seek(Duration(milliseconds: (sec * 1000).round())),
-              onBack: () => setState(() => _view = 'player'),
-              scheme: scheme,
+            void switchMode(String mode) {
+              appVm.updateSettings(appVm.settings.copyWith(kl3dSpaceMode: mode));
+            }
+            return AnimatedSwitcher(
+              duration: Duration(milliseconds: appVm.settings.reduceMotion ? 0 : 320),
+              child: isBoard
+                  ? WhiteboardLyrics3D(
+                      key: const ValueKey('mode-board'),
+                      song: song,
+                      record: _lyrics,
+                      currentSeconds: pos.inMilliseconds / 1000.0,
+                      durationSeconds: player.duration.inMilliseconds / 1000.0,
+                      isPlaying: isPlaying,
+                      settings: appVm.settings,
+                      onTogglePlay: player.togglePlay,
+                      onPrev: player.previous,
+                      onNext: player.next,
+                      onSeek: (sec) => player.seek(Duration(milliseconds: (sec * 1000).round())),
+                      onBack: () => setState(() => _view = 'player'),
+                      onSwitchMode: switchMode,
+                      scheme: scheme,
+                    )
+                  : KineticLyrics3D(
+                      key: const ValueKey('mode-hollow'),
+                      song: song,
+                      record: _lyrics,
+                      currentSeconds: pos.inMilliseconds / 1000.0,
+                      durationSeconds: player.duration.inMilliseconds / 1000.0,
+                      isPlaying: isPlaying,
+                      settings: appVm.settings,
+                      onTogglePlay: player.togglePlay,
+                      onPrev: player.previous,
+                      onNext: player.next,
+                      onSeek: (sec) => player.seek(Duration(milliseconds: (sec * 1000).round())),
+                      onBack: () => setState(() => _view = 'player'),
+                      onSwitchMode: switchMode,
+                      scheme: scheme,
+                    ),
             );
           },
         ),
@@ -165,14 +198,14 @@ class _FullscreenPlayerScreenState extends State<FullscreenPlayerScreen>
       body: Stack(
         fit: StackFit.expand,
         children: [
-          // Single-layer blurred album art backdrop (ArchiveTune / Kawarp style, GPU-friendly).
+          // Single-layer blurred album art backdrop (always visible, gently breathes when playing).
           if (song.thumb.isNotEmpty && !appVm.settings.amoledBlack)
             RepaintBoundary(
               child: AnimatedBuilder(
                 animation: _haloSpin,
                 builder: (context, child) {
                   final angle = _haloSpin.value * math.pi * 2;
-                  final scale = 1.18 + (isPlaying ? 0.05 * math.sin(angle) : 0.0);
+                  final scale = 1.20 + (isPlaying ? 0.04 * math.sin(angle) : 0.0);
                   final dx = isPlaying ? math.sin(angle * 0.7) * 14.0 : 0.0;
                   final dy = isPlaying ? math.cos(angle * 0.5) * 12.0 : 0.0;
                   return Transform.translate(
@@ -183,11 +216,15 @@ class _FullscreenPlayerScreenState extends State<FullscreenPlayerScreen>
                 child: ImageFiltered(
                   imageFilter: ImageFilter.blur(sigmaX: 44, sigmaY: 44),
                   child: Opacity(
-                    opacity: (0.42 * glowFactor).clamp(0.14, 0.58),
-                    child: Image.network(
-                      song.thumb,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                    opacity: (0.44 * glowFactor).clamp(0.18, 0.60),
+                    child: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 450),
+                      child: Image.network(
+                        song.thumb,
+                        key: ValueKey(song.thumb),
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                      ),
                     ),
                   ),
                 ),
@@ -201,11 +238,11 @@ class _FullscreenPlayerScreenState extends State<FullscreenPlayerScreen>
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
                 colors: [
-                  Color.lerp(scheme.surfaceContainerLowest, scheme.primaryContainer, (0.34 * glowFactor).clamp(0.08, 0.50))!
-                      .withValues(alpha: song.thumb.isNotEmpty && !appVm.settings.amoledBlack ? 0.62 : 1.0),
-                  Color.lerp(scheme.surfaceContainerLowest, scheme.secondaryContainer, (0.20 * glowFactor).clamp(0.05, 0.32))!
-                      .withValues(alpha: song.thumb.isNotEmpty && !appVm.settings.amoledBlack ? 0.72 : 1.0),
-                  scheme.surfaceContainerLowest.withValues(alpha: song.thumb.isNotEmpty && !appVm.settings.amoledBlack ? 0.92 : 1.0),
+                  Color.lerp(scheme.surfaceContainerLowest, scheme.primaryContainer, (0.36 * glowFactor).clamp(0.10, 0.52))!
+                      .withValues(alpha: song.thumb.isNotEmpty && !appVm.settings.amoledBlack ? 0.58 : 1.0),
+                  Color.lerp(scheme.surfaceContainerLowest, scheme.secondaryContainer, (0.22 * glowFactor).clamp(0.06, 0.34))!
+                      .withValues(alpha: song.thumb.isNotEmpty && !appVm.settings.amoledBlack ? 0.70 : 1.0),
+                  scheme.surfaceContainerLowest.withValues(alpha: song.thumb.isNotEmpty && !appVm.settings.amoledBlack ? 0.90 : 1.0),
                 ],
               ),
             ),
@@ -385,19 +422,23 @@ class _FullscreenPlayerScreenState extends State<FullscreenPlayerScreen>
                     AnimatedContainer(
                       duration: const Duration(milliseconds: 600),
                       curve: Curves.easeOutCubic,
-                      width: isPlaying ? 326 : 250,
-                      height: isPlaying ? 326 : 250,
+                      width: isPlaying ? 326 : 302,
+                      height: isPlaying ? 326 : 302,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
                         boxShadow: [
                           BoxShadow(
-                            color: scheme.primary.withValues(alpha: ((isPlaying ? 0.18 : 0.08) * glowFactor).clamp(0.0, 0.28)),
-                            blurRadius: isPlaying ? 28 : 18,
-                            spreadRadius: isPlaying ? 10 : 0,
+                            color: scheme.primary.withValues(
+                              alpha: ((isPlaying ? 0.24 : 0.19) * glowFactor).clamp(0.0, 0.34),
+                            ),
+                            blurRadius: isPlaying ? 34 : 28,
+                            spreadRadius: isPlaying ? 10 : 6,
                           ),
                           BoxShadow(
-                            color: scheme.tertiary.withValues(alpha: ((isPlaying ? 0.08 : 0.02) * glowFactor).clamp(0.0, 0.14)),
-                            blurRadius: 24,
+                            color: scheme.tertiary.withValues(
+                              alpha: ((isPlaying ? 0.12 : 0.08) * glowFactor).clamp(0.0, 0.18),
+                            ),
+                            blurRadius: 28,
                           ),
                         ],
                       ),

@@ -64,6 +64,7 @@ class AppSettings {
     this.kl3dBgDots = true,
     this.kl3dParticles = false,
     this.kl3dDockAutoHide = false,
+    this.kl3dSpaceMode = 'hollow',
   });
 
   final String theme; // dark | light | system
@@ -126,6 +127,7 @@ class AppSettings {
   final bool kl3dBgDots;
   final bool kl3dParticles;
   final bool kl3dDockAutoHide;
+  final String kl3dSpaceMode; // hollow | board
 
   static const List<String> fontOptions = [
     'Inter',
@@ -245,6 +247,7 @@ class AppSettings {
     bool? kl3dBgDots,
     bool? kl3dParticles,
     bool? kl3dDockAutoHide,
+    String? kl3dSpaceMode,
   }) =>
       AppSettings(
         theme: theme ?? this.theme,
@@ -306,6 +309,7 @@ class AppSettings {
         kl3dBgDots: kl3dBgDots ?? this.kl3dBgDots,
         kl3dParticles: kl3dParticles ?? this.kl3dParticles,
         kl3dDockAutoHide: kl3dDockAutoHide ?? this.kl3dDockAutoHide,
+        kl3dSpaceMode: kl3dSpaceMode ?? this.kl3dSpaceMode,
       );
 
   Map<String, dynamic> toJson() => {
@@ -368,6 +372,7 @@ class AppSettings {
         'kl3dBgDots': kl3dBgDots,
         'kl3dParticles': kl3dParticles,
         'kl3dDockAutoHide': kl3dDockAutoHide,
+        'kl3dSpaceMode': kl3dSpaceMode,
       };
 
   factory AppSettings.fromJson(Map<String, dynamic> json) {
@@ -434,6 +439,7 @@ class AppSettings {
       kl3dBgDots: b('kl3dBgDots', true),
       kl3dParticles: b('kl3dParticles', false),
       kl3dDockAutoHide: b('kl3dDockAutoHide', false),
+      kl3dSpaceMode: s('kl3dSpaceMode', 'hollow'),
     );
   }
 }

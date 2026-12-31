@@ -34,6 +34,7 @@ class KineticLyrics3D extends StatefulWidget {
     required this.onNext,
     required this.onBack,
     this.onSeek,
+    this.onSwitchMode,
     this.scheme,
   });
 
@@ -48,6 +49,7 @@ class KineticLyrics3D extends StatefulWidget {
   final VoidCallback onNext;
   final VoidCallback onBack;
   final ValueChanged<double>? onSeek;
+  final ValueChanged<String>? onSwitchMode;
   final ColorScheme? scheme;
 
   @override
@@ -741,6 +743,35 @@ class _KineticLyrics3DState extends State<KineticLyrics3D> with SingleTickerProv
                             ),
                           );
 
+                    if (isActive && glow > 0.05) {
+                      final bloomW = math.max(180.0, w.text.length * baseFontSize * 0.78);
+                      final bloomH = baseFontSize * 2.3;
+                      wordChild = Stack(
+                        alignment: Alignment.center,
+                        clipBehavior: Clip.none,
+                        children: [
+                          IgnorePointer(
+                            child: Container(
+                              width: bloomW,
+                              height: bloomH,
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(bloomH),
+                                gradient: RadialGradient(
+                                  colors: [
+                                    w.color.withValues(alpha: (0.52 * glow).clamp(0.0, 0.72)),
+                                    w.color.withValues(alpha: (0.20 * glow).clamp(0.0, 0.34)),
+                                    Colors.transparent,
+                                  ],
+                                  stops: const [0.0, 0.45, 1.0],
+                                ),
+                              ),
+                            ),
+                          ),
+                          wordChild,
+                        ],
+                      );
+                    }
+
                     if (blurSigma > 0.25) {
                       wordChild = ImageFiltered(
                         imageFilter: ImageFilter.blur(sigmaX: blurSigma, sigmaY: blurSigma),
@@ -876,11 +907,64 @@ class _KineticLyrics3DState extends State<KineticLyrics3D> with SingleTickerProv
                       ),
                     ),
                     const Spacer(),
+                    if (widget.onSwitchMode != null) ...[
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(16),
+                        child: BackdropFilter(
+                          filter: TvMode.isTv
+                              ? ImageFilter.blur(sigmaX: 0.01, sigmaY: 0.01)
+                              : ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+                          child: Container(
+                            padding: const EdgeInsets.all(3),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: TvMode.isTv ? 0.12 : 0.08),
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+                                  decoration: BoxDecoration(
+                                    color: activeAccent.withValues(alpha: 0.28),
+                                    borderRadius: BorderRadius.circular(12),
+                                    border: Border.all(color: activeAccent.withValues(alpha: 0.5)),
+                                  ),
+                                  child: const Text(
+                                    'Hollow',
+                                    style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 12),
+                                  ),
+                                ),
+                                InkWell(
+                                  borderRadius: BorderRadius.circular(12),
+                                  onTap: () => widget.onSwitchMode!.call('board'),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+                                    child: Text(
+                                      'Board',
+                                      style: TextStyle(
+                                        color: Colors.white.withValues(alpha: 0.72),
+                                        fontWeight: FontWeight.w600,
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                    ],
                     // Back / Close glass button
                     ClipRRect(
                       borderRadius: BorderRadius.circular(16),
                       child: BackdropFilter(
-                        filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+                        filter: TvMode.isTv
+                            ? ImageFilter.blur(sigmaX: 0.01, sigmaY: 0.01)
+                            : ImageFilter.blur(sigmaX: 24, sigmaY: 24),
                         child: Material(
                           color: Colors.white.withValues(alpha: 0.08),
                           shape: RoundedRectangleBorder(
@@ -923,21 +1007,23 @@ class _KineticLyrics3DState extends State<KineticLyrics3D> with SingleTickerProv
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(26),
                     child: BackdropFilter(
-                      filter: ImageFilter.blur(sigmaX: 28, sigmaY: 28),
+                      filter: TvMode.isTv
+                          ? ImageFilter.blur(sigmaX: 0.01, sigmaY: 0.01)
+                          : ImageFilter.blur(sigmaX: 28, sigmaY: 28),
                       child: Container(
                         padding: const EdgeInsets.fromLTRB(18, 12, 18, 12),
                         decoration: BoxDecoration(
                           color: const Color(0xCC12121B),
                           borderRadius: BorderRadius.circular(26),
                           border: Border.all(
-                            color: widget.isPlaying
-                                ? activeAccent.withValues(alpha: 0.36)
-                                : Colors.white.withValues(alpha: 0.12),
+                            color: activeAccent.withValues(alpha: widget.isPlaying ? 0.36 : 0.24),
                           ),
                           boxShadow: [
                             BoxShadow(color: Colors.black.withValues(alpha: 0.55), blurRadius: 36, offset: const Offset(0, 14)),
-                            if (widget.isPlaying)
-                              BoxShadow(color: activeAccent.withValues(alpha: 0.18 * glow), blurRadius: 30),
+                            BoxShadow(
+                              color: activeAccent.withValues(alpha: (widget.isPlaying ? 0.22 : 0.14) * glow),
+                              blurRadius: 30,
+                            ),
                           ],
                         ),
                         child: Column(

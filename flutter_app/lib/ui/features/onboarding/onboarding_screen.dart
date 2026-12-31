@@ -19,7 +19,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   final _nameCtrl = TextEditingController();
   int _step = 0;
-  bool _buddyChoice = true;
+  final bool _buddyChoice = false;
   bool _finishing = false;
 
   @override
@@ -299,14 +299,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 prefixIcon: Icon(Icons.person_outline_rounded),
               ),
             ),
-            const SizedBox(height: 8),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Enable Valo command helper'),
-              subtitle: const Text('Quick local commands for playback & lyrics.'),
-              value: _buddyChoice,
-              onChanged: (v) => setState(() => _buddyChoice = v),
-            ),
+
           ],
         );
     }

@@ -6,7 +6,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import 'features/artist/artist_screen.dart';
-import 'features/buddy/valo_assistant_sheet.dart';
 import 'features/discover/discover_screen.dart';
 import 'features/home/home_screen.dart';
 import 'features/library/library_screen.dart';
@@ -91,16 +90,6 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
     );
   }
 
-  void _openValo() {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      builder: (_) => ValoAssistantSheet(
-        onOpenPlayerView: (view) => _openPlayer(initialView: view),
-      ),
-    );
-  }
-
   KeyEventResult _handleKey(FocusNode node, KeyEvent event) {
     final appVm = context.read<AppViewModel>();
     if (!appVm.settings.keyboardShortcuts || event is! KeyDownEvent) {
@@ -139,7 +128,6 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
 
     // Only rebuild shell when hasSong or playing changes — never on 4Hz position ticks!
     final hasSong = context.select<PlayerViewModel, bool>((p) => p.current != null);
-    final isPlaying = context.select<PlayerViewModel, bool>((p) => p.playing);
 
     final baseScheme = Theme.of(context).colorScheme;
     final artScheme = appVm.playerArtScheme;
@@ -184,14 +172,17 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
           final content = Stack(
             children: [
               AnimatedSwitcher(
-                duration: Duration(milliseconds: appVm.settings.reduceMotion ? 0 : 280),
+                duration: Duration(milliseconds: appVm.settings.reduceMotion ? 0 : 300),
                 switchInCurve: Curves.easeOutCubic,
                 switchOutCurve: Curves.easeInCubic,
                 transitionBuilder: (child, anim) => FadeTransition(
                   opacity: anim,
                   child: SlideTransition(
-                    position: Tween(begin: const Offset(0, 0.022), end: Offset.zero).animate(anim),
-                    child: child,
+                    position: Tween(begin: const Offset(0.02, 0.015), end: Offset.zero).animate(anim),
+                    child: ScaleTransition(
+                      scale: Tween<double>(begin: 0.985, end: 1.0).animate(anim),
+                      child: child,
+                    ),
                   ),
                 ),
                 child: pages[idx],
@@ -225,52 +216,16 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
               animation: _ambient,
               enabled: ambientOn,
               surface: appVm.settings.amoledBlack && isDark ? Colors.black : baseScheme.surface,
-              primaryGlow: activeScheme.primary.withValues(alpha: ((isDark ? 0.24 : 0.14) * glowFactor).clamp(0.0, 0.44)),
-              secondaryGlow: activeScheme.tertiary.withValues(alpha: ((isDark ? 0.20 : 0.12) * glowFactor).clamp(0.0, 0.36)),
-              accentGlow: activeScheme.primaryContainer.withValues(alpha: ((isDark ? 0.24 : 0.14) * glowFactor).clamp(0.0, 0.44)),
-              playingPulse: isPlaying ? 1.12 : 0.72,
+              primaryGlow: activeScheme.primary.withValues(alpha: ((isDark ? 0.28 : 0.16) * glowFactor).clamp(0.0, 0.48)),
+              secondaryGlow: activeScheme.tertiary.withValues(alpha: ((isDark ? 0.22 : 0.14) * glowFactor).clamp(0.0, 0.38)),
+              accentGlow: activeScheme.primaryContainer.withValues(alpha: ((isDark ? 0.28 : 0.16) * glowFactor).clamp(0.0, 0.48)),
+              // Always keep full ambient glow whether playing or paused.
+              playingPulse: 1.0,
             ),
           );
 
-          final valoFab = (appVm.settings.buddyEnabled && appVm.settings.valoOrbVisible)
-              ? Padding(
-                  padding: EdgeInsets.only(bottom: hasSong ? 94 : 6),
-                  child: AnimatedBuilder(
-                    animation: _ambient,
-                    builder: (_, child) {
-                      return DecoratedBox(
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(20),
-                          boxShadow: [
-                            BoxShadow(
-                              color: activeScheme.primary.withValues(
-                                alpha: ((isPlaying ? 0.32 : 0.16) * glowFactor).clamp(0.0, 0.55),
-                              ),
-                              blurRadius: 10,
-                              spreadRadius: -1,
-                            ),
-                          ],
-                        ),
-                        child: child,
-                      );
-                    },
-                    child: FloatingActionButton(
-                      tooltip: 'Valo assistant',
-                      onPressed: _openValo,
-                      backgroundColor: activeScheme.primaryContainer,
-                      foregroundColor: activeScheme.onPrimaryContainer,
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(14),
-                        child: Image.asset('assets/valotune-icon.png', width: 32, height: 32),
-                      ),
-                    ),
-                  ),
-                )
-              : null;
-
           if (isWide) {
             return Scaffold(
-              floatingActionButton: valoFab,
               backgroundColor: baseScheme.surface,
               body: Stack(
                 children: [
@@ -294,7 +249,7 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
                                   boxShadow: [
                                     BoxShadow(
                                       color: activeScheme.primary.withValues(
-                                        alpha: ((isPlaying ? 0.36 : 0.14) * glowFactor).clamp(0.0, 0.55),
+                                        alpha: (0.30 * glowFactor).clamp(0.0, 0.50),
                                       ),
                                       blurRadius: 20,
                                     ),
@@ -347,9 +302,8 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
             );
           }
 
-          // Expressive frosted glass floating pill NavigationBar on narrow screens
+          // Icon-only floating frosted glass pill bottom bar with animated pill & icon transition
           return Scaffold(
-            floatingActionButton: valoFab,
             backgroundColor: baseScheme.surface,
             body: Stack(
               children: [
@@ -360,14 +314,15 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
             bottomNavigationBar: SafeArea(
               top: false,
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
+                padding: const EdgeInsets.fromLTRB(22, 0, 22, 12),
                 child: Container(
+                  height: 64,
                   decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(28),
+                    borderRadius: BorderRadius.circular(32),
                     boxShadow: [
                       BoxShadow(
                         color: activeScheme.primary.withValues(
-                          alpha: ((isPlaying ? 0.18 : 0.08) * glowFactor).clamp(0.0, 0.30),
+                          alpha: (0.20 * glowFactor).clamp(0.0, 0.36),
                         ),
                         blurRadius: 24,
                         offset: const Offset(0, 8),
@@ -375,27 +330,65 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
                     ],
                   ),
                   child: ClipRRect(
-                    borderRadius: BorderRadius.circular(28),
+                    borderRadius: BorderRadius.circular(32),
                     child: BackdropFilter(
                       filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
                       child: DecoratedBox(
                         decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(28),
+                          color: baseScheme.surfaceContainerHigh.withValues(alpha: 0.80),
+                          borderRadius: BorderRadius.circular(32),
                           border: Border.all(
-                            color: activeScheme.outlineVariant.withValues(alpha: 0.25),
+                            color: activeScheme.outlineVariant.withValues(alpha: 0.28),
                           ),
                         ),
-                        child: NavigationBar(
-                          backgroundColor: baseScheme.surfaceContainerHigh.withValues(alpha: 0.78),
-                          selectedIndex: idx,
-                          onDestinationSelected: appVm.setTab,
-                          destinations: destinations
-                              .map((d) => NavigationDestination(
-                                    icon: Icon(d.$1),
-                                    selectedIcon: Icon(d.$2),
-                                    label: d.$3,
-                                  ))
-                              .toList(),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                          children: List.generate(destinations.length, (i) {
+                            final d = destinations[i];
+                            final selected = i == idx;
+                            return Expanded(
+                              child: GestureDetector(
+                                behavior: HitTestBehavior.opaque,
+                                onTap: () => appVm.setTab(i),
+                                child: Center(
+                                  child: AnimatedContainer(
+                                    duration: Duration(milliseconds: appVm.settings.reduceMotion ? 0 : 280),
+                                    curve: Curves.easeOutBack,
+                                    width: selected ? 60 : 46,
+                                    height: 44,
+                                    decoration: BoxDecoration(
+                                      color: selected
+                                          ? activeScheme.primaryContainer.withValues(alpha: 0.92)
+                                          : Colors.transparent,
+                                      borderRadius: BorderRadius.circular(999),
+                                      boxShadow: selected
+                                          ? [
+                                              BoxShadow(
+                                                color: activeScheme.primary.withValues(
+                                                  alpha: (0.28 * glowFactor).clamp(0.0, 0.45),
+                                                ),
+                                                blurRadius: 14,
+                                              ),
+                                            ]
+                                          : null,
+                                    ),
+                                    child: AnimatedScale(
+                                      scale: selected ? 1.12 : 0.96,
+                                      duration: Duration(milliseconds: appVm.settings.reduceMotion ? 0 : 220),
+                                      curve: Curves.easeOutBack,
+                                      child: Icon(
+                                        selected ? d.$2 : d.$1,
+                                        size: 24,
+                                        color: selected
+                                            ? activeScheme.onPrimaryContainer
+                                            : baseScheme.onSurfaceVariant,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            );
+                          }),
                         ),
                       ),
                     ),

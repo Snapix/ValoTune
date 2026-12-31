@@ -313,24 +313,38 @@ class LyricsService {
   }
 
   Future<LyricsRecord?> _fetchFromLiriQoDirect(Song song, String title, String artist) async {
-    final params = <String, String>{'full': '1'};
-    if (song.videoId.isNotEmpty) {
-      params['v'] = song.videoId;
-    } else if (title.isNotEmpty) {
-      params['title'] = title;
-      if (artist.isNotEmpty) params['artist'] = artist;
-    } else {
-      return null;
+    Future<LyricsRecord?> query(Map<String, String> params) async {
+      final uri = Uri.https('api.liriqo-alfarrizi.my.id', '/v1/lyrics', params);
+      final res = await _client.get(
+        uri,
+        headers: {'X-Client-ID': 'valotune-flutter-app', 'Accept': 'application/json'},
+      ).timeout(const Duration(seconds: 6));
+      if (res.statusCode != 200) return null;
+      final decoded = jsonDecode(res.body);
+      if (decoded is! Map) return null;
+      return parseLiriQo(Map<String, dynamic>.from(decoded), source: 'LiriQo');
     }
-    final uri = Uri.https('api.liriqo-alfarrizi.my.id', '/v1/lyrics', params);
-    final res = await _client.get(
-      uri,
-      headers: {'X-Client-ID': 'valotune-flutter-app', 'Accept': 'application/json'},
-    ).timeout(const Duration(seconds: 7));
-    if (res.statusCode != 200) return null;
-    final decoded = jsonDecode(res.body);
-    if (decoded is! Map) return null;
-    return parseLiriQo(Map<String, dynamic>.from(decoded), source: 'LiriQo');
+
+    if (song.videoId.isNotEmpty) {
+      final withVid = <String, String>{
+        'full': '1',
+        'v': song.videoId,
+        if (title.isNotEmpty) 'title': title,
+        if (artist.isNotEmpty) 'artist': artist,
+        if (song.duration > 0) 'duration': '${song.duration}',
+      };
+      final hit = await query(withVid);
+      if (hit != null) return hit;
+    }
+    if (title.isNotEmpty) {
+      return query({
+        'full': '1',
+        'title': title,
+        if (artist.isNotEmpty) 'artist': artist,
+        if (song.duration > 0) 'duration': '${song.duration}',
+      });
+    }
+    return null;
   }
 
   Future<LyricsRecord?> _fetchFromLrclib(String title, String artist, int duration) async {
@@ -350,7 +364,6 @@ class LyricsService {
         if (decoded is Map) {
           final rec = parseLrclibRecord(Map<String, dynamic>.from(decoded), source: 'LRCLIB');
           if (rec != null && (rec.lines.isNotEmpty || rec.instrumental)) {
-            // Keep exact match (even line-synced!) instead of throwing it away.
             if (rec.hasWords && rec.synced) return rec;
             if (rec.synced) return rec;
             exactUsable = rec;
@@ -402,7 +415,7 @@ class LyricsService {
         best = m;
       }
     }
-    return best != null ? parseLrclibRecord(best, source: 'LRCLIB') : null;
+    return (best != null ? parseLrclibRecord(best, source: 'LRCLIB') : null) ?? exactUsable;
   }
 
   Future<LyricsRecord?> _fetchFromSimpMusic(String videoId) async {
@@ -847,6 +860,7 @@ class LyricsService {
     if (track == null) return null;
     final timed = track['timed'] is List ? track['timed'] as List : const [];
     final wordsMap = track['words'] is Map ? track['words'] as Map : const {};
+    final wordsList = track['words'] is List ? track['words'] as List : const [];
     final isPlain = (track['syncLevel'] ?? '').toString().toLowerCase() == 'plain';
 
     final hasRealTimed = !isPlain &&
@@ -855,14 +869,21 @@ class LyricsService {
     if (hasRealTimed) {
       final lines = <LyricLine>[];
       bool anyWords = false;
+      var lineIdx = 0;
       for (final line in timed.whereType<Map>()) {
         final lt = line['start'] is num ? (line['start'] as num).toDouble() / 1000.0 : null;
-        if (lt == null) continue;
+        if (lt == null) {
+          lineIdx += 1;
+          continue;
+        }
         final rawWords = line['words'] is List
             ? line['words'] as List
             : (line['id'] != null && wordsMap[line['id'].toString()] is List)
                 ? wordsMap[line['id'].toString()] as List
-                : const [];
+                : (lineIdx < wordsList.length && wordsList[lineIdx] is List)
+                    ? wordsList[lineIdx] as List
+                    : const [];
+        lineIdx += 1;
         final words = <LyricWord>[];
         for (final w in rawWords.whereType<Map>()) {
           final wt = (w['text'] ?? '').toString().trim();

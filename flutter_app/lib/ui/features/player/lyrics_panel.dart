@@ -64,14 +64,12 @@ class _LyricsPanelState extends State<LyricsPanel> with SingleTickerProviderStat
   double _smoothSec = 0;
   int _lastActiveIdx = -1;
   DateTime _holdAutoScrollUntil = DateTime.fromMillisecondsSinceEpoch(0);
-  LyricsRecord? _lastRecord;
 
   @override
   void initState() {
     super.initState();
     _anchorSec = widget.currentSeconds;
     _smoothSec = widget.currentSeconds;
-    _lastRecord = widget.record;
     _ticker = createTicker(_onTick);
     if (widget.isPlaying) {
       _anchorWatch.start();
@@ -83,7 +81,6 @@ class _LyricsPanelState extends State<LyricsPanel> with SingleTickerProviderStat
   void didUpdateWidget(covariant LyricsPanel old) {
     super.didUpdateWidget(old);
     if (old.record != widget.record) {
-      _lastRecord = widget.record;
       _lineKeys.clear();
       _lastActiveIdx = -1;
       if (_scrollCtrl.hasClients) _scrollCtrl.jumpTo(0);
@@ -214,7 +211,8 @@ class _LyricsPanelState extends State<LyricsPanel> with SingleTickerProviderStat
     final scheme = widget.scheme ?? Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
 
-    if (widget.loading && _lastRecord == null) {
+    final rec = widget.record;
+    if (rec == null && widget.loading) {
       return Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -230,8 +228,7 @@ class _LyricsPanelState extends State<LyricsPanel> with SingleTickerProviderStat
       );
     }
 
-    final rec = widget.record;
-    if (widget.error || rec == null) {
+    if (rec == null || (rec.lines.isEmpty && !rec.instrumental)) {
       return Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,

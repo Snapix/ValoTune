@@ -36,7 +36,6 @@ class _TvSettingsScreenState extends State<TvSettingsScreen> {
     ('lyrics', 'Lyrics', 'Word sync, offset & 3D', Icons.lyrics_outlined),
     ('player', 'Player', 'Palette & default view', Icons.play_circle_outline_rounded),
     ('home', 'Home & Data', 'Shelves, motion & history', Icons.home_outlined),
-    ('assistant', 'Valo Assistant', 'Orb & voice preferences', Icons.auto_awesome_outlined),
     ('about', 'About', 'Made By Snappy · Girish', Icons.info_outline_rounded),
   ];
 
@@ -509,17 +508,6 @@ class _TvSettingsScreenState extends State<TvSettingsScreen> {
             subtitle: 'Restore default ValoTune settings',
             icon: Icons.restart_alt_rounded,
             onPressed: appVm.resetPreferences,
-          ),
-        ];
-
-      case 'assistant':
-        return [
-          header('Valo Assistant', 'Quick remote commands powered locally.'),
-          toggleRow(
-            'Enable Valo Assistant',
-            'Allow launching Valo from the navigation drawer.',
-            settings.buddyEnabled,
-            (v) => appVm.updateSettings(settings.copyWith(buddyEnabled: v)),
           ),
         ];
 

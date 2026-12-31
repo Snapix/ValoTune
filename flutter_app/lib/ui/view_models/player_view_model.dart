@@ -575,6 +575,17 @@ class PlayerViewModel extends ChangeNotifier {
       notifyListeners();
     } catch (e) {
       if (_disposed || epoch != _loadEpoch) return;
+      if (!forceRefresh) {
+        debugPrint('Retrying stream resolution for ${song.videoId} after error: $e');
+        await _loadWithMpv(
+          song,
+          epoch: epoch,
+          playNow: playNow,
+          startAt: startAt,
+          forceRefresh: true,
+        );
+        return;
+      }
       debugPrint('Playback load error for ${song.videoId}: $e');
       _loading = false;
       _playing = false;

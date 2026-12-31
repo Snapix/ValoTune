@@ -23,18 +23,14 @@ class TvNavDrawer extends StatefulWidget {
     super.key,
     required this.selectedIndex,
     required this.onSelect,
-    required this.onOpenValo,
     required this.onExitRight,
     required this.itemFocusNodes,
-    this.valoFocusNode,
   });
 
   final int selectedIndex;
   final ValueChanged<int> onSelect;
-  final VoidCallback onOpenValo;
   final VoidCallback onExitRight;
   final List<FocusNode> itemFocusNodes;
-  final FocusNode? valoFocusNode;
 
   static const destinations = [
     TvNavDestination(label: 'Home', icon: Icons.home_outlined, selectedIcon: Icons.home_rounded),
@@ -52,8 +48,7 @@ class _TvNavDrawerState extends State<TvNavDrawer> {
   bool _expanded = false;
 
   void _checkExpanded() {
-    final anyFocused = widget.itemFocusNodes.any((n) => n.hasFocus) ||
-        (widget.valoFocusNode?.hasFocus ?? false);
+    final anyFocused = widget.itemFocusNodes.any((n) => n.hasFocus);
     if (anyFocused != _expanded && mounted) {
       setState(() => _expanded = anyFocused);
     }
@@ -65,7 +60,6 @@ class _TvNavDrawerState extends State<TvNavDrawer> {
     for (final n in widget.itemFocusNodes) {
       n.addListener(_checkExpanded);
     }
-    widget.valoFocusNode?.addListener(_checkExpanded);
   }
 
   @override
@@ -73,7 +67,6 @@ class _TvNavDrawerState extends State<TvNavDrawer> {
     for (final n in widget.itemFocusNodes) {
       n.removeListener(_checkExpanded);
     }
-    widget.valoFocusNode?.removeListener(_checkExpanded);
     super.dispose();
   }
 
@@ -181,26 +174,7 @@ class _TvNavDrawerState extends State<TvNavDrawer> {
 
                 const Spacer(),
 
-                // Subtle divider separating bottom quick action
-                Container(
-                  height: 1,
-                  margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
-                  color: s.outlineVariant.withValues(alpha: 0.25),
-                ),
 
-                // Bottom section: Valo Assistant
-                _TvNavItem(
-                  focusNode: widget.valoFocusNode,
-                  label: 'Valo',
-                  icon: Icons.auto_awesome_rounded,
-                  selected: false,
-                  expanded: _expanded,
-                  onPressed: widget.onOpenValo,
-                  onRight: () {
-                    widget.onExitRight();
-                    return true;
-                  },
-                ),
               ],
             ),
           ),

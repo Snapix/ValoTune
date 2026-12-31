@@ -8,6 +8,7 @@ import '../core/widgets/song_artwork.dart';
 import '../core/widgets/wavy_scrubber.dart';
 import '../features/player/kinetic_lyrics_3d.dart';
 import '../features/player/lyrics_panel.dart';
+import '../features/player/whiteboard_lyrics_3d.dart';
 import '../view_models/app_view_model.dart';
 import '../view_models/player_view_model.dart';
 import 'tv_components.dart';
@@ -231,20 +232,43 @@ class TvPlayerScreenState extends State<TvPlayerScreen> {
           children: [
             ValueListenableBuilder<Duration>(
               valueListenable: player.positionNotifier,
-              builder: (context, pos, _) => KineticLyrics3D(
-                song: song,
-                record: _lyrics,
-                currentSeconds: pos.inMilliseconds / 1000.0,
-                durationSeconds: player.duration.inMilliseconds / 1000.0,
-                isPlaying: isPlaying,
-                settings: appVm.settings,
-                onTogglePlay: player.togglePlay,
-                onPrev: player.previous,
-                onNext: player.next,
-                onSeek: (sec) => player.seek(Duration(milliseconds: (sec * 1000).round())),
-                onBack: handleBack,
-                scheme: scheme,
-              ),
+              builder: (context, pos, _) {
+                final isBoard = appVm.settings.kl3dSpaceMode == 'board';
+                void switchMode(String mode) {
+                  appVm.updateSettings(appVm.settings.copyWith(kl3dSpaceMode: mode));
+                }
+                return isBoard
+                    ? WhiteboardLyrics3D(
+                        song: song,
+                        record: _lyrics,
+                        currentSeconds: pos.inMilliseconds / 1000.0,
+                        durationSeconds: player.duration.inMilliseconds / 1000.0,
+                        isPlaying: isPlaying,
+                        settings: appVm.settings,
+                        onTogglePlay: player.togglePlay,
+                        onPrev: player.previous,
+                        onNext: player.next,
+                        onSeek: (sec) => player.seek(Duration(milliseconds: (sec * 1000).round())),
+                        onBack: handleBack,
+                        onSwitchMode: switchMode,
+                        scheme: scheme,
+                      )
+                    : KineticLyrics3D(
+                        song: song,
+                        record: _lyrics,
+                        currentSeconds: pos.inMilliseconds / 1000.0,
+                        durationSeconds: player.duration.inMilliseconds / 1000.0,
+                        isPlaying: isPlaying,
+                        settings: appVm.settings,
+                        onTogglePlay: player.togglePlay,
+                        onPrev: player.previous,
+                        onNext: player.next,
+                        onSeek: (sec) => player.seek(Duration(milliseconds: (sec * 1000).round())),
+                        onBack: handleBack,
+                        onSwitchMode: switchMode,
+                        scheme: scheme,
+                      );
+              },
             ),
             Positioned(
               left: 24,

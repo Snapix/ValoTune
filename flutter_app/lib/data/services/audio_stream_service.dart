@@ -570,9 +570,14 @@ class AudioStreamService {
     final completer = Completer<_ResolvedStream?>();
     var remaining = 0;
 
+    bool wave1Launched = false;
+    late void Function() launchWave1;
+    Timer? hedgeTimer;
+
     void completeIfWinner(_ResolvedStream? cand) {
       if (cand != null) {
         if (cand.directOk && !completer.isCompleted) {
+          hedgeTimer?.cancel();
           completer.complete(cand);
         } else {
           fallbackCandidate ??= cand;
@@ -585,7 +590,13 @@ class AudioStreamService {
       f.then(completeIfWinner).catchError((_) {}).whenComplete(() {
         remaining -= 1;
         if (remaining <= 0 && !completer.isCompleted) {
-          completer.complete(fallbackCandidate);
+          if (!wave1Launched) {
+            // Wave 0 failed fast before the hedge timer fired — launch Wave 1 immediately!
+            hedgeTimer?.cancel();
+            launchWave1();
+          } else {
+            completer.complete(fallbackCandidate);
+          }
         }
       });
     }
@@ -628,50 +639,37 @@ class AudioStreamService {
       }
     }
 
-    // Wave 0 (immediate): Top 2 healthiest clients + warm native NewPipe on Android.
-    final wave0 = ordered.take(2).toList();
-    for (final spec in wave0) {
-      track(tryClient(spec));
-    }
-    if (!kIsWeb && Platform.isAndroid) {
-      track(() async {
-        final sw = Stopwatch()..start();
-        try {
-          final cand = await _resolveNative(videoId, forceRefresh: forceRefresh, allowColdToken: false);
-          if (cand != null && cand.directOk) {
-            _healthFor('NewPipe').markSuccess(sw.elapsedMilliseconds);
-          } else if (cand != null) {
-            _healthFor('NewPipe').markFailure();
-          }
-          return cand;
-        } catch (e) {
-          _healthFor('NewPipe').markFailure();
-          errors.add('NewPipe: $e');
-          return null;
-        }
-      }());
-    }
-
-    // Wave 1 (staggered 850ms hedge): launch remaining clients + YTExplode concurrently
-    // ONLY if Wave 0 hasn't already returned a verified stream!
-    final hedgeTimer = Timer(const Duration(milliseconds: 850), () {
-      if (completer.isCompleted) return;
+    launchWave1 = () {
+      if (wave1Launched || completer.isCompleted) return;
+      wave1Launched = true;
       for (final spec in ordered.skip(2)) {
         track(tryClient(spec));
+      }
+      if (!kIsWeb && Platform.isAndroid) {
+        track(() async {
+          try {
+            return await _resolveNative(videoId, forceRefresh: true, allowColdToken: true);
+          } catch (e) {
+            errors.add('NewPipe-cold: $e');
+            return null;
+          }
+        }());
       }
       track(() async {
         try {
           final manifest = await _yt.videos.streamsClient
               .getManifest(videoId)
-              .timeout(const Duration(seconds: 5));
-          if (manifest.audioOnly.isEmpty) return null;
-          final streams = manifest.audioOnly.toList()
-            ..sort((a, b) => _compareBitrates(
-                  a.bitrate.bitsPerSecond,
-                  b.bitrate.bitsPerSecond,
-                  a.container.name,
-                  b.container.name,
-                ));
+              .timeout(const Duration(seconds: 6));
+          final streams = manifest.audioOnly.isNotEmpty
+              ? (manifest.audioOnly.toList()
+                ..sort((a, b) => _compareBitrates(
+                      a.bitrate.bitsPerSecond,
+                      b.bitrate.bitsPerSecond,
+                      a.container.name,
+                      b.container.name,
+                    )))
+              : manifest.muxed.toList();
+          if (streams.isEmpty) return null;
           final best = streams.first;
           final ext = best.container.name.toLowerCase() == 'mp4' ? 'm4a' : 'webm';
           final url = best.url.toString();
@@ -695,10 +693,35 @@ class AudioStreamService {
           return null;
         }
       }());
-    });
+    };
+
+    // Wave 0 (immediate): Top 2 healthiest clients + warm native NewPipe on Android.
+    for (final spec in ordered.take(2)) {
+      track(tryClient(spec));
+    }
+    if (!kIsWeb && Platform.isAndroid) {
+      track(() async {
+        final sw = Stopwatch()..start();
+        try {
+          final cand = await _resolveNative(videoId, forceRefresh: forceRefresh, allowColdToken: false);
+          if (cand != null && cand.directOk) {
+            _healthFor('NewPipe').markSuccess(sw.elapsedMilliseconds);
+          } else if (cand != null) {
+            _healthFor('NewPipe').markFailure();
+          }
+          return cand;
+        } catch (e) {
+          _healthFor('NewPipe').markFailure();
+          errors.add('NewPipe: $e');
+          return null;
+        }
+      }());
+    }
+
+    hedgeTimer = Timer(const Duration(milliseconds: 700), launchWave1);
 
     final winner = await completer.future.timeout(
-      const Duration(seconds: 8),
+      const Duration(seconds: 9),
       onTimeout: () => fallbackCandidate,
     );
     hedgeTimer.cancel();

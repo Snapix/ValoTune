@@ -1,96 +1,76 @@
 <div align="center">
 
-  <img src="https://raw.githubusercontent.com/Snapix/ValoTune/main/public/valotune-icon.svg" alt="ValoTune logo" width="150" />
+  <img src="https://raw.githubusercontent.com/Snapix/ValoTune/main/public/valotune-icon.svg" alt="ValoTune logo" width="140" />
 
   <h1>ValoTune</h1>
   <h3>Your music. Your flow.</h3>
 
-  <p><strong>A music player built around discovery, lyrics, and a listening experience that feels personal.</strong></p>
+  <p><strong>A cross-platform music player built around fast playback, synced word-by-word lyrics, and expressive Material 3 design.</strong></p>
 
   <p>
-    <a href="https://valotune.vercel.app/"><img src="https://img.shields.io/badge/EXPLORE_VALOTUNE-Open_Web_App-18181B?style=for-the-badge&logo=vercel&logoColor=white" alt="Explore ValoTune" /></a>
-    <img src="https://img.shields.io/badge/PLATFORM-Android-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Android" />
+    <a href="https://github.com/Snapix/ValoTune/releases/tag/v1.5.0"><img src="https://img.shields.io/badge/DOWNLOAD-v1.5.0-6750A4?style=for-the-badge&logo=github&logoColor=white" alt="Download v1.5.0" /></a>
+    <a href="https://valotune.vercel.app/"><img src="https://img.shields.io/badge/OPEN-Web_App-18181B?style=for-the-badge&logo=vercel&logoColor=white" alt="Open Web App" /></a>
   </p>
 
   <p>
-    <img src="https://img.shields.io/badge/React-18-149ECA?style=for-the-badge&logo=react&logoColor=white" alt="React 18" />
-    <img src="https://img.shields.io/badge/TypeScript-5-3178C6?style=for-the-badge&logo=typescript&logoColor=white" alt="TypeScript 5" />
-    <img src="https://img.shields.io/badge/Vite-5-646CFF?style=for-the-badge&logo=vite&logoColor=white" alt="Vite 5" />
-    <img src="https://img.shields.io/badge/Node.js-20%2B-339933?style=for-the-badge&logo=nodedotjs&logoColor=white" alt="Node.js 20+" />
+    <img src="https://img.shields.io/badge/Flutter-Material_3_Expressive-02569B?style=for-the-badge&logo=flutter&logoColor=white" alt="Flutter" />
+    <img src="https://img.shields.io/badge/Android_%26_TV-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Android & TV" />
+    <img src="https://img.shields.io/badge/Windows-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Windows" />
+    <img src="https://img.shields.io/badge/Linux-AppImage-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="Linux AppImage" />
   </p>
-
-  <p><em>Made with the help of AI — and a lot of music obsession. 😅</em></p>
 
 </div>
 
 ---
 
-<h2 align="center">About ValoTune</h2>
+## Downloads (`v1.5.0`)
 
-ValoTune is a music discovery and playback experience designed to make listening simple, expressive, and enjoyable. Search for the music you love, explore new tracks, keep your queue moving, and follow lyrics without leaving the player.
+Grab the latest builds from the [v1.5.0 Release](https://github.com/Snapix/ValoTune/releases/tag/v1.5.0):
 
-The interface brings music, playback controls, lyrics, and personal listening tools together in one responsive experience across desktop and mobile.
+| Platform | File | Notes |
+| --- | --- | --- |
+| **Android & Google TV / Android TV** | `ValoTune-v1.5.0-universal.apk` | Universal APK (mobile, tablet, TV UI, Android Auto media UI) |
+| **Windows (x64)** | `ValoTune-v1.5.0-windows-x64.zip` | Extract and run `valotune.exe` |
+| **Linux (x86_64)** | `ValoTune-v1.5.0-x86_64.AppImage` | `chmod +x` and run directly |
 
-<h2 align="center">What You Can Do</h2>
+> **Note:** Community builds are currently signed with the debug key on Android, unsigned on Windows, and accompanied by `SHA256SUMS.txt` on Linux/Android until production signing secrets are added.
 
-### Discover music
+---
 
-- Search for songs and artists.
-- Explore recommendations and curated sections on the home screen.
-- Find music through a focused search experience with suggestions.
-- Browse music without a cluttered interface.
+## Highlights
 
-### Listen your way
+- **Fast, resilient audio playback** — Hedged multi-client InnerTube resolution with Wave 1 fallback recovery, local disk caching, automatic retry before skipping, and top-result prefetching.
+- **Multi-provider word-synced lyrics** — Parallel race across LiriQo, LRCLIB, BetterLyrics, YouTube Music, and Zarz-LRC with live one-line status logging, automatic deep search fallback, in-flight deduplication, and background word-sync upgrades.
+- **Dual 3D lyrics modes** — Minimal pitch-black **Hollow** (3D Z-depth fly-through with word bloom glow) and **Board** (upright screen-facing words locked tightly to lyric timestamps), with neutral glass controls.
+- **Material 3 Expressive UI & Liquid Glass Dock** — Dynamic poster-tinted theming or system/device theming, always-on ambient glow, blurred album-art player backdrop, smooth screen transitions, and an icon-only `GlassNavDock` with a spring-expanding draggable lens.
+- **Cross-platform support** — Dedicated Android Mobile layout, 10-foot Android TV / Google TV D-pad interface, standard Android Auto media integration, Windows x64, and Linux AppImage.
 
-- Play tracks and manage your upcoming queue.
-- Use playback controls from the player interface.
-- Open the fullscreen player for a more immersive listening view.
-- Keep track of liked songs and recently played music.
+---
 
-### Lyrics that stay with the music
-
-- View lyrics while listening in the fullscreen player.
-- Follow supported synced lyrics as a track plays.
-- Select a lyric line to jump to that part of a song when timing data is available.
-- Switch between lyric and visual presentation preferences.
-
-### Make the experience yours
-
-- Configure appearance and interface preferences.
-- Adjust player and playback behavior.
-- Personalize lyric display and visual effects.
-- Use a responsive layout designed for both smaller and larger screens.
-
-<h2 align="center">Technology</h2>
+## Technology
 
 | Layer | Technology |
-|---|---|
-| Frontend | React 18, TypeScript, Vite |
-| API server | Node.js, Express |
-| Music search | `ytmusic-api` |
-| Audio playback | YouTube IFrame Player API |
-| Lyrics sources | LRCLIB and YouTube Music |
-| Android integration | Capacitor |
+| --- | --- |
+| Cross-platform app | Flutter (Dart), Material 3 Expressive (`feat/flutter-material3-expressive`) |
+| Audio playback | `media_kit` (mpv), multi-client InnerTube, NewPipe / PoToken / YTExplode |
+| Lyrics sources | LiriQo, LRCLIB, BetterLyrics (TTML), YouTube Music, Zarz-LRC |
+| Web app & API server | React 18, TypeScript, Vite, Node.js, Express (`main`) |
+| Local storage | `shared_preferences` + local disk audio cache |
 
-<h2 align="center">Platform & Experience</h2>
+---
 
-- **Web:** Access ValoTune through the live web app.
-- **Android:** The project includes Android support through Capacitor.
-- **Responsive UI:** Layouts adapt to desktop and mobile screen sizes.
-- **Personal preferences:** Likes, listening history, and preferences are stored locally in the browser.
+## Important Notes
 
-<h2 align="center">Important Notes</h2>
-
-- Music search depends on the community-maintained `ytmusic-api` package. Changes to YouTube's services may temporarily affect search.
-- Playback availability is subject to YouTube's regional, content, and embedding restrictions.
-- Lyrics availability and synchronization depend on the selected source and the track.
-
-<h2 align="center">Explore ValoTune</h2>
+- Playback and search depend on YouTube Music availability and may be affected by regional or upstream service changes.
+- Lyrics availability and word-level timing vary by track and provider.
 
 <div align="center">
 
-  <p><a href="https://valotune.vercel.app/"><strong>Open the ValoTune Web App</strong></a></p>
-  <p><a href="https://github.com/Snapix/ValoTune"><strong>Browse the Source Code on GitHub</strong></a></p>
+  <p>
+    <a href="https://github.com/Snapix/ValoTune/releases/latest"><strong>Latest Release</strong></a> ·
+    <a href="https://valotune.vercel.app/"><strong>Web App</strong></a> ·
+    <a href="https://github.com/Snapix/ValoTune"><strong>Source Code</strong></a>
+  </p>
 
   <sub>Built for people who love music. Improved one update at a time.</sub>
 

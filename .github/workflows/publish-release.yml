@@ -1,0 +1,115 @@
+name: Publish ValoTune Release
+
+on:
+  push:
+    branches:
+      - feat/flutter-material3-expressive
+    paths:
+      - .github/workflows/publish-release.yml
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag (e.g. v1.5.0)
+        required: true
+        default: v1.5.0
+      target_sha:
+        description: Commit SHA for the release tag
+        required: true
+        default: 989375c91a710f1b0b46fee267c4a70e1083dac1
+      android_run_id:
+        description: Android APK workflow run ID
+        required: true
+        default: "53006150369"
+      windows_run_id:
+        description: Windows build workflow run ID
+        required: true
+        default: "53006150480"
+      linux_run_id:
+        description: Linux AppImage workflow run ID
+        required: true
+        default: "53006150506"
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ inputs.tag || 'v1.5.0' }}
+      TARGET_SHA: ${{ inputs.target_sha || '989375c91a710f1b0b46fee267c4a70e1083dac1' }}
+      ANDROID_RUN_ID: ${{ inputs.android_run_id || '53006150369' }}
+      WINDOWS_RUN_ID: ${{ inputs.windows_run_id || '53006150480' }}
+      LINUX_RUN_ID: ${{ inputs.linux_run_id || '53006150506' }}
+
+    steps:
+      - name: Download build artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p release_stage/android release_stage/windows release_stage/linux
+          gh run download "$ANDROID_RUN_ID" -R "$GITHUB_REPOSITORY" -n ValoTune-android-mobile-tv-apk -D release_stage/android
+          gh run download "$WINDOWS_RUN_ID" -R "$GITHUB_REPOSITORY" -n ValoTune-windows-x64 -D release_stage/windows
+          gh run download "$LINUX_RUN_ID" -R "$GITHUB_REPOSITORY" -n ValoTune-linux-appimage -D release_stage/linux
+
+      - name: Package Windows bundle and checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          cp "release_stage/android/ValoTune-${TAG}-universal.apk" "dist/ValoTune-${TAG}-universal.apk"
+          cp "release_stage/linux/ValoTune-${TAG}-x86_64.AppImage" "dist/ValoTune-${TAG}-x86_64.AppImage"
+          chmod +x "dist/ValoTune-${TAG}-x86_64.AppImage"
+
+          WIN_DIR="ValoTune-${TAG}-windows-x64"
+          mkdir -p "release_stage/${WIN_DIR}"
+          cp -r release_stage/windows/. "release_stage/${WIN_DIR}/"
+          (cd release_stage && zip -rq "../dist/${WIN_DIR}.zip" "${WIN_DIR}")
+
+          (cd dist && sha256sum \
+            "ValoTune-${TAG}-universal.apk" \
+            "ValoTune-${TAG}-windows-x64.zip" \
+            "ValoTune-${TAG}-x86_64.AppImage" > SHA256SUMS.txt)
+          ls -lh dist/
+          cat dist/SHA256SUMS.txt
+
+      - name: Create GitHub Release and upload assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat <<'EOF' > release_notes.md
+          ## ValoTune v1.5.0
+
+          Cross-platform Material 3 Expressive release for **Android Mobile, Android TV / Google TV, Windows (x64), and Linux (x86_64 AppImage)**.
+
+          ### Downloads
+          - **`ValoTune-v1.5.0-universal.apk`** — Android mobile & TV universal APK (with standard Android Auto media UI)
+          - **`ValoTune-v1.5.0-windows-x64.zip`** — Extract and run `valotune.exe`
+          - **`ValoTune-v1.5.0-x86_64.AppImage`** — `chmod +x ValoTune-v1.5.0-x86_64.AppImage` and launch
+          - **`SHA256SUMS.txt`** — Checksums for all release files
+
+          ### Highlights
+          - **3D Lyrics overhaul** — Clean minimal controls (neutral frosted glass **Back / Player** button + **Hollow | Board** toggle, no word-color syncing on buttons, removed extra song card/dock/hide-controls clutter).
+          - **Board mode fixes** — Words now face straight toward the screen upright, touch dragging is disabled, and the camera locks sharply to the active word timestamp.
+          - **Hollow mode bloom** — Radial glow bloom behind active words with pitch-black backdrop.
+          - **Lyrics reliability & live log** — Multi-provider race (LiriQo, LRCLIB, BetterLyrics, YouTube Music, Zarz-LRC) with automatic fallback, live one-line status log (`Grabbing from <provider>…`), automatic deeper second-pass search + **Deep Retry**, safe caching, and in-flight deduplication so lyrics load cleanly without needing to minimize/reopen.
+          - **Liquid Glass bottom dock** — Icon-only `GlassNavDock` with an expanding draggable `GlassLens` pill (Android TV uses its drawer UI and Android Auto keeps standard Car media UI).
+          - **Audio & polish** — Fixed Wave 1 audio fallback, retry-before-skip, always-on ambient glow, and removed Valo Assistant.
+
+          > **Signing note:** Android uses the debug signing key, Windows is unsigned, and Linux ships with `SHA256SUMS.txt` (production signing secrets are not yet configured in the repository).
+          EOF
+
+          if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" -R "$GITHUB_REPOSITORY" --clobber dist/*
+            gh release edit "$TAG" -R "$GITHUB_REPOSITORY" --notes-file release_notes.md --latest
+          else
+            gh release create "$TAG" \
+              -R "$GITHUB_REPOSITORY" \
+              --target "$TARGET_SHA" \
+              --title "ValoTune ${TAG} — Cross-Platform Release" \
+              --notes-file release_notes.md \
+              --latest \
+              dist/*
+          fi

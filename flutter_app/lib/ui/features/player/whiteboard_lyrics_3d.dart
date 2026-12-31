@@ -7,8 +7,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../../domain/models/app_settings.dart';
 import '../../../domain/models/lyrics.dart';
 import '../../../domain/models/song.dart';
-import '../../core/widgets/song_artwork.dart';
-import '../../core/widgets/wavy_scrubber.dart';
 import '../../tv/tv_mode.dart';
 
 /// Dart/Flutter port of the 3D Whiteboard Lyrics stage (`WhiteboardLyrics3D`):
@@ -145,21 +143,16 @@ class _WhiteboardLyrics3DState extends State<WhiteboardLyrics3D> with SingleTick
 
   List<_BoardWord> _words = const [];
   bool _hasTiming = false;
-  bool _hasWordLevel = false;
-  bool _hideChrome = false;
 
   double _anchorSec = 0;
   double _liveSec = 0;
-  double _clockT = 0;
   Duration _lastTick = Duration.zero;
 
   int _activeIndex = 0;
   double _wordElapsedMs = 0;
   double _camX = 0, _camY = 0, _velX = 0, _velY = 0;
-  double _tiltX = 50.0, _yawZ = -18.0, _scale = 1.0;
+  double _tiltX = 0.0, _yawZ = 0.0, _scale = 1.0;
   double _velTiltX = 0, _velYawZ = 0, _velScale = 0;
-  double _dragOffsetX = 0, _dragOffsetY = 0;
-  bool _isDragging = false;
 
   @override
   void initState() {
@@ -168,8 +161,8 @@ class _WhiteboardLyrics3DState extends State<WhiteboardLyrics3D> with SingleTick
     _liveSec = widget.currentSeconds;
     _buildWords();
     if (_words.isNotEmpty) {
-      _camX = _words.first.clusterCenterX;
-      _camY = _words.first.clusterCenterY;
+      _camX = _words.first.x;
+      _camY = _words.first.y;
     }
     if (widget.isPlaying) _anchorWatch.start();
     _ticker = createTicker(_onTick)..start();
@@ -182,12 +175,10 @@ class _WhiteboardLyrics3DState extends State<WhiteboardLyrics3D> with SingleTick
       _buildWords();
       _activeIndex = 0;
       _wordElapsedMs = 0;
-      _dragOffsetX = 0;
-      _dragOffsetY = 0;
       _wordLift.clear();
       if (_words.isNotEmpty) {
-        _camX = _words.first.clusterCenterX;
-        _camY = _words.first.clusterCenterY;
+        _camX = _words.first.x;
+        _camY = _words.first.y;
         _velX = 0;
         _velY = 0;
       }
@@ -209,7 +200,6 @@ class _WhiteboardLyrics3DState extends State<WhiteboardLyrics3D> with SingleTick
     final rec = widget.record;
     final raw = <_RawBoardWord>[];
     bool hasTiming = false;
-    bool hasWordLevel = false;
 
     if (rec != null && rec.lines.isNotEmpty && !rec.instrumental) {
       for (var i = 0; i < rec.lines.length; i++) {
@@ -224,7 +214,6 @@ class _WhiteboardLyrics3DState extends State<WhiteboardLyrics3D> with SingleTick
             : 2800;
 
         if (line.words.isNotEmpty && rec.synced) {
-          hasWordLevel = true;
           for (var j = 0; j < line.words.length; j++) {
             final w = line.words[j];
             final txt = w.text.trim();
@@ -343,7 +332,6 @@ class _WhiteboardLyrics3DState extends State<WhiteboardLyrics3D> with SingleTick
 
     _words = result;
     _hasTiming = hasTiming;
-    _hasWordLevel = hasWordLevel;
   }
 
   void _onTick(Duration elapsed) {
@@ -352,7 +340,6 @@ class _WhiteboardLyrics3DState extends State<WhiteboardLyrics3D> with SingleTick
         : ((elapsed - _lastTick).inMicroseconds / 1000.0).clamp(1.0, 48.0);
     _lastTick = elapsed;
     final dtSec = dtMs / 1000.0;
-    _clockT = elapsed.inMicroseconds / 1000000.0;
 
     if (widget.isPlaying) {
       final interpDt = (_anchorWatch.elapsedMicroseconds / 1000000.0).clamp(0.0, 0.65);
@@ -370,10 +357,6 @@ class _WhiteboardLyrics3DState extends State<WhiteboardLyrics3D> with SingleTick
         if (found != _activeIndex) {
           _activeIndex = found;
           _wordElapsedMs = 0;
-          if (!_isDragging) {
-            _dragOffsetX = 0;
-            _dragOffsetY = 0;
-          }
         }
       } else if (widget.isPlaying) {
         _wordElapsedMs += dtMs;
@@ -381,37 +364,28 @@ class _WhiteboardLyrics3DState extends State<WhiteboardLyrics3D> with SingleTick
           _wordElapsedMs = 0;
           _activeIndex = (_activeIndex + 1) % _words.length;
           if (_activeIndex == 0) _wordLift.clear();
-          if (!_isDragging) {
-            _dragOffsetX = 0;
-            _dragOffsetY = 0;
-          }
         }
       }
 
       final targetWord = _words[_activeIndex];
-      final targetAutoScale = targetWord.autoScale * (widget.settings.kl3dZoom / 100.0).clamp(0.65, 1.45);
-      final dynamicYaw = -18.0 + math.sin(targetWord.index * 0.28) * 3.2;
+      final targetAutoScale = targetWord.autoScale * (widget.settings.kl3dZoom / 100.0).clamp(0.75, 1.40);
 
-      final rTilt = _smoothDamp(_tiltX, 50.0, _velTiltX, 0.55, dtSec);
+      // Words face directly toward the screen (zero downward tilt, zero crooked yaw).
+      final rTilt = _smoothDamp(_tiltX, 0.0, _velTiltX, 0.18, dtSec);
       _tiltX = rTilt.$1;
       _velTiltX = rTilt.$2;
-      final rYaw = _smoothDamp(_yawZ, dynamicYaw, _velYawZ, 0.72, dtSec);
+      final rYaw = _smoothDamp(_yawZ, 0.0, _velYawZ, 0.18, dtSec);
       _yawZ = rYaw.$1;
       _velYawZ = rYaw.$2;
-      final rScale = _smoothDamp(_scale, targetAutoScale, _velScale, 0.62, dtSec);
+      final rScale = _smoothDamp(_scale, targetAutoScale, _velScale, 0.16, dtSec);
       _scale = rScale.$1;
       _velScale = rScale.$2;
 
-      final breathX = _isDragging ? 0.0 : math.sin(_clockT * 0.45) * 5.0;
-      final breathY = _isDragging ? 0.0 : math.cos(_clockT * 0.38) * 4.0;
-      final focusX = targetWord.x * 0.58 + targetWord.clusterCenterX * 0.42;
-      final focusY = targetWord.y * 0.58 + targetWord.clusterCenterY * 0.42;
-      final smoothTime = _isDragging ? 0.055 : 0.58;
-
-      final rCamX = _smoothDamp(_camX, focusX + _dragOffsetX + breathX, _velX, smoothTime, dtSec);
+      // Lock camera directly onto the active word at its lyric timestamp (no slow drifting/gliding).
+      final rCamX = _smoothDamp(_camX, targetWord.x, _velX, 0.08, dtSec);
       _camX = rCamX.$1;
       _velX = rCamX.$2;
-      final rCamY = _smoothDamp(_camY, focusY + _dragOffsetY + breathY, _velY, smoothTime, dtSec);
+      final rCamY = _smoothDamp(_camY, targetWord.y, _velY, 0.08, dtSec);
       _camY = rCamY.$1;
       _velY = rCamY.$2;
     }
@@ -429,436 +403,218 @@ class _WhiteboardLyrics3DState extends State<WhiteboardLyrics3D> with SingleTick
   @override
   Widget build(BuildContext context) {
     final activeWord = _words.isNotEmpty ? _words[_activeIndex] : null;
-    final activeAccent = activeWord?.palette.main ?? const Color(0xFF818CF8);
     final glow = (widget.settings.kl3dGlowIntensity / 100.0).clamp(0.4, 1.8);
-    final trailStart = math.max(0, _activeIndex - 22);
+    final trailStart = math.max(0, _activeIndex - 14);
     final trailEnd = math.min(_words.length, _activeIndex + 1);
     final visible = _words.sublist(trailStart, trailEnd);
     final baseFontSize = (46.0 * (widget.settings.kl3dWordScale / 100.0)).clamp(30.0, 68.0);
-    final tiltRad = _tiltX * math.pi / 180.0;
-    final yawRad = _yawZ * math.pi / 180.0;
 
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () => setState(() => _hideChrome = !_hideChrome),
-      onDoubleTap: () => setState(() {
-        _dragOffsetX = 0;
-        _dragOffsetY = 0;
-      }),
-      onPanStart: (_) => setState(() => _isDragging = true),
-      onPanUpdate: (d) {
-        final invScale = 1.0 / math.max(0.5, _scale);
-        final vx = d.delta.dx * invScale;
-        final vy = (d.delta.dy / math.max(0.32, math.cos(tiltRad))) * invScale;
-        final boardDx = vx * math.cos(-yawRad) - vy * math.sin(-yawRad);
-        final boardDy = vx * math.sin(-yawRad) + vy * math.cos(-yawRad);
-        _dragOffsetX -= boardDx;
-        _dragOffsetY -= boardDy;
-      },
-      onPanEnd: (_) => setState(() => _isDragging = false),
-      onPanCancel: () => setState(() => _isDragging = false),
-      child: ColoredBox(
-        color: Colors.black,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            // Pitch-black angled 3D board stage with glowing levitating word stacks
-            ClipRect(
-              child: Center(
-                child: Transform(
+    return ColoredBox(
+      color: Colors.black,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          // Fixed pitch-black board with upright, screen-facing glowing word stacks locked to active word
+          ClipRect(
+            child: Center(
+              child: Transform(
+                alignment: Alignment.center,
+                transform: Matrix4.identity()..scaleByDouble(_scale, _scale, 1.0, 1.0),
+                child: Stack(
+                  clipBehavior: Clip.none,
                   alignment: Alignment.center,
-                  transform: Matrix4.identity()
-                    ..setEntry(3, 2, 1.0 / 1150.0)
-                    ..scaleByDouble(_scale, _scale, 1.0, 1.0)
-                    ..rotateX(tiltRad)
-                    ..rotateZ(yawRad),
-                  child: Stack(
-                    clipBehavior: Clip.none,
-                    alignment: Alignment.center,
-                    children: visible.map((w) {
-                      final isActive = w.index == _activeIndex;
-                      final age = _activeIndex - w.index;
-                      final wordOpacity = isActive ? 1.0 : math.max(0.28, 0.84 - age * 0.045);
-                      final gentleFloat = math.sin(_clockT * 1.45 + w.index * 1.1) * (isActive ? 2.0 : 0.8);
-                      final goalLift = (isActive ? w.liftHeight : 14.0) + gentleFloat;
-                      final prevLift = _wordLift[w.index] ?? goalLift * 0.65;
-                      final nextLift = prevLift + (goalLift - prevLift) * (isActive ? 0.14 : 0.08);
-                      _wordLift[w.index] = nextLift;
+                  children: visible.map((w) {
+                    final isActive = w.index == _activeIndex;
+                    final age = _activeIndex - w.index;
+                    final wordOpacity = isActive ? 1.0 : math.max(0.18, 0.56 - age * 0.06);
+                    final goalLift = isActive ? 10.0 : 0.0;
+                    final prevLift = _wordLift[w.index] ?? goalLift;
+                    final nextLift = prevLift + (goalLift - prevLift) * 0.28;
+                    _wordLift[w.index] = nextLift;
 
-                      final dx = w.x - _camX;
-                      final dy = w.y - _camY;
-                      final scaleFocus = isActive ? 1.06 : 0.94;
+                    final dx = w.x - _camX;
+                    final dy = w.y - _camY;
+                    final scaleFocus = isActive ? 1.08 : 0.88;
 
-                      return Positioned(
-                        key: ValueKey('wb-${w.index}'),
-                        child: Transform.translate(
-                          offset: Offset(dx, dy),
-                          child: Opacity(
-                            opacity: wordOpacity,
-                            child: Stack(
-                              alignment: Alignment.center,
-                              clipBehavior: Clip.none,
+                    return Positioned(
+                      key: ValueKey('wb-${w.index}'),
+                      child: Transform.translate(
+                        offset: Offset(dx, dy - nextLift * 0.35),
+                        child: Opacity(
+                          opacity: wordOpacity,
+                          child: Stack(
+                            alignment: Alignment.center,
+                            clipBehavior: Clip.none,
+                            children: [
+                              // Luminous radial bloom halo behind the word
+                              Container(
+                                width: math.max(190.0, w.text.length * baseFontSize * 0.78),
+                                height: baseFontSize * 2.2,
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(999),
+                                  gradient: RadialGradient(
+                                    colors: [
+                                      w.palette.glow.withValues(alpha: (isActive ? 0.68 : 0.16) * glow.clamp(0.4, 1.3)),
+                                      w.palette.soft.withValues(alpha: (isActive ? 0.30 : 0.06) * glow.clamp(0.4, 1.3)),
+                                      Colors.transparent,
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              // Crisp upright word facing the viewer
+                              Transform.scale(
+                                scale: scaleFocus,
+                                child: Text(
+                                  w.text,
+                                  maxLines: 1,
+                                  style: TextStyle(
+                                    fontSize: baseFontSize,
+                                    fontWeight: FontWeight.w800,
+                                    fontStyle: w.italic ? FontStyle.italic : FontStyle.normal,
+                                    letterSpacing: -1.0,
+                                    color: w.palette.main,
+                                    shadows: isActive
+                                        ? [
+                                            Shadow(color: w.palette.main.withValues(alpha: 0.75), blurRadius: 12),
+                                            Shadow(color: w.palette.glow, blurRadius: 30 * glow),
+                                          ]
+                                        : [
+                                            Shadow(color: w.palette.soft, blurRadius: 10),
+                                          ],
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    );
+                  }).toList(),
+                ),
+              ),
+            ),
+          ),
+
+          // Soft centered atmospheric bloom behind active word
+          IgnorePointer(
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 500),
+              decoration: BoxDecoration(
+                gradient: RadialGradient(
+                  center: Alignment.center,
+                  radius: 0.65,
+                  colors: [
+                    (activeWord?.palette.soft ?? const Color(0x33A5B4FC)).withValues(alpha: 0.24 * glow.clamp(0.4, 1.2)),
+                    Colors.transparent,
+                  ],
+                ),
+              ),
+            ),
+          ),
+
+          // Minimal neutral top controls: Back / Player button + Hollow | Board toggle (NO word-color syncing)
+          Positioned(
+            top: 16,
+            left: 16,
+            right: 16,
+            child: SafeArea(
+              child: Row(
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(999),
+                    child: BackdropFilter(
+                      filter: TvMode.isTv
+                          ? ImageFilter.blur(sigmaX: 0.01, sigmaY: 0.01)
+                          : ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+                      child: Material(
+                        color: Colors.white.withValues(alpha: 0.12),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(999),
+                          side: BorderSide(color: Colors.white.withValues(alpha: 0.18)),
+                        ),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(999),
+                          onTap: widget.onBack,
+                          child: const Padding(
+                            padding: EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
                               children: [
-                                // 1. Luminous colored bloom reflection cast onto the pitch-black board
-                                Container(
-                                  width: math.max(200.0, w.text.length * 38.0),
-                                  height: 112,
-                                  decoration: BoxDecoration(
-                                    borderRadius: BorderRadius.circular(999),
-                                    gradient: RadialGradient(
-                                      colors: [
-                                        w.palette.glow.withValues(alpha: (isActive ? 0.72 : 0.28) * glow.clamp(0.4, 1.3)),
-                                        w.palette.soft.withValues(alpha: (isActive ? 0.34 : 0.12) * glow.clamp(0.4, 1.3)),
-                                        Colors.transparent,
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                                // 2. Optical text bloom halo directly behind the levitating word
-                                Transform.translate(
-                                  offset: Offset(0, -nextLift * 0.55),
-                                  child: Transform.scale(
-                                    scale: scaleFocus * 1.04,
-                                    child: Text(
-                                      w.text,
-                                      maxLines: 1,
-                                      style: TextStyle(
-                                        fontSize: baseFontSize,
-                                        fontWeight: FontWeight.w800,
-                                        fontStyle: w.italic ? FontStyle.italic : FontStyle.normal,
-                                        letterSpacing: -1.2,
-                                        color: w.palette.main.withValues(alpha: isActive ? 0.42 : 0.14),
-                                        shadows: [
-                                          Shadow(
-                                            color: w.palette.glow.withValues(alpha: isActive ? 0.92 : 0.35),
-                                            blurRadius: isActive ? 38 * glow : 18 * glow,
-                                          ),
-                                          if (isActive)
-                                            Shadow(
-                                              color: w.palette.main.withValues(alpha: 0.65),
-                                              blurRadius: 18 * glow,
-                                            ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                                // 3. Crisp levitating word floating above the board
-                                Transform.translate(
-                                  offset: Offset(0, -nextLift * 0.6),
-                                  child: Transform.scale(
-                                    scale: scaleFocus,
-                                    child: Text(
-                                      w.text,
-                                      maxLines: 1,
-                                      style: TextStyle(
-                                        fontSize: baseFontSize,
-                                        fontWeight: FontWeight.w800,
-                                        fontStyle: w.italic ? FontStyle.italic : FontStyle.normal,
-                                        letterSpacing: -1.2,
-                                        color: w.palette.main,
-                                        shadows: isActive
-                                            ? [
-                                                Shadow(color: w.palette.main.withValues(alpha: 0.8), blurRadius: 12),
-                                                Shadow(color: w.palette.glow, blurRadius: 34 * glow),
-                                              ]
-                                            : [
-                                                Shadow(color: w.palette.soft, blurRadius: 14),
-                                              ],
-                                      ),
-                                    ),
+                                Icon(Icons.arrow_back_rounded, color: Colors.white, size: 18),
+                                SizedBox(width: 6),
+                                Text(
+                                  'Player',
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 13,
                                   ),
                                 ),
                               ],
                             ),
                           ),
                         ),
-                      );
-                    }).toList(),
-                  ),
-                ),
-              ),
-            ),
-
-            // Atmospheric screen-blend radial bloom overlay
-            IgnorePointer(
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 900),
-                decoration: BoxDecoration(
-                  gradient: RadialGradient(
-                    center: Alignment.center,
-                    radius: 0.72,
-                    colors: [
-                      (activeWord?.palette.soft ?? const Color(0x33A5B4FC)).withValues(alpha: 0.32 * glow.clamp(0.4, 1.3)),
-                      Colors.transparent,
-                    ],
-                  ),
-                ),
-              ),
-            ),
-
-            // Top bar with song badge, Hollow | Board switcher, and Close button
-            AnimatedPositioned(
-              duration: const Duration(milliseconds: 280),
-              curve: Curves.easeOutCubic,
-              top: _hideChrome ? -90 : 14,
-              left: 16,
-              right: 16,
-              child: SafeArea(
-                child: Row(
-                  children: [
-                    Flexible(
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.09),
-                          borderRadius: BorderRadius.circular(18),
-                          border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            SongArtwork(
-                              url: widget.song.thumb,
-                              videoId: widget.song.videoId,
-                              fallbackText: widget.song.name,
-                              size: 36,
-                              borderRadius: 10,
-                            ),
-                            const SizedBox(width: 10),
-                            Flexible(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    widget.song.name,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 13.5),
-                                  ),
-                                  Text(
-                                    _hasWordLevel
-                                        ? 'BOARD · WORD SYNC'
-                                        : _hasTiming
-                                            ? 'BOARD · LINE SYNC'
-                                            : 'BOARD · AMBIENT',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(color: activeAccent, fontSize: 9.5, fontWeight: FontWeight.w800, letterSpacing: 0.6),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
                       ),
                     ),
-                    const Spacer(),
-                    if (widget.onSwitchMode != null) ...[
-                      Container(
-                        padding: const EdgeInsets.all(3),
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.09),
-                          borderRadius: BorderRadius.circular(999),
-                          border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            _ModePill(
-                              label: 'Hollow',
-                              selected: false,
-                              accent: activeAccent,
-                              onTap: () => widget.onSwitchMode!('hollow'),
-                            ),
-                            _ModePill(
-                              label: 'Board',
-                              selected: true,
-                              accent: activeAccent,
-                              onTap: () {},
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                    ],
-                    Material(
-                      color: Colors.white.withValues(alpha: 0.09),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
-                        side: BorderSide(color: Colors.white.withValues(alpha: 0.14)),
-                      ),
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(16),
-                        onTap: widget.onBack,
-                        child: const Padding(
-                          padding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                          child: Icon(Icons.close_rounded, color: Colors.white, size: 18),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-
-            // Bottom transport dock
-            AnimatedPositioned(
-              duration: const Duration(milliseconds: 280),
-              curve: Curves.easeOutCubic,
-              left: 16,
-              right: 16,
-              bottom: _hideChrome ? -140 : 20,
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 520),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(26),
-                    child: BackdropFilter(
-                      filter: TvMode.isTv
-                          ? ImageFilter.blur(sigmaX: 0.01, sigmaY: 0.01)
-                          : ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-                      child: Container(
-                        padding: const EdgeInsets.fromLTRB(18, 12, 18, 12),
-                        decoration: BoxDecoration(
-                          color: const Color(0xCC12121B),
-                          borderRadius: BorderRadius.circular(26),
-                          border: Border.all(color: activeAccent.withValues(alpha: 0.34)),
-                          boxShadow: [
-                            BoxShadow(color: activeAccent.withValues(alpha: 0.22 * glow), blurRadius: 28),
-                          ],
-                        ),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Row(
-                              children: [
-                                Text(formatDuration(_liveSec), style: const TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w700)),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: WavyScrubber(
-                                    value: _liveSec,
-                                    max: widget.durationSeconds > 0 ? widget.durationSeconds : 1,
-                                    isPlaying: widget.isPlaying,
-                                    compact: true,
-                                    activeColor: activeAccent,
-                                    inactiveColor: Colors.white24,
-                                    onSeek: (sec) {
-                                      setState(() => _liveSec = sec);
-                                      widget.onSeek?.call(sec);
-                                    },
-                                  ),
-                                ),
-                                const SizedBox(width: 10),
-                                Text(widget.durationSeconds > 0 ? formatDuration(widget.durationSeconds) : '--:--', style: const TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w700)),
-                              ],
-                            ),
-                            const SizedBox(height: 6),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                IconButton(
-                                  tooltip: 'Recenter',
-                                  icon: const Icon(Icons.center_focus_strong_rounded, color: Colors.white70, size: 20),
-                                  onPressed: () => setState(() {
-                                    _dragOffsetX = 0;
-                                    _dragOffsetY = 0;
-                                  }),
-                                ),
-                                const SizedBox(width: 10),
-                                IconButton(
-                                  tooltip: 'Previous',
-                                  icon: const Icon(Icons.skip_previous_rounded, color: Colors.white, size: 26),
-                                  onPressed: widget.onPrev,
-                                ),
-                                const SizedBox(width: 10),
-                                AnimatedContainer(
-                                  duration: const Duration(milliseconds: 220),
-                                  curve: Curves.easeOutBack,
-                                  width: 52,
-                                  height: 52,
-                                  decoration: BoxDecoration(
-                                    color: activeAccent,
-                                    borderRadius: BorderRadius.circular(widget.isPlaying ? 18 : 26),
-                                    boxShadow: [
-                                      BoxShadow(color: activeAccent.withValues(alpha: 0.45), blurRadius: 18),
-                                    ],
-                                  ),
-                                  child: InkWell(
-                                    borderRadius: BorderRadius.circular(widget.isPlaying ? 18 : 26),
-                                    onTap: widget.onTogglePlay,
-                                    child: Icon(
-                                      widget.isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                                      color: Colors.white,
-                                      size: 28,
+                  ),
+                  const Spacer(),
+                  if (widget.onSwitchMode != null)
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(999),
+                      child: BackdropFilter(
+                        filter: TvMode.isTv
+                            ? ImageFilter.blur(sigmaX: 0.01, sigmaY: 0.01)
+                            : ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+                        child: Container(
+                          padding: const EdgeInsets.all(3),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.10),
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              InkWell(
+                                borderRadius: BorderRadius.circular(999),
+                                onTap: () => widget.onSwitchMode!('hollow'),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                                  child: Text(
+                                    'Hollow',
+                                    style: TextStyle(
+                                      color: Colors.white.withValues(alpha: 0.72),
+                                      fontWeight: FontWeight.w600,
+                                      fontSize: 12,
                                     ),
                                   ),
                                 ),
-                                const SizedBox(width: 10),
-                                IconButton(
-                                  tooltip: 'Next',
-                                  icon: const Icon(Icons.skip_next_rounded, color: Colors.white, size: 26),
-                                  onPressed: widget.onNext,
+                              ),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withValues(alpha: 0.24),
+                                  borderRadius: BorderRadius.circular(999),
                                 ),
-                                const SizedBox(width: 10),
-                                IconButton(
-                                  tooltip: 'Restart',
-                                  icon: const Icon(Icons.replay_rounded, color: Colors.white70, size: 20),
-                                  onPressed: () {
-                                    setState(() => _liveSec = 0);
-                                    widget.onSeek?.call(0);
-                                  },
+                                child: const Text(
+                                  'Board',
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 12,
+                                  ),
                                 ),
-                              ],
-                            ),
-                          ],
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                ),
+                ],
               ),
             ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _ModePill extends StatelessWidget {
-  const _ModePill({
-    required this.label,
-    required this.selected,
-    required this.accent,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final Color accent;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 220),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-        decoration: BoxDecoration(
-          color: selected ? accent : Colors.transparent,
-          borderRadius: BorderRadius.circular(999),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            color: selected ? Colors.black : Colors.white70,
-            fontSize: 11.5,
-            fontWeight: FontWeight.w800,
           ),
-        ),
+        ],
       ),
     );
   }

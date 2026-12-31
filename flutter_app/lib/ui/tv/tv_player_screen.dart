@@ -43,7 +43,9 @@ class TvPlayerScreenState extends State<TvPlayerScreen> {
   LyricsRecord? _lyrics;
   bool _lyricsLoading = false;
   bool _lyricsError = false;
+  String _lyricsStatus = 'Grabbing lyrics…';
   String _loadedSongKey = '';
+  String _loadedVideoId = '';
 
   final _scrubberFocus = FocusNode();
   final _queueCloseFocus = FocusNode();
@@ -101,32 +103,45 @@ class TvPlayerScreenState extends State<TvPlayerScreen> {
     return true;
   }
 
-  Future<void> _loadLyrics(Song song, AppViewModel appVm, {bool bypassCache = false}) async {
-    final key = '${song.videoId}:${appVm.settings.lyricsProvider}:${song.name}:${song.artist}';
+  Future<void> _loadLyrics(
+    Song song,
+    AppViewModel appVm, {
+    bool bypassCache = false,
+    bool deepSearch = false,
+  }) async {
+    final key = '${song.videoId}:${appVm.settings.lyricsProvider}';
     if (!bypassCache && key == _loadedSongKey && (_lyrics != null || _lyricsLoading)) return;
-    final songChanged = key != _loadedSongKey;
+    final videoChanged = song.videoId != _loadedVideoId;
     _loadedSongKey = key;
+    _loadedVideoId = song.videoId;
     setState(() {
-      if (songChanged) _lyrics = null;
+      if (videoChanged) _lyrics = null;
       _lyricsLoading = true;
       _lyricsError = false;
+      _lyricsStatus = deepSearch ? 'Running deeper lyrics search…' : 'Grabbing lyrics…';
     });
     try {
       final rec = await appVm.lyricsService.fetchLyrics(
         song,
         provider: appVm.settings.lyricsProvider,
         bypassCache: bypassCache,
+        deepSearch: deepSearch,
+        onStatus: (status) {
+          if (!mounted || _loadedSongKey != key) return;
+          setState(() => _lyricsStatus = status);
+        },
         onUpgrade: (upgraded) {
           if (!mounted || _loadedSongKey != key) return;
           setState(() {
             _lyrics = upgraded;
             _lyricsError = false;
+            _lyricsStatus = 'Matched from ${upgraded.source}.';
           });
         },
       );
       if (!mounted || _loadedSongKey != key) return;
       setState(() {
-        _lyrics = rec;
+        _lyrics = rec ?? _lyrics;
         _lyricsLoading = false;
         _lyricsError = false;
       });
@@ -135,6 +150,9 @@ class TvPlayerScreenState extends State<TvPlayerScreen> {
       setState(() {
         _lyricsLoading = false;
         _lyricsError = _lyrics == null;
+        if (_lyrics == null) {
+          _lyricsStatus = 'Could not reach lyrics providers.';
+        }
       });
     }
   }
@@ -188,7 +206,7 @@ class TvPlayerScreenState extends State<TvPlayerScreen> {
       );
     }
 
-    final wantKey = '${song.videoId}:${appVm.settings.lyricsProvider}:${song.name}:${song.artist}';
+    final wantKey = '${song.videoId}:${appVm.settings.lyricsProvider}';
     if (wantKey != _loadedSongKey) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
@@ -584,6 +602,7 @@ class TvPlayerScreenState extends State<TvPlayerScreen> {
                                     record: _lyrics,
                                     loading: _lyricsLoading,
                                     error: _lyricsError,
+                                    statusText: _lyricsStatus,
                                     currentSeconds: pos.inMilliseconds / 1000.0,
                                     isPlaying: isPlaying,
                                     syncOffsetMs: appVm.settings.lyricsSyncOffset,
@@ -591,7 +610,7 @@ class TvPlayerScreenState extends State<TvPlayerScreen> {
                                     fontSize: compactTv ? 'small' : appVm.settings.lyricsFontSize,
                                     alignment: appVm.settings.lyricsAlignment,
                                     onSeek: (sec) => player.seek(Duration(milliseconds: (sec * 1000).round())),
-                                    onRetry: () => _loadLyrics(song, appVm, bypassCache: true),
+                                    onRetry: () => _loadLyrics(song, appVm, bypassCache: true, deepSearch: true),
                                     scheme: scheme,
                                     reduceMotion: appVm.settings.reduceMotion,
                                     wordSyncEnabled: appVm.settings.lyricsWordSync,

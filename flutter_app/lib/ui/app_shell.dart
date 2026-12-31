@@ -314,7 +314,7 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
             bottomNavigationBar: SafeArea(
               top: false,
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(22, 0, 22, 12),
+                padding: const EdgeInsets.fromLTRB(22, 0, 22, 18),
                 child: GlassNavDock(
                   items: destinations,
                   selectedIndex: idx,

@@ -47,7 +47,9 @@ class _FullscreenPlayerScreenState extends State<FullscreenPlayerScreen>
   LyricsRecord? _lyrics;
   bool _lyricsLoading = false;
   bool _lyricsError = false;
+  String _lyricsStatus = 'Grabbing lyrics…';
   String _loadedSongKey = '';
+  String _loadedVideoId = '';
   double _artDragX = 0;
 
   @override
@@ -63,40 +65,59 @@ class _FullscreenPlayerScreenState extends State<FullscreenPlayerScreen>
     super.dispose();
   }
 
-  Future<void> _loadLyrics(Song song, AppViewModel appVm, {bool bypassCache = false}) async {
-    final key = '${song.videoId}:${appVm.settings.lyricsProvider}:${song.name}:${song.artist}';
+  Future<void> _loadLyrics(
+    Song song,
+    AppViewModel appVm, {
+    bool bypassCache = false,
+    bool deepSearch = false,
+  }) async {
+    final key = '${song.videoId}:${appVm.settings.lyricsProvider}';
     if (!bypassCache && key == _loadedSongKey && (_lyrics != null || _lyricsLoading)) return;
-    final songChanged = key != _loadedSongKey;
+    final videoChanged = song.videoId != _loadedVideoId;
     _loadedSongKey = key;
+    _loadedVideoId = song.videoId;
     setState(() {
-      if (songChanged) _lyrics = null;
+      if (videoChanged) _lyrics = null;
       _lyricsLoading = true;
       _lyricsError = false;
+      _lyricsStatus = deepSearch ? 'Running deeper lyrics search…' : 'Grabbing lyrics…';
     });
     try {
       final rec = await appVm.lyricsService.fetchLyrics(
         song,
         provider: appVm.settings.lyricsProvider,
         bypassCache: bypassCache,
+        deepSearch: deepSearch,
+        onStatus: (status) {
+          if (!mounted || _loadedSongKey != key) return;
+          setState(() => _lyricsStatus = status);
+        },
         onUpgrade: (upgraded) {
           if (!mounted || _loadedSongKey != key) return;
           setState(() {
             _lyrics = upgraded;
             _lyricsError = false;
+            _lyricsStatus = 'Matched from ${upgraded.source}.';
           });
         },
       );
       if (!mounted || _loadedSongKey != key) return;
       setState(() {
-        _lyrics = rec;
+        _lyrics = rec ?? _lyrics;
         _lyricsLoading = false;
         _lyricsError = false;
+        if (_lyrics == null && _lyricsStatus.isEmpty) {
+          _lyricsStatus = 'No lyrics found for this track.';
+        }
       });
     } catch (_) {
       if (!mounted || _loadedSongKey != key) return;
       setState(() {
         _lyricsLoading = false;
         _lyricsError = _lyrics == null;
+        if (_lyrics == null) {
+          _lyricsStatus = 'Could not reach lyrics providers.';
+        }
       });
     }
   }
@@ -129,7 +150,7 @@ class _FullscreenPlayerScreenState extends State<FullscreenPlayerScreen>
         ? artScheme
         : baseScheme;
 
-    final wantKey = '${song.videoId}:${appVm.settings.lyricsProvider}:${song.name}:${song.artist}';
+    final wantKey = '${song.videoId}:${appVm.settings.lyricsProvider}';
     if (wantKey != _loadedSongKey) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
@@ -272,7 +293,12 @@ class _FullscreenPlayerScreenState extends State<FullscreenPlayerScreen>
                             selected: _view,
                             queueCount: queueCount,
                             scheme: scheme,
-                            onChanged: (v) => setState(() => _view = v),
+                            onChanged: (v) {
+                              setState(() => _view = v);
+                              if ((v == 'lyrics' || v == 'lyrics3d') && _lyrics == null && !_lyricsLoading) {
+                                _loadLyrics(song, appVm);
+                              }
+                            },
                           ),
                         ),
                       ),
@@ -308,7 +334,7 @@ class _FullscreenPlayerScreenState extends State<FullscreenPlayerScreen>
                             child: Padding(
                               padding: const EdgeInsets.fromLTRB(4, 4, 24, 16),
                               child: AnimatedSwitcher(
-                                duration: Duration(milliseconds: appVm.settings.reduceMotion ? 0 : 280),
+                                duration: Duration(milliseconds: appVm.settings.reduceMotion ? 0 : 260),
                                 transitionBuilder: (child, anim) => FadeTransition(
                                   opacity: anim,
                                   child: SlideTransition(
@@ -325,6 +351,7 @@ class _FullscreenPlayerScreenState extends State<FullscreenPlayerScreen>
                                           record: _lyrics,
                                           loading: _lyricsLoading,
                                           error: _lyricsError,
+                                          statusText: _lyricsStatus,
                                           currentSeconds: pos.inMilliseconds / 1000.0,
                                           isPlaying: isPlaying,
                                           syncOffsetMs: appVm.settings.lyricsSyncOffset,
@@ -335,7 +362,7 @@ class _FullscreenPlayerScreenState extends State<FullscreenPlayerScreen>
                                           wordSyncEnabled: appVm.settings.lyricsWordSync,
                                           blurEnabled: appVm.settings.lyricsBlurEnabled,
                                           onSeek: (sec) => player.seek(Duration(milliseconds: (sec * 1000).round())),
-                                          onRetry: () => _loadLyrics(song, appVm, bypassCache: true),
+                                          onRetry: () => _loadLyrics(song, appVm, bypassCache: true, deepSearch: true),
                                           scheme: scheme,
                                         ),
                                       ),
@@ -363,6 +390,7 @@ class _FullscreenPlayerScreenState extends State<FullscreenPlayerScreen>
                                   record: _lyrics,
                                   loading: _lyricsLoading,
                                   error: _lyricsError,
+                                  statusText: _lyricsStatus,
                                   currentSeconds: pos.inMilliseconds / 1000.0,
                                   isPlaying: isPlaying,
                                   syncOffsetMs: appVm.settings.lyricsSyncOffset,
@@ -373,7 +401,7 @@ class _FullscreenPlayerScreenState extends State<FullscreenPlayerScreen>
                                   wordSyncEnabled: appVm.settings.lyricsWordSync,
                                   blurEnabled: appVm.settings.lyricsBlurEnabled,
                                   onSeek: (sec) => player.seek(Duration(milliseconds: (sec * 1000).round())),
-                                  onRetry: () => _loadLyrics(song, appVm, bypassCache: true),
+                                  onRetry: () => _loadLyrics(song, appVm, bypassCache: true, deepSearch: true),
                                   scheme: scheme,
                                 ),
                               )

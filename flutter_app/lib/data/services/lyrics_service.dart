@@ -83,60 +83,187 @@ class LyricsService {
     return 100 + rec.lines.length.clamp(0, 50);
   }
 
+  final Map<String, Future<LyricsRecord?>> _inFlight = {};
+
+  /// Strips aggressive suffixes (remix/live/acoustic/slowed/colon/dash) for deep fallback search.
+  static String aggressiveCleanTitle(String t) {
+    var out = cleanTitle(t);
+    out = out
+        .replaceAll(RegExp(r'\s*[-:|/]\s*.*$'), '')
+        .replaceAll(RegExp(r'[(\[][^)\]]*[)\]]'), '')
+        .replaceAll(
+          RegExp(r'\b(slowed|reverb|sped\s*up|acoustic|instrumental|karaoke|cover|live|remix|version|edit|extended|radio|clean|explicit|mono|stereo)\b', caseSensitive: false),
+          '',
+        )
+        .replaceAll(RegExp(r'\s{2,}'), ' ')
+        .trim();
+    return out.isNotEmpty ? out : cleanTitle(t).trim().isNotEmpty ? cleanTitle(t).trim() : t.trim();
+  }
+
+  Future<void> _safeCacheWrite(String key, LyricsRecord rec) async {
+    try {
+      await _storage.setCachedLyrics(key, rec);
+    } catch (_) {}
+  }
+
   Future<LyricsRecord?> fetchLyrics(
     Song song, {
     String provider = 'auto',
     bool bypassCache = false,
+    bool deepSearch = false,
     void Function(LyricsRecord upgraded)? onUpgrade,
+    void Function(String status)? onStatus,
   }) async {
     final cacheKey =
         '$provider::${song.videoId.isNotEmpty ? song.videoId : '${_norm(song.name)}:${_norm(song.artist)}'}';
     LyricsRecord? cached;
     if (!bypassCache) {
-      cached = _storage.getCachedLyrics(cacheKey);
+      try {
+        cached = _storage.getCachedLyrics(cacheKey);
+      } catch (_) {
+        cached = null;
+      }
       if (cached != null && cached.lines.isNotEmpty) {
         final cachedHasWords = cached.hasWords || cached.lines.any((l) => l.words.isNotEmpty);
-        // If cached record is already word-by-word synced, return immediately!
-        if (cachedHasWords && cached.synced) return cached;
-        // Otherwise return fast cache now AND upgrade in background to word-by-word!
+        if (cachedHasWords && cached.synced) {
+          onStatus?.call('Loaded from cache (${cached.source}).');
+          return cached;
+        }
+        onStatus?.call('Loaded ${cached.source} — checking for word sync…');
         if (provider == 'auto' && onUpgrade != null) {
-          unawaited(_raceProviders(song, provider).then((fresh) async {
+          unawaited(_raceProviders(song, provider, onStatus: onStatus).then((fresh) async {
             if (fresh != null && _score(fresh) > _score(cached)) {
-              await _storage.setCachedLyrics(cacheKey, fresh);
+              await _safeCacheWrite(cacheKey, fresh);
               onUpgrade(fresh);
             }
-          }));
+          }).catchError((_) {}));
           return cached;
         }
       }
     }
 
-    final best = await _raceProviders(
-      song,
-      provider,
-      onLaterUpgrade: (upgraded) async {
-        if (_score(upgraded) > _score(cached)) {
-          await _storage.setCachedLyrics(cacheKey, upgraded);
-          onUpgrade?.call(upgraded);
-        }
-      },
-    );
-    if (best != null) {
-      await _storage.setCachedLyrics(cacheKey, best);
-      return best;
+    // Deduplicate simultaneous calls for the same track (e.g. background prefetch + opening Lyrics tab).
+    if (!bypassCache && _inFlight.containsKey(cacheKey)) {
+      onStatus?.call('Joining active lyrics search…');
+      final joined = await _inFlight[cacheKey];
+      if (joined != null && joined.lines.isNotEmpty) return joined;
     }
-    return cached;
+
+    final future = () async {
+      var best = await _raceProviders(
+        song,
+        provider,
+        onStatus: onStatus,
+        onLaterUpgrade: (upgraded) async {
+          if (_score(upgraded) > _score(cached)) {
+            await _safeCacheWrite(cacheKey, upgraded);
+            onUpgrade?.call(upgraded);
+          }
+        },
+      );
+
+      // Automatic stronger deep search if the normal race found nothing (or caller forced deepSearch).
+      if (best == null || deepSearch && !_hasWordSync(best)) {
+        onStatus?.call('Trying stronger deep search…');
+        final deeper = await _deepSearch(song, onStatus: onStatus);
+        if (deeper != null && _score(deeper) > _score(best)) {
+          best = deeper;
+        }
+      }
+
+      if (best != null) {
+        onStatus?.call('Matched from ${best.source}.');
+        await _safeCacheWrite(cacheKey, best);
+        return best;
+      }
+      onStatus?.call('No lyrics found (LiriQo, LRCLIB, BetterLyrics, YT Music, Zarz).');
+      return cached;
+    }();
+
+    _inFlight[cacheKey] = future;
+    try {
+      return await future;
+    } finally {
+      if (identical(_inFlight[cacheKey], future)) {
+        _inFlight.remove(cacheKey);
+      }
+    }
+  }
+
+  static bool _hasWordSync(LyricsRecord? rec) =>
+      rec != null && rec.synced && (rec.hasWords || rec.lines.any((l) => l.words.isNotEmpty));
+
+  /// Stronger second-pass search using aggressively stripped title and title-only queries.
+  Future<LyricsRecord?> _deepSearch(
+    Song song, {
+    void Function(String status)? onStatus,
+  }) async {
+    final shortTitle = aggressiveCleanTitle(song.name);
+    final rawTitle = cleanTitle(song.name);
+    final artist = firstArtist(song.artist);
+    final candidates = <Future<LyricsRecord?>>[];
+
+    if (shortTitle.isNotEmpty) {
+      onStatus?.call('Deep search: LRCLIB "$shortTitle"…');
+      candidates.add(_fetchFromLrclib(shortTitle, '', 0));
+      if (artist.isNotEmpty && shortTitle.toLowerCase() != rawTitle.toLowerCase()) {
+        candidates.add(_fetchFromLrclib(shortTitle, artist, 0));
+      }
+      onStatus?.call('Deep search: BetterLyrics "$shortTitle"…');
+      candidates.add(_fetchFromBetterLyrics(shortTitle, artist, 0));
+      candidates.add(_fetchFromBetterLyrics(shortTitle, '', 0));
+      onStatus?.call('Deep search: LiriQo "$shortTitle"…');
+      candidates.add(_fetchFromLiriQoDirect(
+        Song(videoId: '', name: shortTitle, artist: artist, thumb: ''),
+        shortTitle,
+        artist,
+      ));
+      candidates.add(_fetchFromLiriQoDirect(
+        Song(videoId: '', name: shortTitle, artist: '', thumb: ''),
+        shortTitle,
+        '',
+      ));
+    }
+    final cleanBase = apiBaseUrl.trim().replaceAll(RegExp(r'/+$'), '');
+    if (cleanBase.isNotEmpty && song.videoId.isNotEmpty) {
+      onStatus?.call('Deep search: YouTube Music…');
+      candidates.add(_fetchFromServerYtMusic(cleanBase, song.videoId));
+    }
+    if (candidates.isEmpty) return null;
+
+    LyricsRecord? best;
+    await Future.wait(
+      candidates.map((f) => f.then((rec) {
+            if (rec != null && (rec.lines.isNotEmpty || rec.instrumental)) {
+              if (best == null || _score(rec) > _score(best)) {
+                best = rec;
+              }
+            }
+          }).catchError((_) {})),
+    ).timeout(const Duration(seconds: 8), onTimeout: () => const []);
+    return best;
   }
 
   Future<LyricsRecord?> _raceProviders(
     Song song,
     String provider, {
     Future<void> Function(LyricsRecord upgraded)? onLaterUpgrade,
+    void Function(String status)? onStatus,
   }) async {
     final rawTitle = cleanTitle(song.name);
     final title = rawTitle.isNotEmpty ? rawTitle : song.name.trim();
     final artist = firstArtist(song.artist);
     final cleanBase = apiBaseUrl.trim().replaceAll(RegExp(r'/+$'), '');
+
+    const labels = <String, String>{
+      'liriqo_server': 'LiriQo',
+      'liriqo_direct': 'LiriQo Direct',
+      'lrclib': 'LRCLIB',
+      'betterlyrics': 'BetterLyrics',
+      'ytmusic_server': 'YouTube Music',
+      'zarz_server': 'Zarz-LRC',
+      'simpmusic': 'SimpMusic',
+    };
 
     final allProviders = <String>{
       'liriqo_server',
@@ -171,7 +298,7 @@ class LyricsService {
 
     // Build parallel futures. If user selected a specific provider that is
     // legacy/unsupported OR fails to match, automatically fall back to the full race.
-    final futures = <Future<LyricsRecord?>>[];
+    final activeIds = <String>[];
     final normalized = provider.trim().toLowerCase();
     final preferred = <String>[
       if (normalized == 'zarz') 'zarz_server',
@@ -183,23 +310,22 @@ class LyricsService {
     ];
 
     if (preferred.isNotEmpty) {
-      for (final id in preferred) {
-        final f = runNamed(id);
-        if (f != null) futures.add(f);
-      }
-      // Race remaining working providers as seamless fallback so no song gets stuck empty.
-      for (final id in allProviders.where((p) => !preferred.contains(p))) {
-        final f = runNamed(id);
-        if (f != null) futures.add(f);
-      }
+      activeIds.addAll(preferred);
+      activeIds.addAll(allProviders.where((p) => !preferred.contains(p)));
     } else {
-      for (final id in allProviders) {
-        final f = runNamed(id);
-        if (f != null) futures.add(f);
-      }
+      activeIds.addAll(allProviders);
     }
 
-    if (futures.isEmpty) return null;
+    final launched = <(String, Future<LyricsRecord?>)>[];
+    for (final id in activeIds) {
+      final f = runNamed(id);
+      if (f != null) launched.add((id, f));
+    }
+
+    if (launched.isEmpty) return null;
+
+    final firstName = labels[launched.first.$1] ?? launched.first.$1;
+    onStatus?.call('Grabbing from $firstName…');
 
     // Show the first usable lyrics fast (do NOT block on slow providers).
     // Any slower source that arrives later with a higher score upgrades live via onLaterUpgrade!
@@ -207,7 +333,7 @@ class LyricsService {
     LyricsRecord? best;
     int deliveredScore = 0;
     Timer? graceTimer;
-    var remaining = futures.length;
+    var remaining = launched.length;
 
     void deliverFirst() {
       graceTimer?.cancel();
@@ -217,8 +343,10 @@ class LyricsService {
       }
     }
 
-    for (final f in futures) {
-      f.then((rec) {
+    for (final entry in launched) {
+      final id = entry.$1;
+      final label = labels[id] ?? id;
+      entry.$2.then((rec) {
         if (rec != null && (rec.lines.isNotEmpty || rec.instrumental)) {
           final sc = _score(rec);
           if (best == null || sc > _score(best)) {
@@ -226,17 +354,24 @@ class LyricsService {
           }
           if (!completer.isCompleted) {
             if (sc >= 300) {
+              onStatus?.call('Matched word sync from ${rec.source}.');
               deliverFirst();
             } else {
-              // Brief grace window for a word-synced hit, then show immediately.
+              onStatus?.call('Got ${rec.source} — waiting briefly for word sync…');
               graceTimer ??= Timer(const Duration(milliseconds: 650), deliverFirst);
             }
           } else if (sc > deliveredScore) {
             deliveredScore = sc;
             unawaited(onLaterUpgrade?.call(rec));
           }
+        } else if (!completer.isCompleted && best == null) {
+          onStatus?.call('No match on $label — checking others…');
         }
-      }).catchError((_) {}).whenComplete(() {
+      }).catchError((_) {
+        if (!completer.isCompleted && best == null) {
+          onStatus?.call('Grabbing from $label failed — trying next…');
+        }
+      }).whenComplete(() {
         remaining -= 1;
         if (remaining <= 0) deliverFirst();
       });

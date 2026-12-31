@@ -32,6 +32,7 @@ class LyricsPanel extends StatefulWidget {
     this.reduceMotion = false,
     this.wordSyncEnabled = true,
     this.blurEnabled = true,
+    this.statusText = '',
   });
 
   final LyricsRecord? record;
@@ -49,6 +50,7 @@ class LyricsPanel extends StatefulWidget {
   final bool reduceMotion;
   final bool wordSyncEnabled;
   final bool blurEnabled;
+  final String statusText;
 
   @override
   State<LyricsPanel> createState() => _LyricsPanelState();
@@ -212,40 +214,59 @@ class _LyricsPanelState extends State<LyricsPanel> with SingleTickerProviderStat
     final textTheme = Theme.of(context).textTheme;
 
     final rec = widget.record;
+    final liveLog = widget.statusText.trim();
     if (rec == null && widget.loading) {
       return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            CircularProgressIndicator(color: scheme.primary),
-            const SizedBox(height: 14),
-            Text(
-              'Searching lyrics providers…',
-              style: textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
-            ),
-          ],
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 28),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              CircularProgressIndicator(color: scheme.primary),
+              const SizedBox(height: 14),
+              AnimatedSwitcher(
+                duration: const Duration(milliseconds: 220),
+                child: Text(
+                  liveLog.isNotEmpty ? liveLog : 'Grabbing lyrics…',
+                  key: ValueKey(liveLog),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
+                ),
+              ),
+            ],
+          ),
         ),
       );
     }
 
     if (rec == null || (rec.lines.isEmpty && !rec.instrumental)) {
       return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.lyrics_outlined, size: 44, color: scheme.onSurfaceVariant.withValues(alpha: 0.55)),
-            const SizedBox(height: 12),
-            Text(
-              widget.error ? 'Could not load lyrics.' : 'No lyrics found for this track.',
-              style: textTheme.titleMedium?.copyWith(color: scheme.onSurfaceVariant),
-            ),
-            const SizedBox(height: 14),
-            FilledButton.tonalIcon(
-              onPressed: widget.onRetry,
-              icon: const Icon(Icons.refresh_rounded),
-              label: const Text('Retry'),
-            ),
-          ],
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 28),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.lyrics_outlined, size: 44, color: scheme.onSurfaceVariant.withValues(alpha: 0.55)),
+              const SizedBox(height: 12),
+              Text(
+                liveLog.isNotEmpty
+                    ? liveLog
+                    : (widget.error ? 'Could not reach lyrics providers.' : 'No lyrics found for this track.'),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
+              ),
+              const SizedBox(height: 14),
+              FilledButton.tonalIcon(
+                onPressed: widget.onRetry,
+                icon: const Icon(Icons.refresh_rounded),
+                label: const Text('Deep Retry'),
+              ),
+            ],
+          ),
         ),
       );
     }

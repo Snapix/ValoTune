@@ -7,9 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../domain/models/app_settings.dart';
 import '../../../domain/models/lyrics.dart';
 import '../../../domain/models/song.dart';
-import '../../core/widgets/expressive_motion.dart';
 import '../../core/widgets/song_artwork.dart';
-import '../../core/widgets/wavy_scrubber.dart';
 import '../../tv/tv_mode.dart';
 
 /// Faithful Flutter port of ValoTune web's `KineticLyrics.tsx` + `KineticLyrics3D.css`:
@@ -110,11 +108,9 @@ class _KineticLyrics3DState extends State<KineticLyrics3D> with SingleTickerProv
   ];
 
   late final Ticker _ticker;
-  late bool _hideChrome;
   late List<_KineticWord> _words;
   late List<double> _paceMs;
   bool _hasTiming = false;
-  bool _hasWordLevelTiming = false;
 
   // Frame-accurate playback clock interpolation (monotonic Stopwatch avoids tick lag)
   double _anchorSec = 0;
@@ -155,7 +151,6 @@ class _KineticLyrics3DState extends State<KineticLyrics3D> with SingleTickerProv
   @override
   void initState() {
     super.initState();
-    _hideChrome = widget.settings.kl3dDockAutoHide;
     _anchorSec = widget.currentSeconds;
     _liveSec = widget.currentSeconds;
     if (widget.isPlaying) _anchorWatch.start();
@@ -196,7 +191,6 @@ class _KineticLyrics3DState extends State<KineticLyrics3D> with SingleTickerProv
   void _rebuildWords() {
     final raw = <({String text, int? timeMs, int durationMs})>[];
     final lines = widget.record?.lines ?? const <LyricLine>[];
-    bool anyRealWordLevel = false;
 
     for (var li = 0; li < lines.length; li++) {
       final line = lines[li];
@@ -223,7 +217,6 @@ class _KineticLyrics3DState extends State<KineticLyrics3D> with SingleTickerProv
         final hasProgression = valid.length >= 2 &&
             (valid.last.time! - valid.first.time!) > 0.06;
         if (hasProgression || (valid.length == 1 && line.words.length == 1)) {
-          anyRealWordLevel = true;
           for (var wi = 0; wi < line.words.length; wi++) {
             final w = line.words[wi];
             final txt = w.text.trim();
@@ -279,7 +272,6 @@ class _KineticLyrics3DState extends State<KineticLyrics3D> with SingleTickerProv
       });
     }
     _hasTiming = realTimed;
-    _hasWordLevelTiming = anyRealWordLevel || (widget.record?.hasWords ?? false);
 
     final spread = widget.settings.kl3dSpread / 100.0;
     final radius = 320.0 * spread;
@@ -656,9 +648,7 @@ class _KineticLyrics3DState extends State<KineticLyrics3D> with SingleTickerProv
         widget.settings.kl3dBgStyle == 'vignette';
     final bgBase = isPitchBlack ? Colors.black : const Color(0xFF040308);
 
-    return GestureDetector(
-      onTap: () => setState(() => _hideChrome = !_hideChrome),
-      child: ColoredBox(
+    return ColoredBox(
         color: bgBase,
         child: Stack(
           fit: StackFit.expand,
@@ -800,147 +790,90 @@ class _KineticLyrics3DState extends State<KineticLyrics3D> with SingleTickerProv
               ),
             ),
 
-            // Top liquid-glass track card & close action
-            AnimatedPositioned(
-              duration: const Duration(milliseconds: 300),
-              curve: Curves.easeOutCubic,
-              top: _hideChrome ? -90 : 16,
+            // Minimal neutral top controls: Hollow | Board toggle + Back to Player button (no word-color syncing)
+            Positioned(
+              top: 16,
               left: 16,
               right: 16,
               child: SafeArea(
                 child: Row(
                   children: [
-                    // Glass Track Card (no clipping on word-sync badge; lightweight on Android TV)
-                    Flexible(
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(18),
-                        child: BackdropFilter(
-                          filter: TvMode.isTv
-                              ? ImageFilter.blur(sigmaX: 0.01, sigmaY: 0.01)
-                              : ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                            decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: TvMode.isTv ? 0.12 : 0.08),
-                              borderRadius: BorderRadius.circular(18),
-                              border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                SongArtwork(
-                                  url: widget.song.thumb,
-                                  videoId: widget.song.videoId,
-                                  fallbackText: widget.song.name,
-                                  size: 40,
-                                  borderRadius: 11,
-                                ),
-                                const SizedBox(width: 12),
-                                Flexible(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Text(
-                                        widget.song.name,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                          color: Colors.white,
-                                          fontWeight: FontWeight.w700,
-                                          fontSize: 14,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        widget.song.artist,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(color: Colors.white.withValues(alpha: 0.65), fontSize: 11.5),
-                                      ),
-                                      const SizedBox(height: 3),
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                                        decoration: BoxDecoration(
-                                          color: activeAccent.withValues(alpha: 0.22),
-                                          borderRadius: BorderRadius.circular(99),
-                                          border: Border.all(color: activeAccent.withValues(alpha: 0.5)),
-                                        ),
-                                        child: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            Container(
-                                              width: 5,
-                                              height: 5,
-                                              decoration: BoxDecoration(color: activeAccent, shape: BoxShape.circle),
-                                            ),
-                                            const SizedBox(width: 4),
-                                            Flexible(
-                                              child: Text(
-                                                _hasWordLevelTiming
-                                                    ? 'WORD SYNC${widget.record?.source != null ? ' · ${widget.record!.source.toUpperCase()}' : ''}'
-                                                    : _hasTiming
-                                                        ? 'LINE SYNC'
-                                                        : 'AMBIENT',
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                                style: const TextStyle(
-                                                  color: Colors.white,
-                                                  fontSize: 9,
-                                                  fontWeight: FontWeight.w800,
-                                                  letterSpacing: 0.5,
-                                                ),
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ],
+                    // Neutral Back / Player button
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(999),
+                      child: BackdropFilter(
+                        filter: TvMode.isTv
+                            ? ImageFilter.blur(sigmaX: 0.01, sigmaY: 0.01)
+                            : ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+                        child: Material(
+                          color: Colors.white.withValues(alpha: 0.12),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(999),
+                            side: BorderSide(color: Colors.white.withValues(alpha: 0.18)),
+                          ),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(999),
+                            onTap: widget.onBack,
+                            child: const Padding(
+                              padding: EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(Icons.arrow_back_rounded, color: Colors.white, size: 18),
+                                  SizedBox(width: 6),
+                                  Text(
+                                    'Player',
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 13,
+                                    ),
                                   ),
-                                ),
-                                const SizedBox(width: 10),
-                                PlayingEqIndicator(playing: widget.isPlaying, color: activeAccent, size: 16),
-                              ],
+                                ],
+                              ),
                             ),
                           ),
                         ),
                       ),
                     ),
                     const Spacer(),
-                    if (widget.onSwitchMode != null) ...[
+                    if (widget.onSwitchMode != null)
                       ClipRRect(
-                        borderRadius: BorderRadius.circular(16),
+                        borderRadius: BorderRadius.circular(999),
                         child: BackdropFilter(
                           filter: TvMode.isTv
                               ? ImageFilter.blur(sigmaX: 0.01, sigmaY: 0.01)
-                              : ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+                              : ImageFilter.blur(sigmaX: 16, sigmaY: 16),
                           child: Container(
                             padding: const EdgeInsets.all(3),
                             decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: TvMode.isTv ? 0.12 : 0.08),
-                              borderRadius: BorderRadius.circular(16),
-                              border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
+                              color: Colors.white.withValues(alpha: 0.10),
+                              borderRadius: BorderRadius.circular(999),
+                              border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
                             ),
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
                                   decoration: BoxDecoration(
-                                    color: activeAccent.withValues(alpha: 0.28),
-                                    borderRadius: BorderRadius.circular(12),
-                                    border: Border.all(color: activeAccent.withValues(alpha: 0.5)),
+                                    color: Colors.white.withValues(alpha: 0.24),
+                                    borderRadius: BorderRadius.circular(999),
                                   ),
                                   child: const Text(
                                     'Hollow',
-                                    style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 12),
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 12,
+                                    ),
                                   ),
                                 ),
                                 InkWell(
-                                  borderRadius: BorderRadius.circular(12),
+                                  borderRadius: BorderRadius.circular(999),
                                   onTap: () => widget.onSwitchMode!.call('board'),
                                   child: Padding(
-                                    padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+                                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
                                     child: Text(
                                       'Board',
                                       style: TextStyle(
@@ -956,193 +889,13 @@ class _KineticLyrics3DState extends State<KineticLyrics3D> with SingleTickerProv
                           ),
                         ),
                       ),
-                      const SizedBox(width: 8),
-                    ],
-                    // Back / Close glass button
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(16),
-                      child: BackdropFilter(
-                        filter: TvMode.isTv
-                            ? ImageFilter.blur(sigmaX: 0.01, sigmaY: 0.01)
-                            : ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-                        child: Material(
-                          color: Colors.white.withValues(alpha: 0.08),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(16),
-                            side: BorderSide(color: Colors.white.withValues(alpha: 0.14)),
-                          ),
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(16),
-                            onTap: widget.onBack,
-                            child: const Padding(
-                              padding: EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(Icons.close_rounded, color: Colors.white, size: 18),
-                                  SizedBox(width: 6),
-                                  Text('Player', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 13)),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
                   ],
                 ),
               ),
             ),
-
-            // Bottom liquid-glass dock (matches .kl3d-dock — NO volume slider)
-            AnimatedPositioned(
-              duration: const Duration(milliseconds: 300),
-              curve: Curves.easeOutCubic,
-              left: 16,
-              right: 16,
-              bottom: _hideChrome ? -140 : 20,
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 560),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(26),
-                    child: BackdropFilter(
-                      filter: TvMode.isTv
-                          ? ImageFilter.blur(sigmaX: 0.01, sigmaY: 0.01)
-                          : ImageFilter.blur(sigmaX: 28, sigmaY: 28),
-                      child: Container(
-                        padding: const EdgeInsets.fromLTRB(18, 12, 18, 12),
-                        decoration: BoxDecoration(
-                          color: const Color(0xCC12121B),
-                          borderRadius: BorderRadius.circular(26),
-                          border: Border.all(
-                            color: activeAccent.withValues(alpha: widget.isPlaying ? 0.36 : 0.24),
-                          ),
-                          boxShadow: [
-                            BoxShadow(color: Colors.black.withValues(alpha: 0.55), blurRadius: 36, offset: const Offset(0, 14)),
-                            BoxShadow(
-                              color: activeAccent.withValues(alpha: (widget.isPlaying ? 0.22 : 0.14) * glow),
-                              blurRadius: 30,
-                            ),
-                          ],
-                        ),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            // Glowing scrubber row
-                            Row(
-                              children: [
-                                Text(
-                                  formatDuration(_liveSec),
-                                  style: const TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w700),
-                                ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: WavyScrubber(
-                                    value: _liveSec,
-                                    max: widget.durationSeconds > 0 ? widget.durationSeconds : 1,
-                                    isPlaying: widget.isPlaying,
-                                    compact: true,
-                                    activeColor: activeAccent,
-                                    inactiveColor: Colors.white24,
-                                    onSeek: (sec) {
-                                      setState(() => _liveSec = sec);
-                                      widget.onSeek?.call(sec);
-                                    },
-                                  ),
-                                ),
-                                const SizedBox(width: 10),
-                                Text(
-                                  widget.durationSeconds > 0 ? formatDuration(widget.durationSeconds) : '--:--',
-                                  style: const TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w700),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 6),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                IconButton(
-                                  tooltip: 'Restart',
-                                  icon: const Icon(Icons.replay_rounded, color: Colors.white70, size: 20),
-                                  onPressed: () {
-                                    setState(() => _liveSec = 0);
-                                    widget.onSeek?.call(0);
-                                  },
-                                ),
-                                const SizedBox(width: 12),
-                                IconButton(
-                                  tooltip: 'Previous',
-                                  icon: const Icon(Icons.skip_previous_rounded, color: Colors.white, size: 26),
-                                  onPressed: widget.onPrev,
-                                ),
-                                const SizedBox(width: 10),
-                                AnimatedContainer(
-                                  duration: const Duration(milliseconds: 220),
-                                  curve: Curves.easeOutBack,
-                                  width: 54,
-                                  height: 54,
-                                  decoration: BoxDecoration(
-                                    color: activeAccent,
-                                    borderRadius: BorderRadius.circular(widget.isPlaying ? 18 : 27),
-                                    boxShadow: [
-                                      BoxShadow(color: activeAccent.withValues(alpha: 0.45), blurRadius: 20),
-                                    ],
-                                  ),
-                                  child: InkWell(
-                                    borderRadius: BorderRadius.circular(widget.isPlaying ? 18 : 27),
-                                    onTap: widget.onTogglePlay,
-                                    child: Icon(
-                                      widget.isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                                      color: Colors.white,
-                                      size: 30,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 10),
-                                IconButton(
-                                  tooltip: 'Next',
-                                  icon: const Icon(Icons.skip_next_rounded, color: Colors.white, size: 26),
-                                  onPressed: widget.onNext,
-                                ),
-                                const SizedBox(width: 12),
-                                IconButton(
-                                  tooltip: 'Hide controls',
-                                  icon: const Icon(Icons.visibility_off_outlined, color: Colors.white70, size: 19),
-                                  onPressed: () => setState(() => _hideChrome = true),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-
-            // Cinema exit chip when hidden
-            if (_hideChrome)
-              Positioned(
-                top: 20,
-                right: 20,
-                child: SafeArea(
-                  child: FilledButton.tonalIcon(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: Colors.white.withValues(alpha: 0.12),
-                      foregroundColor: Colors.white,
-                    ),
-                    onPressed: () => setState(() => _hideChrome = false),
-                    icon: const Icon(Icons.visibility_rounded, size: 16),
-                    label: const Text('Show Controls'),
-                  ),
-                ),
-              ),
           ],
         ),
-      ),
-    );
+      );
   }
 }
 

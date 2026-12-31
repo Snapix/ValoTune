@@ -710,13 +710,13 @@ class _GlassNavDockState extends State<GlassNavDock> with SingleTickerProviderSt
         final slotW = usableW / count;
         final lift = _lift.value.clamp(0.0, 1.0);
 
-        // Lens geometry expands when lifted (matches HABITS.tabs grow: [16, 16])
-        final baseLensW = math.max(46.0, slotW - 4.0);
+        // Lens geometry expands noticeably beyond the dock bar when touched/dragged (iOS Liquid Glass pop)
+        final baseLensW = math.max(48.0, slotW - 4.0);
         const baseLensH = _barHeight - _innerPad * 2;
-        final lensW = (baseLensW + 14.0 * lift) * _sx.value;
-        final lensH = (baseLensH + 10.0 * lift) * _sy.value;
+        final lensW = (baseLensW + 26.0 * lift) * _sx.value;
+        final lensH = (baseLensH + 22.0 * lift) * _sy.value;
         final lensCenterX = _innerPad + (_x.value + 0.5) * slotW;
-        final lensLeft = (lensCenterX - lensW / 2).clamp(-6.0, barW - lensW + 6.0);
+        final lensLeft = (lensCenterX - lensW / 2).clamp(-14.0, barW - lensW + 14.0);
         final lensTop = (_barHeight - lensH) / 2;
 
         final unselectedColor = isDark

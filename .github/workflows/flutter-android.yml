@@ -80,8 +80,8 @@ jobs:
             "$APKSIGNER" verify --print-certs "$APK"
           fi
           mkdir -p dist
-          cp "$APK" dist/ValoTune-v1.4.0-universal.apk
-          (cd dist && sha256sum ValoTune-v1.4.0-universal.apk > SHA256SUMS.txt)
+          cp "$APK" dist/ValoTune-v1.4.1-universal.apk
+          (cd dist && sha256sum ValoTune-v1.4.1-universal.apk > SHA256SUMS.txt)
 
       - name: Upload Android & TV APK Artifact
         uses: actions/upload-artifact@v4

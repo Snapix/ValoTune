@@ -1,10 +1,10 @@
 import 'dart:math' as math;
-import 'dart:ui';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import 'core/widgets/glass_surface.dart';
 import 'features/artist/artist_screen.dart';
 import 'features/discover/discover_screen.dart';
 import 'features/home/home_screen.dart';
@@ -302,7 +302,7 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
             );
           }
 
-          // Icon-only floating frosted glass pill bottom bar with animated pill & icon transition
+          // Icon-only liquid-glass pill dock with draggable GlassLens (React Bits GlassSurface port)
           return Scaffold(
             backgroundColor: baseScheme.surface,
             body: Stack(
@@ -315,84 +315,13 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
               top: false,
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(22, 0, 22, 12),
-                child: Container(
-                  height: 64,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(32),
-                    boxShadow: [
-                      BoxShadow(
-                        color: activeScheme.primary.withValues(
-                          alpha: (0.20 * glowFactor).clamp(0.0, 0.36),
-                        ),
-                        blurRadius: 24,
-                        offset: const Offset(0, 8),
-                      ),
-                    ],
-                  ),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(32),
-                    child: BackdropFilter(
-                      filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: baseScheme.surfaceContainerHigh.withValues(alpha: 0.80),
-                          borderRadius: BorderRadius.circular(32),
-                          border: Border.all(
-                            color: activeScheme.outlineVariant.withValues(alpha: 0.28),
-                          ),
-                        ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                          children: List.generate(destinations.length, (i) {
-                            final d = destinations[i];
-                            final selected = i == idx;
-                            return Expanded(
-                              child: GestureDetector(
-                                behavior: HitTestBehavior.opaque,
-                                onTap: () => appVm.setTab(i),
-                                child: Center(
-                                  child: AnimatedContainer(
-                                    duration: Duration(milliseconds: appVm.settings.reduceMotion ? 0 : 280),
-                                    curve: Curves.easeOutBack,
-                                    width: selected ? 60 : 46,
-                                    height: 44,
-                                    decoration: BoxDecoration(
-                                      color: selected
-                                          ? activeScheme.primaryContainer.withValues(alpha: 0.92)
-                                          : Colors.transparent,
-                                      borderRadius: BorderRadius.circular(999),
-                                      boxShadow: selected
-                                          ? [
-                                              BoxShadow(
-                                                color: activeScheme.primary.withValues(
-                                                  alpha: (0.28 * glowFactor).clamp(0.0, 0.45),
-                                                ),
-                                                blurRadius: 14,
-                                              ),
-                                            ]
-                                          : null,
-                                    ),
-                                    child: AnimatedScale(
-                                      scale: selected ? 1.12 : 0.96,
-                                      duration: Duration(milliseconds: appVm.settings.reduceMotion ? 0 : 220),
-                                      curve: Curves.easeOutBack,
-                                      child: Icon(
-                                        selected ? d.$2 : d.$1,
-                                        size: 24,
-                                        color: selected
-                                            ? activeScheme.onPrimaryContainer
-                                            : baseScheme.onSurfaceVariant,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            );
-                          }),
-                        ),
-                      ),
-                    ),
-                  ),
+                child: GlassNavDock(
+                  items: destinations,
+                  selectedIndex: idx,
+                  onChanged: appVm.setTab,
+                  scheme: activeScheme,
+                  glowFactor: glowFactor,
+                  reduceMotion: appVm.settings.reduceMotion,
                 ),
               ),
             ),

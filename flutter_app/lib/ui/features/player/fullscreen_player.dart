@@ -64,7 +64,7 @@ class _FullscreenPlayerScreenState extends State<FullscreenPlayerScreen>
   }
 
   Future<void> _loadLyrics(Song song, AppViewModel appVm, {bool bypassCache = false}) async {
-    final key = '${song.videoId}:${appVm.settings.lyricsProvider}';
+    final key = '${song.videoId}:${appVm.settings.lyricsProvider}:${song.name}:${song.artist}';
     if (!bypassCache && key == _loadedSongKey && (_lyrics != null || _lyricsLoading)) return;
     final songChanged = key != _loadedSongKey;
     _loadedSongKey = key;
@@ -129,7 +129,7 @@ class _FullscreenPlayerScreenState extends State<FullscreenPlayerScreen>
         ? artScheme
         : baseScheme;
 
-    final wantKey = '${song.videoId}:${appVm.settings.lyricsProvider}';
+    final wantKey = '${song.videoId}:${appVm.settings.lyricsProvider}:${song.name}:${song.artist}';
     if (wantKey != _loadedSongKey) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;

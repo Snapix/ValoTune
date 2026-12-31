@@ -102,10 +102,12 @@ class TvPlayerScreenState extends State<TvPlayerScreen> {
   }
 
   Future<void> _loadLyrics(Song song, AppViewModel appVm, {bool bypassCache = false}) async {
-    final key = '${song.videoId}:${appVm.settings.lyricsProvider}';
+    final key = '${song.videoId}:${appVm.settings.lyricsProvider}:${song.name}:${song.artist}';
     if (!bypassCache && key == _loadedSongKey && (_lyrics != null || _lyricsLoading)) return;
+    final songChanged = key != _loadedSongKey;
     _loadedSongKey = key;
     setState(() {
+      if (songChanged) _lyrics = null;
       _lyricsLoading = true;
       _lyricsError = false;
     });
@@ -116,19 +118,23 @@ class TvPlayerScreenState extends State<TvPlayerScreen> {
         bypassCache: bypassCache,
         onUpgrade: (upgraded) {
           if (!mounted || _loadedSongKey != key) return;
-          setState(() => _lyrics = upgraded);
+          setState(() {
+            _lyrics = upgraded;
+            _lyricsError = false;
+          });
         },
       );
       if (!mounted || _loadedSongKey != key) return;
       setState(() {
         _lyrics = rec;
         _lyricsLoading = false;
+        _lyricsError = false;
       });
     } catch (_) {
       if (!mounted || _loadedSongKey != key) return;
       setState(() {
         _lyricsLoading = false;
-        _lyricsError = true;
+        _lyricsError = _lyrics == null;
       });
     }
   }
@@ -182,7 +188,7 @@ class TvPlayerScreenState extends State<TvPlayerScreen> {
       );
     }
 
-    final wantKey = '${song.videoId}:${appVm.settings.lyricsProvider}';
+    final wantKey = '${song.videoId}:${appVm.settings.lyricsProvider}:${song.name}:${song.artist}';
     if (wantKey != _loadedSongKey) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;

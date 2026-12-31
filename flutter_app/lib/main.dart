@@ -45,8 +45,8 @@ Future<void> main() async {
       return true;
     };
 
-    // Launch immediately into the animated obsidian splash screen so Windows/Linux/Android
-    // render a crisp first frame right away (never stuck invisible on startup!).
+    // Launch immediately into the cinematic obsidian splash screen so every cold open
+    // displays a crisp, animated first frame across Android, TV, Windows, and Linux.
     runApp(const _ValoTuneBootstrap());
   }, _logStartupError);
 }
@@ -61,8 +61,10 @@ class _ValoTuneBootstrap extends StatefulWidget {
 class _ValoTuneBootstrapState extends State<_ValoTuneBootstrap> {
   AppViewModel? _appVm;
   PlayerViewModel? _playerVm;
-  bool _ready = false;
+  bool _servicesReady = false;
+  bool _showSplash = true;
   bool _reduceMotion = false;
+  Color _accent = const Color(0xFF7CA9FF);
 
   @override
   void initState() {
@@ -71,10 +73,9 @@ class _ValoTuneBootstrapState extends State<_ValoTuneBootstrap> {
   }
 
   Future<void> _boot() async {
-    final minSplash = Future<void>.delayed(const Duration(milliseconds: 950));
+    final startMs = DateTime.now().millisecondsSinceEpoch;
     try {
       // On Linux, libmpv 0.42+'s embedded libluajit-5.1 crashes inside Flutter's process.
-      // Linux uses WebKitGTK YouTube IFrame API + out-of-process mpv IPC fallback.
       if (kIsWeb || !Platform.isLinux) {
         try {
           MediaKit.ensureInitialized();
@@ -84,7 +85,11 @@ class _ValoTuneBootstrapState extends State<_ValoTuneBootstrap> {
       }
 
       final storage = await StorageService.create();
-      _reduceMotion = storage.loadSettings().reduceMotion;
+      final savedSettings = storage.loadSettings();
+      _reduceMotion = savedSettings.reduceMotion;
+      if (savedSettings.accentColorOverride != null) {
+        _accent = savedSettings.accentColorOverride!;
+      }
       await TvMode.detect();
       final musicApi = MusicApiService();
       final lyricsService = LyricsService(storage: storage);
@@ -105,10 +110,6 @@ class _ValoTuneBootstrapState extends State<_ValoTuneBootstrap> {
       );
       appVm.attachPlayer(playerVm);
 
-      if (!_reduceMotion) {
-        await minSplash;
-      }
-
       if (!mounted) {
         playerVm.dispose();
         appVm.dispose();
@@ -118,8 +119,17 @@ class _ValoTuneBootstrapState extends State<_ValoTuneBootstrap> {
       setState(() {
         _appVm = appVm;
         _playerVm = playerVm;
-        _ready = true;
+        _servicesReady = true;
       });
+
+      // Guarantee the full cinematic splash intro plays on every fresh cold open.
+      final targetMs = _reduceMotion ? 320 : 2100;
+      final elapsed = DateTime.now().millisecondsSinceEpoch - startMs;
+      if (elapsed < targetMs) {
+        await Future<void>.delayed(Duration(milliseconds: targetMs - elapsed));
+      }
+      if (!mounted) return;
+      setState(() => _showSplash = false);
     } catch (e, st) {
       _logStartupError(e, st);
     }
@@ -134,14 +144,14 @@ class _ValoTuneBootstrapState extends State<_ValoTuneBootstrap> {
 
   @override
   Widget build(BuildContext context) {
-    if (!_ready || _appVm == null || _playerVm == null) {
+    if (!_servicesReady || _appVm == null || _playerVm == null) {
       return MaterialApp(
         title: 'ValoTune',
         debugShowCheckedModeBanner: false,
         theme: ThemeData.dark(useMaterial3: true),
         home: Scaffold(
-          backgroundColor: const Color(0xFF07090F),
-          body: SplashScreen(reduceMotion: _reduceMotion),
+          backgroundColor: const Color(0xFF06080F),
+          body: SplashScreen(reduceMotion: _reduceMotion, accentColor: _accent),
         ),
       );
     }
@@ -151,13 +161,23 @@ class _ValoTuneBootstrapState extends State<_ValoTuneBootstrap> {
         ChangeNotifierProvider.value(value: _appVm!),
         ChangeNotifierProvider.value(value: _playerVm!),
       ],
-      child: const ValoTuneApp(),
+      child: ValoTuneApp(
+        showSplash: _showSplash,
+        splashAccent: _accent,
+      ),
     );
   }
 }
 
 class ValoTuneApp extends StatelessWidget {
-  const ValoTuneApp({super.key});
+  const ValoTuneApp({
+    super.key,
+    this.showSplash = false,
+    this.splashAccent = const Color(0xFF7CA9FF),
+  });
+
+  final bool showSplash;
+  final Color splashAccent;
 
   @override
   Widget build(BuildContext context) {
@@ -186,9 +206,34 @@ class ValoTuneApp extends StatelessWidget {
       themeAnimationCurve: Curves.easeOutCubic,
       theme: lightTheme,
       darkTheme: darkTheme,
-      home: AnimatedSwitcher(
-        duration: Duration(milliseconds: settings.reduceMotion ? 0 : 480),
-        child: TvMode.isTv ? const TvShell() : const AppShell(),
+      home: Stack(
+        fit: StackFit.expand,
+        children: [
+          TvMode.isTv ? const TvShell() : const AppShell(),
+          IgnorePointer(
+            ignoring: !showSplash,
+            child: AnimatedSwitcher(
+              duration: Duration(milliseconds: settings.reduceMotion ? 120 : 580),
+              transitionBuilder: (child, anim) {
+                final curved = CurvedAnimation(parent: anim, curve: Curves.easeOutCubic);
+                return FadeTransition(
+                  opacity: curved,
+                  child: ScaleTransition(
+                    scale: Tween<double>(begin: 1.06, end: 1.0).animate(curved),
+                    child: child,
+                  ),
+                );
+              },
+              child: showSplash
+                  ? SplashScreen(
+                      key: const ValueKey('valotune-splash'),
+                      reduceMotion: settings.reduceMotion,
+                      accentColor: settings.accentColorOverride ?? splashAccent,
+                    )
+                  : const SizedBox.shrink(key: ValueKey('valotune-ready')),
+            ),
+          ),
+        ],
       ),
     );
   }

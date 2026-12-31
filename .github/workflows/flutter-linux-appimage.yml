@@ -1,4 +1,4 @@
-name: Build Linux Desktop Release
+name: Build Linux AppImage
 
 on:
   workflow_dispatch:
@@ -22,7 +22,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y \
             clang cmake ninja-build pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev \
-            liblzma-dev libasound2-dev libmpv-dev libfuse2 librsvg2-bin squashfs-tools file
+            liblzma-dev libasound2-dev libmpv-dev libfuse2t64 librsvg2-bin squashfs-tools file wget
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
@@ -41,18 +41,68 @@ jobs:
         working-directory: flutter_app
         run: flutter build linux --release --dart-define=VALOTUNE_API=https://valotune.vercel.app
 
-      - name: Package Linux tar.gz Release
+      - name: Build & Verify AppImage
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p flutter_app/dist
-          tar -C flutter_app/build/linux/x64/release/bundle -czf flutter_app/dist/ValoTune-v1.2.0-linux-x64.tar.gz .
-          (cd flutter_app/dist && sha256sum ValoTune-v1.2.0-linux-x64.tar.gz > SHA256SUMS.txt)
+          APPDIR="$PWD/AppDir"
+          rm -rf "$APPDIR"
+          mkdir -p "$APPDIR/usr/lib/valotune" \
+                   "$APPDIR/usr/bin" \
+                   "$APPDIR/usr/share/applications" \
+                   "$APPDIR/usr/share/icons/hicolor/256x256/apps"
+          cp -a flutter_app/build/linux/x64/release/bundle/. "$APPDIR/usr/lib/valotune/"
+          ln -s ../lib/valotune/valotune "$APPDIR/usr/bin/valotune"
+          cp flutter_app/assets/valotune-icon.png "$APPDIR/usr/share/icons/hicolor/256x256/apps/valotune.png"
+          cat > "$APPDIR/usr/share/applications/valotune.desktop" <<'DESKTOP'
+          [Desktop Entry]
+          Type=Application
+          Name=ValoTune
+          Comment=Expressive ad-free music player
+          Exec=valotune
+          Icon=valotune
+          Categories=AudioVideo;Audio;Player;
+          Terminal=false
+          DESKTOP
 
-      - name: Upload Linux Release Artifact
+          wget -qO linuxdeploy-x86_64.AppImage \
+            https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage
+          chmod +x linuxdeploy-x86_64.AppImage
+
+          export OUTPUT=ValoTune-v1.2.1-x86_64.AppImage
+          export NO_STRIP=true
+          ./linuxdeploy-x86_64.AppImage --appimage-extract-and-run \
+            --appdir "$APPDIR" \
+            --executable "$APPDIR/usr/lib/valotune/valotune" \
+            --desktop-file "$APPDIR/usr/share/applications/valotune.desktop" \
+            --icon-file "$APPDIR/usr/share/icons/hicolor/256x256/apps/valotune.png" \
+            --output appimage
+
+          test -s "$OUTPUT"
+          chmod +x "$OUTPUT"
+          mkdir -p flutter_app/dist
+          mv "$OUTPUT" flutter_app/dist/
+          (cd flutter_app/dist && sha256sum "$OUTPUT" > SHA256SUMS.txt)
+          ls -lh flutter_app/dist/
+
+      - name: Sign AppImage (if GPG secret is configured)
+        shell: bash
+        env:
+          APPIMAGE_GPG_PRIVATE_KEY: ${{ secrets.APPIMAGE_GPG_PRIVATE_KEY }}
+          APPIMAGE_GPG_PASSPHRASE: ${{ secrets.APPIMAGE_GPG_PASSPHRASE }}
+        run: |
+          if [ -z "${APPIMAGE_GPG_PRIVATE_KEY:-}" ]; then
+            echo "::warning::APPIMAGE_GPG_PRIVATE_KEY secret not set; skipping detached GPG signature."
+            exit 0
+          fi
+          echo "$APPIMAGE_GPG_PRIVATE_KEY" | gpg --batch --import
+          gpg --batch --yes --passphrase "${APPIMAGE_GPG_PASSPHRASE:-}" \
+            --detach-sign --armor flutter_app/dist/ValoTune-v1.2.1-x86_64.AppImage
+
+      - name: Upload Linux AppImage Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ValoTune-linux-x64
+          name: ValoTune-linux-appimage
           path: flutter_app/dist/
           if-no-files-found: error
           retention-days: 30

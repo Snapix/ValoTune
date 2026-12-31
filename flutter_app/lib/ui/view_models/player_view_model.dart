@@ -233,7 +233,6 @@ class PlayerViewModel extends ChangeNotifier {
           unawaited(platform.setProperty('demuxer-lavf-o', 'reconnect=1,reconnect_streamed=1,reconnect_delay_max=5'));
           unawaited(platform.setProperty('cache', 'yes'));
           unawaited(platform.setProperty('demuxer-max-bytes', '33554432'));
-          unawaited(platform.setProperty('keep-open', 'yes'));
         }
         p.setVolume(_effectiveVolume);
         _subs.add(p.stream.playing.listen((v) {
@@ -265,19 +264,16 @@ class PlayerViewModel extends ChangeNotifier {
           if (!_loading &&
               !_recoveringStream &&
               _current != null &&
-              (msg.contains('http') ||
-                  msg.contains('open') ||
-                  msg.contains('stream') ||
-                  msg.contains('io') ||
-                  msg.contains('eof') ||
-                  msg.contains('network') ||
-                  msg.contains('403') ||
+              (msg.contains('403') ||
                   msg.contains('410') ||
+                  msg.contains('404') ||
                   msg.contains('forbidden') ||
+                  msg.contains('failed to open') ||
+                  msg.contains('connection reset') ||
+                  msg.contains('end of file') ||
                   msg.contains('timeout') ||
-                  msg.contains('demux') ||
-                  msg.contains('failed') ||
-                  msg.contains('error'))) {
+                  msg.contains('demuxer') ||
+                  msg.contains('http error'))) {
             unawaited(_recoverStreamAtCurrentPosition());
           }
         }));
@@ -298,17 +294,17 @@ class PlayerViewModel extends ChangeNotifier {
         _current = _queue[_index];
         positionNotifier.value = Duration(milliseconds: (saved.positionSeconds * 1000).round());
         durationNotifier.value = Duration(seconds: _current!.duration);
-        _prefetchWindow();
       }
     }
   }
 
   void _updatePosition(Duration pos) {
     positionNotifier.value = pos;
-    // Mark track healthy & reset failure counter only once playback actually advances!
-    if (!_trackConfirmedHealthy && _playing && pos.inMilliseconds >= 1200) {
+    // Mark track healthy, reset failure counter, and only THEN quietly prefetch the next song.
+    if (!_trackConfirmedHealthy && _playing && pos.inMilliseconds >= 1500) {
       _trackConfirmedHealthy = true;
       _consecutiveFailures = 0;
+      _prefetchWindow();
     }
     final now = DateTime.now();
     if (resumeQueue && now.difference(_lastPersist).inSeconds >= 8) {
@@ -346,15 +342,13 @@ class PlayerViewModel extends ChangeNotifier {
   }
 
   void _prefetchWindow() {
-    if (!prefetchEnabled || _queue.isEmpty) return;
-    final ids = <String>[];
-    for (var offset = 1; offset <= 2; offset++) {
-      final idx = (_index + offset) % _queue.length;
-      if (idx != _index) ids.add(_queue[idx].videoId);
+    if (!prefetchEnabled || _queue.length < 2) return;
+    final nextIdx = _shuffled && _shuffleBag.isNotEmpty
+        ? _shuffleBag.last
+        : (_index + 1) % _queue.length;
+    if (nextIdx >= 0 && nextIdx < _queue.length && nextIdx != _index) {
+      _streamService.prefetch([_queue[nextIdx].videoId]);
     }
-    final prevIdx = (_index - 1 + _queue.length) % _queue.length;
-    if (prevIdx != _index) ids.add(_queue[prevIdx].videoId);
-    _streamService.prefetch(ids);
   }
 
   void _rebuildShuffleBag() {
@@ -481,7 +475,6 @@ class PlayerViewModel extends ChangeNotifier {
     bufferedNotifier.value = Duration.zero;
     onSongPlayed(song);
     _persistResume(fullQueue: true);
-    _prefetchWindow();
     notifyListeners();
 
     final ytOk = _ytInitFuture != null ? await _ytInitFuture! : false;

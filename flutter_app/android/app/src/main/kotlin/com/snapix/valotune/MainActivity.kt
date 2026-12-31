@@ -44,6 +44,7 @@ class MainActivity : AudioServiceActivity() {
                 "resolveStream" -> {
                     val videoId = call.argument<String>("videoId")?.trim().orEmpty()
                     val forceRefresh = call.argument<Boolean>("forceRefresh") ?: false
+                    val allowColdToken = call.argument<Boolean>("allowColdToken") ?: false
                     val quality = call.argument<String>("quality")?.trim()?.lowercase() ?: "high"
                     if (videoId.isEmpty()) {
                         result.error("bad_args", "videoId is required", null)
@@ -51,7 +52,7 @@ class MainActivity : AudioServiceActivity() {
                     }
                     resolverScope.launch {
                         try {
-                            val data = ValoStreamResolver.resolve(videoId, forceRefresh, quality)
+                            val data = ValoStreamResolver.resolve(videoId, forceRefresh, quality, allowColdToken)
                             withContext(Dispatchers.Main) {
                                 result.success(data)
                             }

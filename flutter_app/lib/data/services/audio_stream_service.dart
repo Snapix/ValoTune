@@ -420,113 +420,104 @@ class AudioStreamService {
     final errors = <String>[];
     _ResolvedStream? fallbackCandidate;
 
-    // Order InnerTube clients dynamically so healthy/fast clients win first.
+    // Order clients dynamically using ArchiveTune's verified fallback order as the tie-breaker.
     final ordered = [..._clients];
+    final baseRank = {
+      'VISIONOS': 0,
+      'ANDROID_VR': 1,
+      'IOS': 2,
+      'ANDROID': 3,
+      'IOS_MUSIC': 4,
+      'ANDROID_MUSIC': 5,
+    };
     ordered.sort((a, b) {
       final ha = _healthFor(a.name);
       final hb = _healthFor(b.name);
       final aCool = !forceRefresh && ha.isCoolingDown ? 1 : 0;
       final bCool = !forceRefresh && hb.isCoolingDown ? 1 : 0;
       if (aCool != bCool) return aCool.compareTo(bCool);
+      if (ha.successes > 0 && hb.successes == 0) return -1;
+      if (hb.successes > 0 && ha.successes == 0) return 1;
       if (ha.avgMs > 0 && hb.avgMs > 0) return ha.avgMs.compareTo(hb.avgMs);
-      return 0;
+      return (baseRank[a.name] ?? 9).compareTo(baseRank[b.name] ?? 9);
     });
 
-    // Launch a parallel race across top clients (+ native NewPipe on Android).
-    final raceCompleter = Completer<_ResolvedStream?>();
-    final tasks = <Future<void>>[];
-    int remaining = 0;
-
-    void finishOne(_ResolvedStream? candidate, String label) {
-      if (candidate != null) {
-        if (candidate.directOk && !raceCompleter.isCompleted) {
-          raceCompleter.complete(candidate);
-        } else {
-          fallbackCandidate ??= candidate;
-        }
-      }
-      remaining -= 1;
-      if (remaining <= 0 && !raceCompleter.isCompleted) {
-        raceCompleter.complete(fallbackCandidate);
-      }
-    }
-
-    // Include up to 5 healthy clients in parallel (all if forceRefresh).
-    final racePool = ordered.where((c) => forceRefresh || !_healthFor(c.name).isCoolingDown).take(5).toList();
-    final activePool = racePool.isNotEmpty ? racePool : ordered.take(3).toList();
-
-    remaining += activePool.length;
-    for (final spec in activePool) {
-      tasks.add(() async {
-        final sw = Stopwatch()..start();
-        try {
-          final cand = await _resolveInnerTube(videoId: videoId, spec: spec);
-          if (cand.directOk) {
-            _healthFor(spec.name).markSuccess(sw.elapsedMilliseconds);
-          } else {
-            _healthFor(spec.name).markFailure();
-          }
-          finishOne(cand, spec.name);
-        } catch (e) {
-          _healthFor(spec.name).markFailure(hard: e.toString().contains('403'));
-          errors.add('${spec.name}: $e');
-          finishOne(null, spec.name);
-        }
-      }());
-    }
-
-    // On Android / Android TV, race NewPipeExtractor + warmed PoToken simultaneously!
-    if (!kIsWeb && Platform.isAndroid) {
-      remaining += 1;
-      tasks.add(() async {
-        final sw = Stopwatch()..start();
-        try {
-          final cand = await _resolveNative(videoId, forceRefresh: forceRefresh);
-          if (cand != null && cand.directOk) {
-            _healthFor('NewPipe').markSuccess(sw.elapsedMilliseconds);
-          } else if (cand != null) {
-            _healthFor('NewPipe').markFailure();
-          }
-          finishOne(cand, 'NewPipe');
-        } catch (e) {
-          _healthFor('NewPipe').markFailure();
-          errors.add('NewPipe: $e');
-          finishOne(null, 'NewPipe');
-        }
-      }());
-    }
-
-    final winner = await raceCompleter.future.timeout(
-      const Duration(seconds: 7),
-      onTimeout: () => fallbackCandidate,
-    );
-    if (winner != null && winner.directOk) {
-      return winner;
-    }
-    fallbackCandidate ??= winner;
-
-    // Secondary pass: try any remaining clients that were skipped/cooling down.
-    final triedNames = activePool.map((c) => c.name).toSet();
-    final leftovers = ordered.where((c) => !triedNames.contains(c.name)).toList();
-    if (leftovers.isNotEmpty) {
-      final second = await Future.wait(leftovers.map((spec) async {
-        final sw = Stopwatch()..start();
-        try {
-          final cand = await _resolveInnerTube(videoId: videoId, spec: spec);
-          if (cand.directOk) _healthFor(spec.name).markSuccess(sw.elapsedMilliseconds);
+    // Step 1: Try the single healthiest/fastest client first (plus 1 hedge) — avoids 429/403 bursts!
+    Future<_ResolvedStream?> tryClient(_ClientSpec spec) async {
+      final sw = Stopwatch()..start();
+      try {
+        final cand = await _resolveInnerTube(videoId: videoId, spec: spec);
+        if (cand.directOk) {
+          _healthFor(spec.name).markSuccess(sw.elapsedMilliseconds);
           return cand;
-        } catch (e) {
-          errors.add('${spec.name}: $e');
-          return null;
         }
-      }));
-      for (final c in second) {
-        if (c != null && c.directOk) return c;
-        if (c != null) fallbackCandidate ??= c;
+        _healthFor(spec.name).markFailure();
+        fallbackCandidate ??= cand;
+        return null;
+      } catch (e) {
+        _healthFor(spec.name).markFailure(hard: e.toString().contains('403'));
+        errors.add('${spec.name}: $e');
+        return null;
       }
     }
 
-    // Final fallback: youtube_explode_dart (with tight 6s timeout).
+    // Fast 2-client race first so normal switches resolve in ~150-350 ms without flooding YouTube.
+    final firstWave = ordered.where((c) => forceRefresh || !_healthFor(c.name).isCoolingDown).take(2).toList();
+    final wavePool = firstWave.isNotEmpty ? firstWave : ordered.take(2).toList();
+    final waveWinner = await _raceFirstVerified(wavePool.map(tryClient).toList());
+    if (waveWinner != null) return waveWinner;
+
+    // Step 2: On Android / Android TV, try NewPipeExtractor (with warm token first; instant if warmed).
+    if (!kIsWeb && Platform.isAndroid) {
+      final sw = Stopwatch()..start();
+      try {
+        final cand = await _resolveNative(
+          videoId,
+          forceRefresh: forceRefresh,
+          allowColdToken: false,
+        );
+        if (cand != null && cand.directOk) {
+          _healthFor('NewPipe').markSuccess(sw.elapsedMilliseconds);
+          return cand;
+        }
+        if (cand != null) {
+          _healthFor('NewPipe').markFailure();
+          fallbackCandidate ??= cand;
+        }
+      } catch (e) {
+        _healthFor('NewPipe').markFailure();
+        errors.add('NewPipe: $e');
+      }
+    }
+
+    // Step 3: Walk remaining clients sequentially so we don't spam parallel connections.
+    final tried = wavePool.map((c) => c.name).toSet();
+    for (final spec in ordered) {
+      if (tried.contains(spec.name)) continue;
+      final res = await tryClient(spec);
+      if (res != null) return res;
+    }
+
+    // Step 4: On Android, allow cold WebView token generation as authoritative fallback (ArchiveTune behavior).
+    if (!kIsWeb && Platform.isAndroid) {
+      final sw = Stopwatch()..start();
+      try {
+        final cand = await _resolveNative(
+          videoId,
+          forceRefresh: true,
+          allowColdToken: true,
+        );
+        if (cand != null && cand.directOk) {
+          _healthFor('NewPipe').markSuccess(sw.elapsedMilliseconds);
+          return cand;
+        }
+        if (cand != null) fallbackCandidate ??= cand;
+      } catch (e) {
+        errors.add('NewPipe-cold: $e');
+      }
+    }
+
+    // Step 5: Final fallback — youtube_explode_dart (tight 6s timeout).
     try {
       final manifest = await _yt.videos.streamsClient
           .getManifest(videoId)
@@ -539,25 +530,27 @@ class AudioStreamService {
                 a.container.name,
                 b.container.name,
               ));
-        final best = streams.first;
-        final ext = best.container.name.toLowerCase() == 'mp4' ? 'm4a' : 'webm';
-        final url = best.url.toString();
-        final clen = best.size.totalBytes;
-        const headers = {'User-Agent': 'com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)'};
-        final fullOk = await _probePastGate(url, headers, clen);
-        final s = _ResolvedStream(
-          url: url,
-          headers: headers,
-          mimeType: ext == 'm4a' ? 'audio/mp4' : 'audio/webm',
-          ext: ext,
-          contentLength: clen,
-          directOk: fullOk,
-          // NEVER cache unverified/gated fallback URLs for hours!
-          expiresAt: DateTime.now().add(fullOk ? const Duration(hours: 2) : const Duration(seconds: 45)),
-          sourceName: 'YTExplode',
-        );
-        if (fullOk) return s;
-        fallbackCandidate ??= s;
+        for (final best in streams.take(2)) {
+          final ext = best.container.name.toLowerCase() == 'mp4' ? 'm4a' : 'webm';
+          final url = best.url.toString();
+          final clen = best.size.totalBytes;
+          const headers = {
+            'User-Agent': 'com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)'
+          };
+          final fullOk = await _probePastGate(url, headers, clen);
+          final s = _ResolvedStream(
+            url: url,
+            headers: headers,
+            mimeType: ext == 'm4a' ? 'audio/mp4' : 'audio/webm',
+            ext: ext,
+            contentLength: clen,
+            directOk: fullOk,
+            expiresAt: DateTime.now().add(fullOk ? const Duration(hours: 2) : const Duration(seconds: 45)),
+            sourceName: 'YTExplode',
+          );
+          if (fullOk) return s;
+          fallbackCandidate ??= s;
+        }
       }
     } catch (e) {
       errors.add('YTExplode: $e');
@@ -565,6 +558,25 @@ class AudioStreamService {
 
     if (fallbackCandidate != null) return fallbackCandidate!;
     throw Exception('Unable to resolve playable audio (${errors.take(4).join('; ')})');
+  }
+
+  Future<_ResolvedStream?> _raceFirstVerified(List<Future<_ResolvedStream?>> futures) async {
+    if (futures.isEmpty) return null;
+    final completer = Completer<_ResolvedStream?>();
+    var remaining = futures.length;
+    for (final f in futures) {
+      f.then((res) {
+        if (res != null && res.directOk && !completer.isCompleted) {
+          completer.complete(res);
+        }
+      }).catchError((_) {}).whenComplete(() {
+        remaining -= 1;
+        if (remaining <= 0 && !completer.isCompleted) {
+          completer.complete(null);
+        }
+      });
+    }
+    return completer.future.timeout(const Duration(seconds: 5), onTimeout: () => null);
   }
 
   int _compareBitrates(int brA, int brB, String mimeA, String mimeB) {
@@ -584,13 +596,22 @@ class AudioStreamService {
     }
   }
 
-  Future<_ResolvedStream?> _resolveNative(String videoId, {required bool forceRefresh}) async {
+  Future<_ResolvedStream?> _resolveNative(
+    String videoId, {
+    required bool forceRefresh,
+    bool allowColdToken = false,
+  }) async {
     final raw = await _nativeChannel
         .invokeMethod<Map<dynamic, dynamic>>(
           'resolveStream',
-          {'videoId': videoId, 'forceRefresh': forceRefresh, 'quality': audioQuality},
+          {
+            'videoId': videoId,
+            'forceRefresh': forceRefresh,
+            'allowColdToken': allowColdToken,
+            'quality': audioQuality,
+          },
         )
-        .timeout(const Duration(seconds: 7));
+        .timeout(Duration(seconds: allowColdToken ? 20 : 8));
     if (raw == null || raw['url'] is! String || (raw['url'] as String).isEmpty) return null;
     final rawHeaders = raw['headers'];
     final headers = <String, String>{};
@@ -603,7 +624,9 @@ class AudioStreamService {
         ? (raw['expiresInSeconds'] as num).toInt()
         : 3600;
     final clen = (raw['contentLength'] is num) ? (raw['contentLength'] as num).toInt() : 0;
-    final directOk = raw['directOk'] is bool ? raw['directOk'] as bool : (raw['probeCode'] is int && (raw['probeCode'] as int) >= 200 && (raw['probeCode'] as int) < 300);
+    final directOk = raw['directOk'] is bool
+        ? raw['directOk'] as bool
+        : (raw['probeCode'] is int && (raw['probeCode'] as int) >= 200 && (raw['probeCode'] as int) < 300);
     return _ResolvedStream(
       url: raw['url'] as String,
       headers: headers,
@@ -612,19 +635,27 @@ class AudioStreamService {
       contentLength: clen,
       directOk: directOk,
       expiresAt: DateTime.now().add(
-        directOk ? Duration(seconds: math.max(300, ttlSec)) : const Duration(seconds: 45),
+        directOk ? Duration(seconds: math.max(180, ttlSec)) : const Duration(seconds: 45),
       ),
       sourceName: raw['source']?.toString() ?? 'NewPipe',
     );
   }
 
+  /// Streaming Range probe matching ArchiveTune's GvsPoTokenVerifier:
+  /// avoids false HTTP 416 when length <= 1 MB or unknown, and closes response immediately.
   Future<bool> _probePastGate(String url, Map<String, String> headers, int contentLength) async {
-    final pos = contentLength > _uncheckedPrefixBytes ? contentLength - 1 : _uncheckedPrefixBytes;
+    final pos = contentLength > _uncheckedPrefixBytes ? contentLength - 1 : 0;
+    final endPos = (pos == 0 && contentLength <= 0) ? 1 : pos;
     try {
-      final probe = await _client
-          .get(Uri.parse(url), headers: {...headers, 'Range': 'bytes=$pos-$pos'})
-          .timeout(const Duration(milliseconds: 2800));
-      return probe.statusCode >= 200 && probe.statusCode < 300;
+      final req = http.Request('GET', Uri.parse(url));
+      req.headers.addAll(headers);
+      req.headers['Range'] = 'bytes=$pos-$endPos';
+      final res = await _client.send(req).timeout(const Duration(milliseconds: 2800));
+      final code = res.statusCode;
+      // Drain/cancel stream immediately so full files are never buffered on 200 responses.
+      final sub = res.stream.listen((_) {});
+      await sub.cancel();
+      return code >= 200 && code < 300;
     } catch (_) {
       return false;
     }
@@ -699,31 +730,37 @@ class AudioStreamService {
       return _compareBitrates(brA, brB, mA, mB);
     });
 
-    final chosen = audioFormats.first;
-    final rawMime = chosen['mimeType'].toString().split(';').first.trim();
-    final url = chosen['url'].toString();
-    final parsedLen = int.tryParse(chosen['contentLength']?.toString() ?? '') ?? 0;
-    final uriLen = int.tryParse(Uri.tryParse(url)?.queryParameters['clen'] ?? '') ?? 0;
-    final totalLen = parsedLen > 0 ? parsedLen : uriLen;
-    final ext = rawMime.contains('mp4') ? 'm4a' : 'webm';
     final expireSec = int.tryParse(streaming is Map ? (streaming['expiresInSeconds']?.toString() ?? '') : '') ?? 3600;
     final headers = {'User-Agent': spec.ua};
 
-    final fullOk = await _probePastGate(url, headers, totalLen);
+    // Try up to 2 codecs/bitrates per response (e.g., opus then m4a/AAC) before rejecting the client.
+    _ResolvedStream? unverifiedFallback;
+    for (final chosen in audioFormats.take(2)) {
+      final rawMime = chosen['mimeType'].toString().split(';').first.trim();
+      final url = chosen['url'].toString();
+      final parsedLen = int.tryParse(chosen['contentLength']?.toString() ?? '') ?? 0;
+      final uriLen = int.tryParse(Uri.tryParse(url)?.queryParameters['clen'] ?? '') ?? 0;
+      final totalLen = parsedLen > 0 ? parsedLen : uriLen;
+      final ext = rawMime.contains('mp4') ? 'm4a' : 'webm';
 
-    return _ResolvedStream(
-      url: url,
-      headers: headers,
-      mimeType: rawMime,
-      ext: ext,
-      contentLength: totalLen,
-      directOk: fullOk,
-      // Cache verified full-length URLs until shortly before expiry; unverified fallback expires fast (45s).
-      expiresAt: DateTime.now().add(
-        fullOk ? Duration(seconds: math.max(300, expireSec - 180)) : const Duration(seconds: 45),
-      ),
-      sourceName: spec.name,
-    );
+      final fullOk = await _probePastGate(url, headers, totalLen);
+      final candidate = _ResolvedStream(
+        url: url,
+        headers: headers,
+        mimeType: rawMime,
+        ext: ext,
+        contentLength: totalLen,
+        directOk: fullOk,
+        expiresAt: DateTime.now().add(
+          fullOk ? Duration(seconds: math.max(180, expireSec - 60)) : const Duration(seconds: 45),
+        ),
+        sourceName: spec.name,
+      );
+      if (fullOk) return candidate;
+      unverifiedFallback ??= candidate;
+    }
+
+    return unverifiedFallback!;
   }
 
   Future<void> _handleProxyRequest(HttpRequest req) async {

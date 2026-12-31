@@ -128,28 +128,54 @@ class LyricsService {
     if (cleanBase.isNotEmpty) {
       futures.add(_fetchFromValoTuneApi(cleanBase, song, title, artist, provider));
     }
-    if (provider == 'auto' || provider == 'liriqo') {
-      futures.add(_fetchFromLiriQoDirect(song, title, artist));
+    if (provider == 'auto' || provider == 'lrclib') {
+      futures.add(_fetchFromLrclib(title, artist, song.duration));
     }
     if ((provider == 'auto' || provider == 'simpmusic') && song.videoId.isNotEmpty) {
       futures.add(_fetchFromSimpMusic(song.videoId));
     }
-    if (provider == 'auto' || provider == 'lrclib') {
-      futures.add(_fetchFromLrclib(title, artist, song.duration));
+    if (provider == 'auto' || provider == 'liriqo') {
+      futures.add(_fetchFromLiriQoDirect(song, title, artist));
     }
 
+    if (futures.isEmpty) return null;
+
+    // Return fast instead of stalling on the slowest hanging provider:
+    // - Word-synced hit completes immediately.
+    // - Line-synced/plain hit starts a short 1.2s grace timer for a word-sync upgrade.
+    // - Hard cap of 6s total so failed lookups never hang the UI.
+    final completer = Completer<LyricsRecord?>();
     LyricsRecord? best;
-    await Future.wait(futures.map((f) async {
-      try {
-        final rec = await f;
+    Timer? upgradeTimer;
+    var remaining = futures.length;
+
+    void finish() {
+      upgradeTimer?.cancel();
+      if (!completer.isCompleted) completer.complete(best);
+    }
+
+    for (final f in futures) {
+      f.then((rec) {
         if (rec != null && (rec.lines.isNotEmpty || rec.instrumental)) {
           if (best == null || _score(rec) > _score(best)) {
             best = rec;
           }
+          if (_score(best) >= 300) {
+            finish();
+          } else if (upgradeTimer == null && !completer.isCompleted) {
+            upgradeTimer = Timer(const Duration(milliseconds: 1200), finish);
+          }
         }
-      } catch (_) {}
-    }));
-    return best;
+      }).catchError((_) {}).whenComplete(() {
+        remaining -= 1;
+        if (remaining <= 0) finish();
+      });
+    }
+
+    return completer.future.timeout(const Duration(seconds: 6), onTimeout: () {
+      upgradeTimer?.cancel();
+      return best;
+    });
   }
 
   Future<LyricsRecord?> _fetchFromValoTuneApi(
@@ -169,7 +195,7 @@ class LyricsService {
     final res = await _client.get(
       Uri.parse('$base/api/lyrics-fast?$qs'),
       headers: {'X-Client-ID': 'valotune-flutter-app', 'Accept': 'application/json'},
-    ).timeout(const Duration(seconds: 10));
+    ).timeout(const Duration(seconds: 6));
     if (res.statusCode != 200) return null;
     final json = jsonDecode(res.body);
     if (json is! Map) return null;

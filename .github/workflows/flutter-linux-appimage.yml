@@ -69,7 +69,7 @@ jobs:
             https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage
           chmod +x linuxdeploy-x86_64.AppImage
 
-          export OUTPUT=ValoTune-v1.2.1-x86_64.AppImage
+          export OUTPUT=ValoTune-v1.2.2-x86_64.AppImage
           export NO_STRIP=true
           ./linuxdeploy-x86_64.AppImage --appimage-extract-and-run \
             --appdir "$APPDIR" \
@@ -97,7 +97,7 @@ jobs:
           fi
           echo "$APPIMAGE_GPG_PRIVATE_KEY" | gpg --batch --import
           gpg --batch --yes --passphrase "${APPIMAGE_GPG_PASSPHRASE:-}" \
-            --detach-sign --armor flutter_app/dist/ValoTune-v1.2.1-x86_64.AppImage
+            --detach-sign --armor flutter_app/dist/ValoTune-v1.2.2-x86_64.AppImage
 
       - name: Upload Linux AppImage Artifact
         uses: actions/upload-artifact@v4

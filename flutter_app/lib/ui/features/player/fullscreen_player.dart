@@ -169,8 +169,8 @@ class _FullscreenPlayerScreenState extends State<FullscreenPlayerScreen>
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
             colors: [
-              Color.lerp(scheme.surfaceContainerLowest, scheme.primaryContainer, (0.44 * glowFactor).clamp(0.12, 0.62))!,
-              Color.lerp(scheme.surfaceContainerLowest, scheme.secondaryContainer, (0.26 * glowFactor).clamp(0.08, 0.42))!,
+              Color.lerp(scheme.surfaceContainerLowest, scheme.primaryContainer, (0.22 * glowFactor).clamp(0.06, 0.36))!,
+              Color.lerp(scheme.surfaceContainerLowest, scheme.secondaryContainer, (0.14 * glowFactor).clamp(0.04, 0.24))!,
               scheme.surfaceContainerLowest,
             ],
           ),
@@ -355,13 +355,13 @@ class _FullscreenPlayerScreenState extends State<FullscreenPlayerScreen>
                         shape: BoxShape.circle,
                         boxShadow: [
                           BoxShadow(
-                            color: scheme.primary.withValues(alpha: ((isPlaying ? 0.44 : 0.16) * glowFactor).clamp(0.0, 0.68)),
-                            blurRadius: isPlaying ? 84 * glowFactor.clamp(0.4, 1.5) : 42,
+                            color: scheme.primary.withValues(alpha: ((isPlaying ? 0.18 : 0.08) * glowFactor).clamp(0.0, 0.28)),
+                            blurRadius: isPlaying ? 28 : 18,
                             spreadRadius: isPlaying ? 10 : 0,
                           ),
                           BoxShadow(
-                            color: scheme.tertiary.withValues(alpha: ((isPlaying ? 0.28 : 0.08) * glowFactor).clamp(0.0, 0.48)),
-                            blurRadius: isPlaying ? 110 * glowFactor.clamp(0.4, 1.4) : 48,
+                            color: scheme.tertiary.withValues(alpha: ((isPlaying ? 0.08 : 0.02) * glowFactor).clamp(0.0, 0.14)),
+                            blurRadius: 24,
                           ),
                         ],
                       ),

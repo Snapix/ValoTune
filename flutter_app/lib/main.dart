@@ -122,8 +122,8 @@ class _ValoTuneBootstrapState extends State<_ValoTuneBootstrap> {
         _servicesReady = true;
       });
 
-      // Guarantee the full cinematic splash intro plays on every fresh cold open.
-      final targetMs = _reduceMotion ? 320 : 2100;
+      // Brief, clean splash screen on every fresh cold launch.
+      final targetMs = _reduceMotion ? 200 : 650;
       final elapsed = DateTime.now().millisecondsSinceEpoch - startMs;
       if (elapsed < targetMs) {
         await Future<void>.delayed(Duration(milliseconds: targetMs - elapsed));
@@ -150,7 +150,7 @@ class _ValoTuneBootstrapState extends State<_ValoTuneBootstrap> {
         debugShowCheckedModeBanner: false,
         theme: ThemeData.dark(useMaterial3: true),
         home: Scaffold(
-          backgroundColor: const Color(0xFF06080F),
+          backgroundColor: const Color(0xFF0A0C10),
           body: SplashScreen(reduceMotion: _reduceMotion, accentColor: _accent),
         ),
       );
@@ -186,23 +186,40 @@ class ValoTuneApp extends StatelessWidget {
     final textTheme = createTextTheme(context, settings.fontFamily, settings.fontFamily);
     final materialTheme = MaterialTheme(textTheme);
 
-    final lightTheme = materialTheme.resolve(
+    final artScheme = settings.dynamicPlayerColors ? appVm.playerArtScheme : null;
+
+    var lightTheme = materialTheme.resolve(
       brightness: Brightness.light,
       contrast: settings.effectiveContrast,
       accentOverride: settings.accentColorOverride,
     );
-    final darkTheme = materialTheme.resolve(
+    var darkTheme = materialTheme.resolve(
       brightness: Brightness.dark,
       contrast: settings.effectiveContrast,
       amoled: settings.amoledBlack,
       accentOverride: settings.accentColorOverride,
     );
 
+    if (artScheme != null) {
+      if (artScheme.brightness == Brightness.light) {
+        lightTheme = lightTheme.copyWith(colorScheme: artScheme);
+      } else {
+        darkTheme = darkTheme.copyWith(
+          colorScheme: settings.amoledBlack
+              ? artScheme.copyWith(
+                  surface: Colors.black,
+                  surfaceContainerLowest: Colors.black,
+                )
+              : artScheme,
+        );
+      }
+    }
+
     return MaterialApp(
       title: 'ValoTune',
       debugShowCheckedModeBanner: false,
       themeMode: settings.themeMode,
-      themeAnimationDuration: Duration(milliseconds: settings.reduceMotion ? 0 : 340),
+      themeAnimationDuration: Duration(milliseconds: settings.reduceMotion ? 0 : 280),
       themeAnimationCurve: Curves.easeOutCubic,
       theme: lightTheme,
       darkTheme: darkTheme,
@@ -213,17 +230,7 @@ class ValoTuneApp extends StatelessWidget {
           IgnorePointer(
             ignoring: !showSplash,
             child: AnimatedSwitcher(
-              duration: Duration(milliseconds: settings.reduceMotion ? 120 : 580),
-              transitionBuilder: (child, anim) {
-                final curved = CurvedAnimation(parent: anim, curve: Curves.easeOutCubic);
-                return FadeTransition(
-                  opacity: curved,
-                  child: ScaleTransition(
-                    scale: Tween<double>(begin: 1.06, end: 1.0).animate(curved),
-                    child: child,
-                  ),
-                );
-              },
+              duration: Duration(milliseconds: settings.reduceMotion ? 0 : 260),
               child: showSplash
                   ? SplashScreen(
                       key: const ValueKey('valotune-splash'),

@@ -225,9 +225,9 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
               animation: _ambient,
               enabled: ambientOn,
               surface: appVm.settings.amoledBlack && isDark ? Colors.black : baseScheme.surface,
-              primaryGlow: activeScheme.primary.withValues(alpha: (isDark ? 0.10 : 0.06) * glowFactor),
-              secondaryGlow: activeScheme.tertiary.withValues(alpha: (isDark ? 0.08 : 0.05) * glowFactor),
-              accentGlow: activeScheme.primaryContainer.withValues(alpha: (isDark ? 0.10 : 0.06) * glowFactor),
+              primaryGlow: activeScheme.primary.withValues(alpha: ((isDark ? 0.24 : 0.14) * glowFactor).clamp(0.0, 0.44)),
+              secondaryGlow: activeScheme.tertiary.withValues(alpha: ((isDark ? 0.20 : 0.12) * glowFactor).clamp(0.0, 0.36)),
+              accentGlow: activeScheme.primaryContainer.withValues(alpha: ((isDark ? 0.24 : 0.14) * glowFactor).clamp(0.0, 0.44)),
               playingPulse: isPlaying ? 1.12 : 0.72,
             ),
           );
@@ -244,7 +244,7 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
                           boxShadow: [
                             BoxShadow(
                               color: activeScheme.primary.withValues(
-                                alpha: ((isPlaying ? 0.16 : 0.08) * glowFactor).clamp(0.0, 0.24),
+                                alpha: ((isPlaying ? 0.32 : 0.16) * glowFactor).clamp(0.0, 0.55),
                               ),
                               blurRadius: 10,
                               spreadRadius: -1,
@@ -294,7 +294,7 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
                                   boxShadow: [
                                     BoxShadow(
                                       color: activeScheme.primary.withValues(
-                                        alpha: ((isPlaying ? 0.18 : 0.06) * glowFactor).clamp(0.0, 0.24),
+                                        alpha: ((isPlaying ? 0.36 : 0.14) * glowFactor).clamp(0.0, 0.55),
                                       ),
                                       blurRadius: 20,
                                     ),
@@ -367,7 +367,7 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
                     boxShadow: [
                       BoxShadow(
                         color: activeScheme.primary.withValues(
-                          alpha: ((isPlaying ? 0.08 : 0.03) * glowFactor).clamp(0.0, 0.14),
+                          alpha: ((isPlaying ? 0.18 : 0.08) * glowFactor).clamp(0.0, 0.30),
                         ),
                         blurRadius: 24,
                         offset: const Offset(0, 8),

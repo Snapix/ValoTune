@@ -72,6 +72,9 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
         _results = res;
         _loading = false;
       });
+      if (res.songs.isNotEmpty) {
+        context.read<PlayerViewModel>().prefetchHints(res.songs.take(3).map((s) => s.videoId));
+      }
     } catch (_) {
       if (!mounted) return;
       setState(() {

@@ -70,7 +70,7 @@ class _MiniPlayerBarState extends State<MiniPlayerBar> {
             borderRadius: BorderRadius.circular(26),
             boxShadow: [
               BoxShadow(
-                color: scheme.primary.withValues(alpha: ((playing ? 0.12 : 0.05) * glowFactor).clamp(0.0, 0.2)),
+                color: scheme.primary.withValues(alpha: ((playing ? 0.26 : 0.12) * glowFactor).clamp(0.0, 0.45)),
                 blurRadius: 12,
                 spreadRadius: -2,
                 offset: const Offset(0, 8),
@@ -201,7 +201,7 @@ class _MiniPlayerBarState extends State<MiniPlayerBar> {
                                 borderRadius: BorderRadius.circular(playing ? 14 : 23),
                                 boxShadow: [
                                   BoxShadow(
-                                    color: scheme.primary.withValues(alpha: 0.14 * glowFactor.clamp(0.0, 1.0)),
+                                    color: scheme.primary.withValues(alpha: 0.32 * glowFactor.clamp(0.0, 1.2)),
                                     blurRadius: 16,
                                   ),
                                 ],

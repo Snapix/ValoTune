@@ -405,11 +405,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ),
           _switch('Ambient background', 'Living 3-orb tonal bloom behind app shell', s.ambientBackground, (v) => set(s.copyWith(ambientBackground: v))),
-          _stepperTile(
+          _tile(
             'Ambient glow strength',
-            '${s.ambientGlowStrength.round()}%',
-            () => set(s.copyWith(ambientGlowStrength: s.ambientGlowStrength - 20)),
-            () => set(s.copyWith(ambientGlowStrength: s.ambientGlowStrength + 20)),
+            '${s.ambientGlowStrength.round()}% · controls orb & artwork backdrop intensity',
+            SizedBox(
+              width: 150,
+              child: Slider(
+                value: s.ambientGlowStrength.clamp(0, 160),
+                min: 0,
+                max: 160,
+                divisions: 16,
+                onChanged: (v) => set(s.copyWith(ambientGlowStrength: v.roundToDouble())),
+              ),
+            ),
           ),
           _switch('AMOLED true black', 'Pure black surfaces in dark mode', s.amoledBlack, (v) => set(s.copyWith(amoledBlack: v))),
         ] else if (id == 'player') ...[

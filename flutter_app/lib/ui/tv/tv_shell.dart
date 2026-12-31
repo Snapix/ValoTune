@@ -359,9 +359,9 @@ class _TvAmbientBackdrop extends StatelessWidget {
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
             colors: [
-              colorA.withValues(alpha: (0.08 * glowFactor).clamp(0.0, 0.14)),
+              colorA.withValues(alpha: (0.22 * glowFactor).clamp(0.0, 0.36)),
               Colors.transparent,
-              colorB.withValues(alpha: (0.05 * glowFactor).clamp(0.0, 0.10)),
+              colorB.withValues(alpha: (0.16 * glowFactor).clamp(0.0, 0.28)),
             ],
           ),
         ),

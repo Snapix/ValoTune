@@ -235,11 +235,120 @@ class AudioStreamService {
     return s != null && s.isValid && s.directOk;
   }
 
+  static const _maxDiskCacheBytes = 250 * 1024 * 1024;
+  static const _maxSingleCacheBytes = 24 * 1024 * 1024;
+  final Set<String> _diskCaching = {};
+  int _activePrefetches = 0;
+
+  Directory? _diskCacheDir() {
+    if (kIsWeb) return null;
+    try {
+      final dir = Directory('${Directory.systemTemp.path}/valotune_audio_cache');
+      if (!dir.existsSync()) dir.createSync(recursive: true);
+      return dir;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  File? _findCachedAudioFile(String videoId) {
+    final dir = _diskCacheDir();
+    if (dir == null) return null;
+    for (final ext in const ['webm', 'm4a']) {
+      final f = File('${dir.path}/${audioQuality}_$videoId.$ext');
+      if (f.existsSync()) {
+        try {
+          if (f.lengthSync() > 16384) return f;
+        } catch (_) {}
+      }
+    }
+    return null;
+  }
+
+  void _cacheStreamToDiskAsync(String videoId, _ResolvedStream stream) {
+    if (kIsWeb || !stream.directOk) return;
+    if (stream.contentLength <= 0 || stream.contentLength > _maxSingleCacheBytes) return;
+    final key = '${audioQuality}_$videoId';
+    if (!_diskCaching.add(key)) return;
+    unawaited(() async {
+      final dir = _diskCacheDir();
+      if (dir == null) {
+        _diskCaching.remove(key);
+        return;
+      }
+      final tmp = File('${dir.path}/$key.${stream.ext}.part');
+      final dest = File('${dir.path}/$key.${stream.ext}');
+      try {
+        if (dest.existsSync() && dest.lengthSync() > 16384) return;
+        final hc = _getProxyHttp();
+        final req = await hc.getUrl(Uri.parse(stream.url)).timeout(const Duration(seconds: 6));
+        stream.headers.forEach((k, v) => req.headers.set(k, v));
+        final res = await req.close().timeout(const Duration(seconds: 8));
+        if (res.statusCode < 200 || res.statusCode >= 300) {
+          await res.drain<void>().catchError((_) {});
+          return;
+        }
+        final sink = tmp.openWrite();
+        var written = 0;
+        await for (final chunk in res) {
+          written += chunk.length;
+          if (written > _maxSingleCacheBytes) {
+            await sink.close();
+            if (tmp.existsSync()) tmp.deleteSync();
+            return;
+          }
+          sink.add(chunk);
+        }
+        await sink.close();
+        if (written > 16384 && (stream.contentLength <= 0 || written >= (stream.contentLength * 0.96).round())) {
+          await tmp.rename(dest.path);
+          _trimDiskCache(dir);
+        } else if (tmp.existsSync()) {
+          tmp.deleteSync();
+        }
+      } catch (_) {
+        try {
+          if (tmp.existsSync()) tmp.deleteSync();
+        } catch (_) {}
+      } finally {
+        _diskCaching.remove(key);
+      }
+    }());
+  }
+
+  void _trimDiskCache(Directory dir) {
+    try {
+      final files = dir
+          .listSync()
+          .whereType<File>()
+          .where((f) => !f.path.endsWith('.part'))
+          .toList();
+      final stats = files.map((f) => (f, f.statSync())).toList()
+        ..sort((a, b) => a.$2.modified.compareTo(b.$2.modified));
+      var total = stats.fold<int>(0, (acc, e) => acc + e.$2.size);
+      for (final (file, st) in stats) {
+        if (total <= _maxDiskCacheBytes) break;
+        try {
+          file.deleteSync();
+          total -= st.size;
+        } catch (_) {}
+      }
+    } catch (_) {}
+  }
+
   void clearCache() {
     _cache.clear();
     _health.clear();
     _truncatedVideos.clear();
     _lastError = '';
+    final dir = _diskCacheDir();
+    if (dir != null) {
+      try {
+        for (final entity in dir.listSync()) {
+          entity.deleteSync(recursive: true);
+        }
+      } catch (_) {}
+    }
     if (!kIsWeb && Platform.isAndroid) {
       unawaited(_nativeChannel.invokeMethod<void>('invalidateTokens').catchError((_) {}));
     }
@@ -279,6 +388,18 @@ class AudioStreamService {
           ? 'cooldown (${nh.failures} fails)'
           : '${nh.successes} ok · ${nh.avgMs}ms';
     }
+    final diskDir = _diskCacheDir();
+    if (diskDir != null) {
+      try {
+        final mb = diskDir
+                .listSync()
+                .whereType<File>()
+                .where((f) => !f.path.endsWith('.part'))
+                .fold<int>(0, (acc, f) => acc + f.lengthSync()) /
+            (1024 * 1024);
+        healthSummary['DiskCache'] = '${mb.toStringAsFixed(1)} MB';
+      } catch (_) {}
+    }
     return StreamDiagnostics(
       cachedCount: _cache.length,
       lastSource: _lastSource,
@@ -290,19 +411,23 @@ class AudioStreamService {
     );
   }
 
-  /// Pre-resolves upcoming video IDs in the background so track switches play instantly.
+  /// Pre-resolves upcoming or top visible video IDs with a concurrency cap of 2.
   void prefetch(Iterable<String> videoIds) {
     for (final rawId in videoIds) {
+      if (_activePrefetches >= 2) break;
       final videoId = rawId.trim();
       if (videoId.isEmpty) continue;
+      if (_findCachedAudioFile(videoId) != null) continue;
       final key = _cacheKey(videoId);
       final cached = _cache[key];
       if (cached != null && cached.isValid && cached.directOk) continue;
       if (_inFlight.containsKey(key) || _prefetching.contains(key)) continue;
       _prefetching.add(key);
+      _activePrefetches += 1;
       unawaited(
         resolveAudioSource(videoId).then<void>((_) {}).catchError((_) {}).whenComplete(() {
           _prefetching.remove(key);
+          _activePrefetches = math.max(0, _activePrefetches - 1);
         }),
       );
     }
@@ -310,7 +435,7 @@ class AudioStreamService {
 
   HttpClient _getProxyHttp() {
     return _proxyHttp ??= HttpClient()
-      ..connectionTimeout = const Duration(seconds: 8)
+      ..connectionTimeout = const Duration(seconds: 6)
       ..idleTimeout = const Duration(seconds: 45)
       ..maxConnectionsPerHost = 6;
   }
@@ -326,7 +451,7 @@ class AudioStreamService {
     await _proxyStarting;
   }
 
-  /// Resolves a playable audio source with URL, matching headers, and timing stats.
+  /// Resolves a playable audio source with instant disk-cache check, URL, headers, and timing stats.
   Future<ResolvedAudioSource> resolveAudioSource(
     String videoId, {
     bool forceRefresh = false,
@@ -336,9 +461,27 @@ class AudioStreamService {
     final key = _cacheKey(videoId);
 
     if (!forceRefresh) {
+      // 1. Instant local disk cache hit for replays.
+      final diskFile = _findCachedAudioFile(videoId);
+      if (diskFile != null) {
+        final isM4a = diskFile.path.endsWith('.m4a');
+        _lastSource = 'DiskCache';
+        _lastResolveMs = sw.elapsedMilliseconds;
+        _lastError = '';
+        return ResolvedAudioSource(
+          url: diskFile.uri.toString(),
+          headers: const {},
+          mimeType: isM4a ? 'audio/mp4' : 'audio/webm',
+          ext: isM4a ? 'm4a' : 'webm',
+          contentLength: diskFile.lengthSync(),
+          sourceName: 'DiskCache',
+          directOk: true,
+          resolveMs: sw.elapsedMilliseconds,
+          fromCache: true,
+        );
+      }
       final cached = _cache[key];
       if (cached != null && cached.isValid) {
-        // Refresh LRU position.
         _cache.remove(key);
         _cache[key] = cached;
         return _wrapSource(videoId, cached, sw.elapsedMilliseconds, fromCache: true);
@@ -363,6 +506,9 @@ class AudioStreamService {
       _lastSource = stream.sourceName;
       _lastResolveMs = sw.elapsedMilliseconds;
       _lastError = '';
+      if (stream.directOk) {
+        _cacheStreamToDiskAsync(videoId, stream);
+      }
       return await _wrapSource(videoId, stream, sw.elapsedMilliseconds, fromCache: false);
     } catch (e) {
       _lastError = e.toString().replaceFirst('Exception: ', '');
@@ -416,13 +562,36 @@ class AudioStreamService {
 
   _ClientHealth _healthFor(String name) => _health.putIfAbsent(name, _ClientHealth.new);
 
+  /// Overlapping hedged stream resolution with a hard 8-second cap so switching
+  /// never drags through a minute-long serial waterfall.
   Future<_ResolvedStream> _resolveStream(String videoId, {bool forceRefresh = false}) async {
     final errors = <String>[];
     _ResolvedStream? fallbackCandidate;
+    final completer = Completer<_ResolvedStream?>();
+    var remaining = 0;
 
-    // Order clients dynamically using ArchiveTune's verified fallback order as the tie-breaker.
+    void completeIfWinner(_ResolvedStream? cand) {
+      if (cand != null) {
+        if (cand.directOk && !completer.isCompleted) {
+          completer.complete(cand);
+        } else {
+          fallbackCandidate ??= cand;
+        }
+      }
+    }
+
+    void track(Future<_ResolvedStream?> f) {
+      remaining += 1;
+      f.then(completeIfWinner).catchError((_) {}).whenComplete(() {
+        remaining -= 1;
+        if (remaining <= 0 && !completer.isCompleted) {
+          completer.complete(fallbackCandidate);
+        }
+      });
+    }
+
     final ordered = [..._clients];
-    final baseRank = {
+    const baseRank = {
       'VISIONOS': 0,
       'ANDROID_VR': 1,
       'IOS': 2,
@@ -442,7 +611,6 @@ class AudioStreamService {
       return (baseRank[a.name] ?? 9).compareTo(baseRank[b.name] ?? 9);
     });
 
-    // Step 1: Try the single healthiest/fastest client first (plus 1 hedge) — avoids 429/403 bursts!
     Future<_ResolvedStream?> tryClient(_ClientSpec spec) async {
       final sw = Stopwatch()..start();
       try {
@@ -452,8 +620,7 @@ class AudioStreamService {
           return cand;
         }
         _healthFor(spec.name).markFailure();
-        fallbackCandidate ??= cand;
-        return null;
+        return cand;
       } catch (e) {
         _healthFor(spec.name).markFailure(hard: e.toString().contains('403'));
         errors.add('${spec.name}: $e');
@@ -461,76 +628,51 @@ class AudioStreamService {
       }
     }
 
-    // Fast 2-client race first so normal switches resolve in ~150-350 ms without flooding YouTube.
-    final firstWave = ordered.where((c) => forceRefresh || !_healthFor(c.name).isCoolingDown).take(2).toList();
-    final wavePool = firstWave.isNotEmpty ? firstWave : ordered.take(2).toList();
-    final waveWinner = await _raceFirstVerified(wavePool.map(tryClient).toList());
-    if (waveWinner != null) return waveWinner;
-
-    // Step 2: On Android / Android TV, try NewPipeExtractor (with warm token first; instant if warmed).
+    // Wave 0 (immediate): Top 2 healthiest clients + warm native NewPipe on Android.
+    final wave0 = ordered.take(2).toList();
+    for (final spec in wave0) {
+      track(tryClient(spec));
+    }
     if (!kIsWeb && Platform.isAndroid) {
-      final sw = Stopwatch()..start();
-      try {
-        final cand = await _resolveNative(
-          videoId,
-          forceRefresh: forceRefresh,
-          allowColdToken: false,
-        );
-        if (cand != null && cand.directOk) {
-          _healthFor('NewPipe').markSuccess(sw.elapsedMilliseconds);
+      track(() async {
+        final sw = Stopwatch()..start();
+        try {
+          final cand = await _resolveNative(videoId, forceRefresh: forceRefresh, allowColdToken: false);
+          if (cand != null && cand.directOk) {
+            _healthFor('NewPipe').markSuccess(sw.elapsedMilliseconds);
+          } else if (cand != null) {
+            _healthFor('NewPipe').markFailure();
+          }
           return cand;
-        }
-        if (cand != null) {
+        } catch (e) {
           _healthFor('NewPipe').markFailure();
-          fallbackCandidate ??= cand;
+          errors.add('NewPipe: $e');
+          return null;
         }
-      } catch (e) {
-        _healthFor('NewPipe').markFailure();
-        errors.add('NewPipe: $e');
+      }());
+    }
+
+    // Wave 1 (staggered 850ms hedge): launch remaining clients + YTExplode concurrently
+    // ONLY if Wave 0 hasn't already returned a verified stream!
+    final hedgeTimer = Timer(const Duration(milliseconds: 850), () {
+      if (completer.isCompleted) return;
+      for (final spec in ordered.skip(2)) {
+        track(tryClient(spec));
       }
-    }
-
-    // Step 3: Walk remaining clients sequentially so we don't spam parallel connections.
-    final tried = wavePool.map((c) => c.name).toSet();
-    for (final spec in ordered) {
-      if (tried.contains(spec.name)) continue;
-      final res = await tryClient(spec);
-      if (res != null) return res;
-    }
-
-    // Step 4: On Android, allow cold WebView token generation as authoritative fallback (ArchiveTune behavior).
-    if (!kIsWeb && Platform.isAndroid) {
-      final sw = Stopwatch()..start();
-      try {
-        final cand = await _resolveNative(
-          videoId,
-          forceRefresh: true,
-          allowColdToken: true,
-        );
-        if (cand != null && cand.directOk) {
-          _healthFor('NewPipe').markSuccess(sw.elapsedMilliseconds);
-          return cand;
-        }
-        if (cand != null) fallbackCandidate ??= cand;
-      } catch (e) {
-        errors.add('NewPipe-cold: $e');
-      }
-    }
-
-    // Step 5: Final fallback — youtube_explode_dart (tight 6s timeout).
-    try {
-      final manifest = await _yt.videos.streamsClient
-          .getManifest(videoId)
-          .timeout(const Duration(seconds: 6));
-      if (manifest.audioOnly.isNotEmpty) {
-        final streams = manifest.audioOnly.toList()
-          ..sort((a, b) => _compareBitrates(
-                a.bitrate.bitsPerSecond,
-                b.bitrate.bitsPerSecond,
-                a.container.name,
-                b.container.name,
-              ));
-        for (final best in streams.take(2)) {
+      track(() async {
+        try {
+          final manifest = await _yt.videos.streamsClient
+              .getManifest(videoId)
+              .timeout(const Duration(seconds: 5));
+          if (manifest.audioOnly.isEmpty) return null;
+          final streams = manifest.audioOnly.toList()
+            ..sort((a, b) => _compareBitrates(
+                  a.bitrate.bitsPerSecond,
+                  b.bitrate.bitsPerSecond,
+                  a.container.name,
+                  b.container.name,
+                ));
+          final best = streams.first;
           final ext = best.container.name.toLowerCase() == 'mp4' ? 'm4a' : 'webm';
           final url = best.url.toString();
           final clen = best.size.totalBytes;
@@ -538,7 +680,7 @@ class AudioStreamService {
             'User-Agent': 'com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)'
           };
           final fullOk = await _probePastGate(url, headers, clen);
-          final s = _ResolvedStream(
+          return _ResolvedStream(
             url: url,
             headers: headers,
             mimeType: ext == 'm4a' ? 'audio/mp4' : 'audio/webm',
@@ -548,35 +690,22 @@ class AudioStreamService {
             expiresAt: DateTime.now().add(fullOk ? const Duration(hours: 2) : const Duration(seconds: 45)),
             sourceName: 'YTExplode',
           );
-          if (fullOk) return s;
-          fallbackCandidate ??= s;
+        } catch (e) {
+          errors.add('YTExplode: $e');
+          return null;
         }
-      }
-    } catch (e) {
-      errors.add('YTExplode: $e');
-    }
+      }());
+    });
 
+    final winner = await completer.future.timeout(
+      const Duration(seconds: 8),
+      onTimeout: () => fallbackCandidate,
+    );
+    hedgeTimer.cancel();
+
+    if (winner != null) return winner;
     if (fallbackCandidate != null) return fallbackCandidate!;
     throw Exception('Unable to resolve playable audio (${errors.take(4).join('; ')})');
-  }
-
-  Future<_ResolvedStream?> _raceFirstVerified(List<Future<_ResolvedStream?>> futures) async {
-    if (futures.isEmpty) return null;
-    final completer = Completer<_ResolvedStream?>();
-    var remaining = futures.length;
-    for (final f in futures) {
-      f.then((res) {
-        if (res != null && res.directOk && !completer.isCompleted) {
-          completer.complete(res);
-        }
-      }).catchError((_) {}).whenComplete(() {
-        remaining -= 1;
-        if (remaining <= 0 && !completer.isCompleted) {
-          completer.complete(null);
-        }
-      });
-    }
-    return completer.future.timeout(const Duration(seconds: 5), onTimeout: () => null);
   }
 
   int _compareBitrates(int brA, int brB, String mimeA, String mimeB) {
@@ -611,7 +740,7 @@ class AudioStreamService {
             'quality': audioQuality,
           },
         )
-        .timeout(Duration(seconds: allowColdToken ? 20 : 8));
+        .timeout(Duration(seconds: allowColdToken ? 8 : 5));
     if (raw == null || raw['url'] is! String || (raw['url'] as String).isEmpty) return null;
     final rawHeaders = raw['headers'];
     final headers = <String, String>{};

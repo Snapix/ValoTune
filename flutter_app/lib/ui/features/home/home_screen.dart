@@ -43,8 +43,16 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) context.read<AppViewModel>().loadHome();
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      final appVm = context.read<AppViewModel>();
+      final player = context.read<PlayerViewModel>();
+      await appVm.loadHome();
+      if (!mounted) return;
+      final first = appVm.homeSections?.firstOrNull?.songs;
+      if (first != null && first.isNotEmpty) {
+        player.prefetchHints(first.take(3).map((s) => s.videoId));
+      }
     });
   }
 
@@ -239,19 +247,128 @@ class _HomeScreenState extends State<HomeScreen> {
                       ),
                     )
                   else ...[
+                    // 0. Artwork-tinted featured Hero card with crisp background contrast
+                    if (featured.isNotEmpty)
+                      SliverPadding(
+                        padding: const EdgeInsets.fromLTRB(20, 4, 20, 14),
+                        sliver: SliverToBoxAdapter(
+                          child: Builder(builder: (context) {
+                            final lead = featured.first;
+                            final isLeadActive = currentId == lead.videoId;
+                            return RevealItem(
+                              index: 1,
+                              enabled: animate,
+                              child: Material(
+                                color: scheme.surfaceContainerHigh,
+                                borderRadius: BorderRadius.circular(28),
+                                clipBehavior: Clip.antiAlias,
+                                elevation: 0,
+                                child: InkWell(
+                                  onTap: () => _act(player, lead, featured),
+                                  child: Container(
+                                    height: 186,
+                                    decoration: BoxDecoration(
+                                      borderRadius: BorderRadius.circular(28),
+                                      border: Border.all(
+                                        color: scheme.outlineVariant.withValues(alpha: 0.45),
+                                      ),
+                                    ),
+                                    child: Stack(
+                                      fit: StackFit.expand,
+                                      children: [
+                                        SongArtwork(
+                                          url: lead.thumb,
+                                          size: 480,
+                                        ),
+                                        DecoratedBox(
+                                          decoration: BoxDecoration(
+                                            gradient: LinearGradient(
+                                              begin: Alignment.centerLeft,
+                                              end: Alignment.centerRight,
+                                              colors: [
+                                                Color.lerp(Colors.black, scheme.primaryContainer, 0.28)!
+                                                    .withValues(alpha: 0.92),
+                                                Color.lerp(Colors.black, scheme.primaryContainer, 0.22)!
+                                                    .withValues(alpha: 0.68),
+                                                Colors.black.withValues(alpha: 0.24),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                        Padding(
+                                          padding: const EdgeInsets.all(20),
+                                          child: Column(
+                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                            mainAxisAlignment: MainAxisAlignment.center,
+                                            children: [
+                                              Text(
+                                                isLeadActive && isPlaying ? 'NOW PLAYING' : 'FEATURED PICK',
+                                                style: textTheme.labelSmall?.copyWith(
+                                                  color: Colors.white70,
+                                                  fontWeight: FontWeight.w800,
+                                                  letterSpacing: 1.4,
+                                                ),
+                                              ),
+                                              const SizedBox(height: 6),
+                                              Text(
+                                                lead.name,
+                                                maxLines: 2,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: textTheme.headlineSmall?.copyWith(
+                                                  color: Colors.white,
+                                                  fontWeight: FontWeight.w800,
+                                                  height: 1.12,
+                                                ),
+                                              ),
+                                              const SizedBox(height: 4),
+                                              Text(
+                                                lead.artist,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: textTheme.bodyMedium?.copyWith(color: Colors.white70),
+                                              ),
+                                              const SizedBox(height: 12),
+                                              FilledButton.icon(
+                                                style: FilledButton.styleFrom(
+                                                  backgroundColor: scheme.primary,
+                                                  foregroundColor: scheme.onPrimary,
+                                                  padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+                                                ),
+                                                onPressed: () => _act(player, lead, featured),
+                                                icon: Icon(
+                                                  isLeadActive && isPlaying
+                                                      ? Icons.pause_rounded
+                                                      : Icons.play_arrow_rounded,
+                                                  size: 20,
+                                                ),
+                                                label: Text(isLeadActive && isPlaying ? 'Pause' : 'Play now'),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            );
+                          }),
+                        ),
+                      ),
+
                     // 1. ValoTune Web AccordionGallery hero carousel
                     if (featured.length >= 3)
                       SliverPadding(
                         padding: const EdgeInsets.fromLTRB(20, 2, 20, 12),
                         sliver: SliverToBoxAdapter(
                           child: RevealItem(
-                            index: 1,
+                            index: 2,
                             enabled: animate,
                             child: AccordionGallery(
                               songs: featured,
                               currentId: currentId,
                               isPlaying: isPlaying,
-                              height: 330,
+                              height: 300,
                               radius: 30,
                               onSelect: (song) => _act(player, song, featured),
                             ),

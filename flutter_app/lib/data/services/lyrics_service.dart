@@ -111,7 +111,16 @@ class LyricsService {
       }
     }
 
-    final best = await _raceProviders(song, provider);
+    final best = await _raceProviders(
+      song,
+      provider,
+      onLaterUpgrade: (upgraded) async {
+        if (_score(upgraded) > _score(cached)) {
+          await _storage.setCachedLyrics(cacheKey, upgraded);
+          onUpgrade?.call(upgraded);
+        }
+      },
+    );
     if (best != null) {
       await _storage.setCachedLyrics(cacheKey, best);
       return best;
@@ -119,14 +128,26 @@ class LyricsService {
     return cached;
   }
 
-  Future<LyricsRecord?> _raceProviders(Song song, String provider) async {
+  Future<LyricsRecord?> _raceProviders(
+    Song song,
+    String provider, {
+    Future<void> Function(LyricsRecord upgraded)? onLaterUpgrade,
+  }) async {
     final title = cleanTitle(song.name);
     final artist = firstArtist(song.artist);
     final futures = <Future<LyricsRecord?>>[];
 
     final cleanBase = apiBaseUrl.trim().replaceAll(RegExp(r'/+$'), '');
     if (cleanBase.isNotEmpty) {
-      futures.add(_fetchFromValoTuneApi(cleanBase, song, title, artist, provider));
+      if (provider == 'auto' || provider == 'zarz') {
+        futures.add(_fetchFromServerZarz(cleanBase, title, artist, song.duration));
+      }
+      if (provider == 'auto' || provider == 'liriqo') {
+        futures.add(_fetchFromServerLiriQo(cleanBase, song, title, artist));
+      }
+      if ((provider == 'auto' || provider == 'ytmusic') && song.videoId.isNotEmpty) {
+        futures.add(_fetchFromServerYtMusic(cleanBase, song.videoId));
+      }
     }
     if (provider == 'auto' || provider == 'lrclib') {
       futures.add(_fetchFromLrclib(title, artist, song.duration));
@@ -140,69 +161,119 @@ class LyricsService {
 
     if (futures.isEmpty) return null;
 
-    // Return fast instead of stalling on the slowest hanging provider:
-    // - Word-synced hit completes immediately.
-    // - Line-synced/plain hit starts a short 1.2s grace timer for a word-sync upgrade.
-    // - Hard cap of 6s total so failed lookups never hang the UI.
+    // Show the first usable lyrics fast (do NOT block on slow providers).
+    // Any slower source that arrives later with a higher score upgrades live via onLaterUpgrade!
     final completer = Completer<LyricsRecord?>();
     LyricsRecord? best;
-    Timer? upgradeTimer;
+    int deliveredScore = 0;
+    Timer? graceTimer;
     var remaining = futures.length;
 
-    void finish() {
-      upgradeTimer?.cancel();
-      if (!completer.isCompleted) completer.complete(best);
+    void deliverFirst() {
+      graceTimer?.cancel();
+      if (!completer.isCompleted) {
+        deliveredScore = _score(best);
+        completer.complete(best);
+      }
     }
 
     for (final f in futures) {
       f.then((rec) {
         if (rec != null && (rec.lines.isNotEmpty || rec.instrumental)) {
-          if (best == null || _score(rec) > _score(best)) {
+          final sc = _score(rec);
+          if (best == null || sc > _score(best)) {
             best = rec;
           }
-          if (_score(best) >= 300) {
-            finish();
-          } else if (upgradeTimer == null && !completer.isCompleted) {
-            upgradeTimer = Timer(const Duration(milliseconds: 1200), finish);
+          if (!completer.isCompleted) {
+            if (sc >= 300) {
+              deliverFirst();
+            } else {
+              // Brief grace window for a word-synced hit, then show immediately.
+              graceTimer ??= Timer(const Duration(milliseconds: 800), deliverFirst);
+            }
+          } else if (sc > deliveredScore) {
+            deliveredScore = sc;
+            unawaited(onLaterUpgrade?.call(rec));
           }
         }
       }).catchError((_) {}).whenComplete(() {
         remaining -= 1;
-        if (remaining <= 0) finish();
+        if (remaining <= 0) deliverFirst();
       });
     }
 
-    return completer.future.timeout(const Duration(seconds: 6), onTimeout: () {
-      upgradeTimer?.cancel();
+    return completer.future.timeout(const Duration(seconds: 7), onTimeout: () {
+      graceTimer?.cancel();
+      deliveredScore = _score(best);
       return best;
     });
   }
 
-  Future<LyricsRecord?> _fetchFromValoTuneApi(
+  /// Calls ValoTune server's existing `/api/zarz-lyrics` route (word-synced Apple Music).
+  Future<LyricsRecord?> _fetchFromServerZarz(
+    String base,
+    String title,
+    String artist,
+    int duration,
+  ) async {
+    if (title.isEmpty) return null;
+    final qs = Uri(queryParameters: {
+      'title': title,
+      if (artist.isNotEmpty) 'artist': artist,
+      if (duration > 0) 'duration': '$duration',
+    }).query;
+    final res = await _client.get(
+      Uri.parse('$base/api/zarz-lyrics?$qs'),
+      headers: {'X-Client-ID': 'valotune-flutter-app', 'Accept': 'application/json'},
+    ).timeout(const Duration(seconds: 12));
+    if (res.statusCode != 200) return null;
+    final decoded = jsonDecode(res.body);
+    if (decoded == null) return null;
+    return parseZarz(decoded, source: 'Zarz');
+  }
+
+  /// Calls ValoTune server's existing `/api/liriqo-lyrics` route.
+  Future<LyricsRecord?> _fetchFromServerLiriQo(
     String base,
     Song song,
     String title,
     String artist,
-    String provider,
   ) async {
-    final qs = Uri(queryParameters: {
-      'videoId': song.videoId,
-      'title': title,
-      'artist': artist,
-      'duration': '${song.duration}',
-      'provider': provider,
-    }).query;
+    final params = <String, String>{};
+    if (song.videoId.isNotEmpty) params['videoId'] = song.videoId;
+    if (title.isNotEmpty) params['title'] = title;
+    if (artist.isNotEmpty) params['artist'] = artist;
+    if (song.duration > 0) params['duration'] = '${song.duration}';
+    if (params.isEmpty) return null;
+    final qs = Uri(queryParameters: params).query;
     final res = await _client.get(
-      Uri.parse('$base/api/lyrics-fast?$qs'),
+      Uri.parse('$base/api/liriqo-lyrics?$qs'),
       headers: {'X-Client-ID': 'valotune-flutter-app', 'Accept': 'application/json'},
-    ).timeout(const Duration(seconds: 6));
+    ).timeout(const Duration(seconds: 10));
     if (res.statusCode != 200) return null;
-    final json = jsonDecode(res.body);
-    if (json is! Map) return null;
-    return parseFastLyricsResponse(Map<String, dynamic>.from(json));
+    final decoded = jsonDecode(res.body);
+    if (decoded == null) return null;
+    return parseLiriQo(decoded, source: 'LiriQo');
   }
 
-  /// Parses all 8 ValoTune `/api/lyrics-fast` formats cleanly.
+  /// Calls ValoTune server's existing `/api/lyrics` route (YouTube Music fallback).
+  Future<LyricsRecord?> _fetchFromServerYtMusic(String base, String videoId) async {
+    final qs = Uri(queryParameters: {'videoId': videoId}).query;
+    final res = await _client.get(
+      Uri.parse('$base/api/lyrics?$qs'),
+      headers: {'X-Client-ID': 'valotune-flutter-app', 'Accept': 'application/json'},
+    ).timeout(const Duration(seconds: 8));
+    if (res.statusCode != 200) return null;
+    final decoded = jsonDecode(res.body);
+    if (decoded is! Map) return null;
+    final raw = decoded['lyrics'];
+    if (raw is String && raw.trim().isNotEmpty) {
+      return raw.contains('[') ? parseLrc(raw, source: 'YouTube Music') : parsePlain(raw, source: 'YouTube Music');
+    }
+    return null;
+  }
+
+  /// Parses all 8 ValoTune lyrics formats cleanly.
   static LyricsRecord? parseFastLyricsResponse(Map<String, dynamic> json) {
     final format = (json['format'] ?? '').toString().toLowerCase();
     final source = (json['source'] ?? 'Lyrics').toString();
@@ -269,23 +340,31 @@ class LyricsService {
       if (artist.isNotEmpty) 'artist_name': artist,
       if (duration > 0) 'duration': '$duration',
     }).query;
-    final res = await _client
-        .get(Uri.parse('https://lrclib.net/api/get?$qs'))
-        .timeout(const Duration(seconds: 7));
-    if (res.statusCode == 200) {
-      final decoded = jsonDecode(res.body);
-      if (decoded is Map) {
-        final rec = parseLrclibRecord(Map<String, dynamic>.from(decoded), source: 'LRCLIB');
-        if (rec != null && rec.hasWords) return rec;
+    LyricsRecord? exactUsable;
+    try {
+      final res = await _client
+          .get(Uri.parse('https://lrclib.net/api/get?$qs'))
+          .timeout(const Duration(seconds: 5));
+      if (res.statusCode == 200) {
+        final decoded = jsonDecode(res.body);
+        if (decoded is Map) {
+          final rec = parseLrclibRecord(Map<String, dynamic>.from(decoded), source: 'LRCLIB');
+          if (rec != null && (rec.lines.isNotEmpty || rec.instrumental)) {
+            // Keep exact match (even line-synced!) instead of throwing it away.
+            if (rec.hasWords && rec.synced) return rec;
+            if (rec.synced) return rec;
+            exactUsable = rec;
+          }
+        }
       }
-    }
+    } catch (_) {}
 
     final searchRes = await _client
         .get(Uri.parse('https://lrclib.net/api/search?q=${Uri.encodeQueryComponent('$title $artist'.trim())}'))
-        .timeout(const Duration(seconds: 7));
-    if (searchRes.statusCode != 200) return null;
+        .timeout(const Duration(seconds: 5));
+    if (searchRes.statusCode != 200) return exactUsable;
     final list = jsonDecode(searchRes.body);
-    if (list is! List || list.isEmpty) return null;
+    if (list is! List || list.isEmpty) return exactUsable;
 
     final targetTitle = _norm(title);
     final targetArtist = _norm(artist);

@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -161,23 +162,56 @@ class _FullscreenPlayerScreenState extends State<FullscreenPlayerScreen>
 
     return Scaffold(
       backgroundColor: scheme.surfaceContainerLowest,
-      body: AnimatedContainer(
-        duration: const Duration(milliseconds: 520),
-        curve: Curves.easeOutCubic,
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              Color.lerp(scheme.surfaceContainerLowest, scheme.primaryContainer, (0.22 * glowFactor).clamp(0.06, 0.36))!,
-              Color.lerp(scheme.surfaceContainerLowest, scheme.secondaryContainer, (0.14 * glowFactor).clamp(0.04, 0.24))!,
-              scheme.surfaceContainerLowest,
-            ],
-          ),
-        ),
-        child: SafeArea(
-          child: Column(
-            children: [
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          // Single-layer blurred album art backdrop (ArchiveTune / Kawarp style, GPU-friendly).
+          if (song.thumb.isNotEmpty && !appVm.settings.amoledBlack)
+            RepaintBoundary(
+              child: AnimatedBuilder(
+                animation: _haloSpin,
+                builder: (context, child) {
+                  final angle = _haloSpin.value * math.pi * 2;
+                  final scale = 1.18 + (isPlaying ? 0.05 * math.sin(angle) : 0.0);
+                  final dx = isPlaying ? math.sin(angle * 0.7) * 14.0 : 0.0;
+                  final dy = isPlaying ? math.cos(angle * 0.5) * 12.0 : 0.0;
+                  return Transform.translate(
+                    offset: Offset(dx, dy),
+                    child: Transform.scale(scale: scale, child: child),
+                  );
+                },
+                child: ImageFiltered(
+                  imageFilter: ImageFilter.blur(sigmaX: 44, sigmaY: 44),
+                  child: Opacity(
+                    opacity: (0.42 * glowFactor).clamp(0.14, 0.58),
+                    child: Image.network(
+                      song.thumb,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 520),
+            curve: Curves.easeOutCubic,
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  Color.lerp(scheme.surfaceContainerLowest, scheme.primaryContainer, (0.34 * glowFactor).clamp(0.08, 0.50))!
+                      .withValues(alpha: song.thumb.isNotEmpty && !appVm.settings.amoledBlack ? 0.62 : 1.0),
+                  Color.lerp(scheme.surfaceContainerLowest, scheme.secondaryContainer, (0.20 * glowFactor).clamp(0.05, 0.32))!
+                      .withValues(alpha: song.thumb.isNotEmpty && !appVm.settings.amoledBlack ? 0.72 : 1.0),
+                  scheme.surfaceContainerLowest.withValues(alpha: song.thumb.isNotEmpty && !appVm.settings.amoledBlack ? 0.92 : 1.0),
+                ],
+              ),
+            ),
+            child: SafeArea(
+              child: Column(
+                children: [
               // Header with 4-tab view switcher: Player | Lyrics | 3D | Queue
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -314,6 +348,8 @@ class _FullscreenPlayerScreenState extends State<FullscreenPlayerScreen>
             ],
           ),
         ),
+      ),
+        ],
       ),
     );
   }

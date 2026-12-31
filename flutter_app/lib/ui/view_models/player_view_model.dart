@@ -341,14 +341,27 @@ class PlayerViewModel extends ChangeNotifier {
     }
   }
 
+  void prefetchHints(Iterable<String> videoIds) {
+    if (!prefetchEnabled) return;
+    _streamService.prefetch(videoIds.take(3));
+  }
+
   void _prefetchWindow() {
     if (!prefetchEnabled || _queue.length < 2) return;
+    final ids = <String>[];
     final nextIdx = _shuffled && _shuffleBag.isNotEmpty
         ? _shuffleBag.last
         : (_index + 1) % _queue.length;
     if (nextIdx >= 0 && nextIdx < _queue.length && nextIdx != _index) {
-      _streamService.prefetch([_queue[nextIdx].videoId]);
+      ids.add(_queue[nextIdx].videoId);
     }
+    if (_queue.length > 2) {
+      final secondIdx = (_index + 2) % _queue.length;
+      if (secondIdx != _index && !ids.contains(_queue[secondIdx].videoId)) {
+        ids.add(_queue[secondIdx].videoId);
+      }
+    }
+    if (ids.isNotEmpty) _streamService.prefetch(ids);
   }
 
   void _rebuildShuffleBag() {
@@ -469,10 +482,21 @@ class PlayerViewModel extends ChangeNotifier {
     _pauseRequestedDuringLoad = !playNow;
     _current = song;
     _loading = true;
+    _playing = false;
     _mpvFallbackActive = false;
     positionNotifier.value = startAt ?? Duration.zero;
     durationNotifier.value = Duration(seconds: song.duration > 0 ? song.duration : 0);
     bufferedNotifier.value = Duration.zero;
+    // Immediately silence the previous track so the user never hears the old song
+    // while the new track resolves.
+    if (_useYt) {
+      unawaited(_yt.pause());
+    } else if (_isLinux) {
+      unawaited(_mpvIpc.pause());
+    } else {
+      unawaited(_player?.pause());
+    }
+    _syncWakelock();
     onSongPlayed(song);
     _persistResume(fullQueue: true);
     notifyListeners();

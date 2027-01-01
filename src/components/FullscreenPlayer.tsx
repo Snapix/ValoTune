@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import GlassSurface, { GlassGroup, GlassLens } from './GlassSurface';
 import MaterialPlayer from './MaterialPlayer';
 import { paletteToCssVars, pickMaterialPalette } from './materialPalette';
 import LyricsPanel, { useLyricsState } from './Lyrics';
@@ -7,6 +6,7 @@ import KineticLyrics3D, { linesToLyricWords } from './KineticLyrics';
 import { CloseIcon } from './PlayerIcons';
 import { hiRes } from '../shared';
 import type { Settings, Song } from '../types';
+import type { ResolvedGlassTier } from '../utils/glassPerf';
 import type { ImmersiveLyricsConfig } from '../utils/immersiveLyricsConfig';
 
 type P = {
@@ -44,6 +44,7 @@ export default function FullscreenPlayer({
   themeMode = 'dark',
   amoled = false,
   playerControls = 'liquid',
+  glassTier = 'balanced',
   immersiveConfig,
   requestedView,
   requestedViewSeq,
@@ -68,6 +69,7 @@ export default function FullscreenPlayer({
   themeMode?: 'dark' | 'light';
   amoled?: boolean;
   playerControls?: Settings['playerControls'];
+  glassTier?: ResolvedGlassTier;
   immersiveConfig?: Partial<ImmersiveLyricsConfig>;
   requestedView?: 'player' | 'lyrics' | 'kinetic';
   requestedViewSeq?: number;
@@ -165,48 +167,15 @@ export default function FullscreenPlayer({
       <div className="m3p-ambient" aria-hidden="true" />
 
       <header className="m3p-top">
-        <GlassGroup
-          merge={16}
-          frost={12}
-          refraction={1}
-          depth={18}
-          dispersion={0.22}
-          saturation={1.25}
-          brightness={1.06}
-          shine={1}
-          shadow={0.5}
-          className="m3p-top-glass-group"
-        >
-          <GlassSurface
-            width="auto"
-            height={42}
-            borderRadius={21}
-            tint="auto"
-            tintOpacity={0.24}
-            elasticity={0.9}
-            interactive
-            adaptive
-            intro={false}
-            className="m3p-close-glass"
-          >
+        <div className="m3p-top-glass-group">
+          <div className="m3p-close-glass lg-css-surface" data-glass-css="true">
             <button ref={closeBtn} className="m3p-close is-glass" onClick={close} aria-label="Minimize player">
               <CloseIcon size={18} />
               <span>Minimize</span>
             </button>
-          </GlassSurface>
+          </div>
 
-          <GlassSurface
-            width="auto"
-            height={42}
-            borderRadius={21}
-            tint="auto"
-            tintOpacity={0.28}
-            elasticity={0.9}
-            interactive
-            adaptive
-            intro={false}
-            className="m3p-tabs-glass"
-          >
+          <div className="m3p-tabs-glass lg-css-surface" data-glass-css="true">
             <div className="m3p-tabs is-glass" role="tablist" aria-label="Player view">
               <button role="tab" aria-selected={view === 'player'} className={view === 'player' ? 'active' : ''} onClick={() => setView('player')}>
                 Player
@@ -218,13 +187,16 @@ export default function FullscreenPlayer({
                 3D Lyrics
               </button>
             </div>
-            <GlassLens
-              control="tabs"
-              value={view === 'player' ? 0 : view === 'lyrics' ? 1 : 2}
-              onChange={(i) => setView(i === 0 ? 'player' : i === 1 ? 'lyrics' : 'kinetic')}
+            <span
+              className="lg-css-lens"
+              aria-hidden="true"
+              style={{
+                width: 'calc((100% - 8px) / 3)',
+                transform: `translate3d(${(view === 'player' ? 0 : view === 'lyrics' ? 1 : 2) * 100}%, 0, 0)`,
+              }}
             />
-          </GlassSurface>
-        </GlassGroup>
+          </div>
+        </div>
       </header>
 
       <div className="m3p-stage">
@@ -252,6 +224,7 @@ export default function FullscreenPlayer({
           onToggleShuffle={player.toggleShuffle ?? (() => setLocalShuffled((prev) => !prev))}
           onOpenArtist={onOpenArtist ? () => { onClose(); onOpenArtist({ name: song.artist, artistId: song.artistId }); } : undefined}
           controlMode={playerControls}
+          glassTier={glassTier}
         />
 
         <div className="m3p-lyrics-col">

@@ -25,6 +25,7 @@ export function useLocal<T>(key: string, initial: T) {
             merged[field] = candidate === 'material' ? 'material' : 'liquid';
             continue;
           }
+          if (field === 'glassQuality' && !['auto', 'full', 'balanced', 'lite'].includes(String(candidate))) continue;
           if (field === 'lyricsProvider' && !['auto', 'lrcmux', 'lrcred', 'binimum', 'betterlyrics', 'unison', 'simpmusic', 'kugou', 'lyricsdb', 'zarz', 'liriqo', 'lrclib', 'ytmusic'].includes(String(candidate))) continue;
           if (field === 'sleepTimer' && !['off', '15', '30', '60', 'end'].includes(String(candidate))) continue;
           if (field === 'lyricsFontSize' && !['small', 'medium', 'large'].includes(String(candidate))) continue;

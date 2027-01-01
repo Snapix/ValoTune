@@ -208,15 +208,64 @@
 .m3p-card.is-liquid {
   background: linear-gradient(
     155deg,
-    color-mix(in srgb, var(--m3-surface-container-high) 52%, transparent) 0%,
-    color-mix(in srgb, var(--m3-surface-container-low) 46%, transparent) 100%
+    color-mix(in srgb, var(--m3-surface-container-high) 64%, transparent) 0%,
+    color-mix(in srgb, var(--m3-surface-container-low) 56%, transparent) 100%
   );
-  border: 1px solid color-mix(in srgb, #ffffff 18%, var(--m3-outline-variant));
-  backdrop-filter: blur(28px) saturate(155%);
-  -webkit-backdrop-filter: blur(28px) saturate(155%);
+  border: 1px solid color-mix(in srgb, #ffffff 20%, var(--m3-outline-variant));
+  backdrop-filter: blur(14px) saturate(135%);
+  -webkit-backdrop-filter: blur(14px) saturate(135%);
   box-shadow:
-    inset 0 1px 0 color-mix(in srgb, #ffffff 22%, transparent),
-    0 24px 56px rgba(0, 0, 0, 0.28);
+    inset 0 1px 0 color-mix(in srgb, #ffffff 24%, transparent),
+    0 20px 48px rgba(0, 0, 0, 0.26);
+}
+
+.app[data-glass-tier='full'] .m3p-card.is-liquid {
+  backdrop-filter: blur(24px) saturate(150%);
+  -webkit-backdrop-filter: blur(24px) saturate(150%);
+}
+
+.app[data-glass-tier='lite'] .m3p-card.is-liquid {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  background: linear-gradient(
+    155deg,
+    color-mix(in srgb, var(--m3-surface-container-high) 92%, #ffffff 6%) 0%,
+    color-mix(in srgb, var(--m3-surface-container-low) 96%, transparent) 100%
+  );
+}
+
+.m3p-close-glass.lg-css-surface {
+  height: 42px;
+  border-radius: 21px;
+  display: inline-flex;
+  align-items: center;
+}
+
+.m3p-tabs-glass.lg-css-surface {
+  position: relative;
+  height: 42px;
+  border-radius: 21px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0;
+}
+
+.m3p-tabs-glass.lg-css-surface .m3p-tabs.is-glass {
+  position: relative;
+  z-index: 2;
+  padding: 4px;
+}
+
+.m3p-transport-glass.lg-css-surface {
+  width: 100%;
+  height: 92px;
+  border-radius: 46px;
+}
+
+.m3p-actions-glass.lg-css-surface {
+  width: 100%;
+  height: 56px;
+  border-radius: 28px;
 }
 
 .m3p-ambient {
@@ -597,6 +646,17 @@
   height: 1px;
   opacity: 0;
   pointer-events: none;
+}
+
+.m3p-css-vol-wrap {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 38px;
+  padding: 0 10px;
+  border-radius: 19px;
+  display: flex;
+  align-items: center;
 }
 
 /* Action wrapper */

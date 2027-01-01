@@ -932,12 +932,12 @@ html.fs-open .floating-nav-dock .floating-nav-glass{pointer-events:none}
   .artist-release-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 }
 
-/* ---------- Material 3 Expressive + Liquid Glass Global Surface System ---------- */
+/* ---------- Material 3 Expressive + High-FPS Liquid Glass Surface System ---------- */
 .app[data-ambient="true"]{
   background:
-    radial-gradient(ellipse 68% 48% at 14% 8%,color-mix(in srgb,var(--m3-primary) 24%,transparent),transparent 70%),
-    radial-gradient(ellipse 56% 42% at 88% 18%,color-mix(in srgb,var(--m3-tertiary,var(--m3-primary)) 18%,transparent),transparent 72%),
-    radial-gradient(ellipse 52% 46% at 50% 96%,color-mix(in srgb,var(--m3-primary) 14%,transparent),transparent 70%),
+    radial-gradient(ellipse 68% 48% at 14% 8%,color-mix(in srgb,var(--m3-primary) 22%,transparent),transparent 70%),
+    radial-gradient(ellipse 56% 42% at 88% 18%,color-mix(in srgb,var(--m3-tertiary,var(--m3-primary)) 16%,transparent),transparent 72%),
+    radial-gradient(ellipse 52% 46% at 50% 96%,color-mix(in srgb,var(--m3-primary) 13%,transparent),transparent 70%),
     var(--m3-surface);
 }
 .top{
@@ -947,12 +947,131 @@ html.fs-open .floating-nav-dock .floating-nav-glass{pointer-events:none}
   -webkit-backdrop-filter:none;
   pointer-events:none;
 }
-.brand-glass{pointer-events:auto;box-shadow:0 8px 26px rgba(0,0,0,.22)}
+.brand-glass{
+  pointer-events:auto;
+  height:44px;
+  border-radius:22px;
+  display:inline-flex;
+  align-items:center;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 8px 22px rgba(0,0,0,.22);
+}
 .brand.is-glass{height:100%;padding:0 16px 0 8px;border:0;background:transparent;color:inherit}
+
+/* Zero-WebGL, single-pass GPU-composited CSS Liquid Glass primitive */
+.lg-css-surface{
+  position:relative;
+  overflow:hidden;
+  background:linear-gradient(
+    160deg,
+    rgba(255,255,255,.16) 0%,
+    rgba(255,255,255,.07) 48%,
+    rgba(255,255,255,.11) 100%
+  );
+  border:1px solid rgba(255,255,255,.24);
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,.32),
+    inset 0 -1px 0 rgba(255,255,255,.08),
+    0 8px 22px rgba(0,0,0,.2);
+}
+.lg-css-lens{
+  position:absolute;
+  top:4px;
+  left:4px;
+  bottom:4px;
+  z-index:1;
+  border-radius:999px;
+  pointer-events:none;
+  background:linear-gradient(
+    180deg,
+    rgba(255,255,255,.34) 0%,
+    color-mix(in srgb,var(--m3-primary) 26%,rgba(255,255,255,.14)) 100%
+  );
+  border:1px solid rgba(255,255,255,.34);
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,.52),
+    0 3px 10px rgba(0,0,0,.22);
+  transition:transform 260ms cubic-bezier(.22,1,.36,1);
+  will-change:transform;
+}
+.lg-css-popup{
+  border-radius:26px;
+  padding:18px;
+  background:linear-gradient(
+    155deg,
+    color-mix(in srgb,var(--m3-surface-container-high) 82%,rgba(255,255,255,.1)) 0%,
+    color-mix(in srgb,var(--m3-surface-container-low) 88%,transparent) 100%
+  );
+  border:1px solid rgba(255,255,255,.24);
+  backdrop-filter:blur(12px) saturate(135%);
+  -webkit-backdrop-filter:blur(12px) saturate(135%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 18px 44px rgba(0,0,0,.32);
+}
+
+/* Zero-lag CSS Liquid Glass Range Slider (volume in balanced/lite mode) */
+.lg-css-range{
+  -webkit-appearance:none;
+  appearance:none;
+  width:100%;
+  height:8px;
+  border-radius:999px;
+  background:linear-gradient(
+    90deg,
+    var(--m3-primary) 0%,
+    var(--m3-primary) var(--pct,50%),
+    rgba(255,255,255,.18) var(--pct,50%),
+    rgba(255,255,255,.18) 100%
+  );
+  outline:none;
+  cursor:pointer;
+}
+.lg-css-range::-webkit-slider-thumb{
+  -webkit-appearance:none;
+  appearance:none;
+  width:28px;
+  height:20px;
+  border-radius:999px;
+  background:linear-gradient(180deg,rgba(255,255,255,.94) 0%,rgba(235,235,245,.76) 100%);
+  border:1px solid rgba(255,255,255,.9);
+  box-shadow:inset 0 1px 0 #fff,0 3px 10px rgba(0,0,0,.3);
+  cursor:pointer;
+  transition:transform .14s ease;
+}
+.lg-css-range::-webkit-slider-thumb:active{transform:scale(1.1)}
+.lg-css-range::-moz-range-thumb{
+  width:28px;
+  height:20px;
+  border-radius:999px;
+  background:linear-gradient(180deg,rgba(255,255,255,.94) 0%,rgba(235,235,245,.76) 100%);
+  border:1px solid rgba(255,255,255,.9);
+  box-shadow:inset 0 1px 0 #fff,0 3px 10px rgba(0,0,0,.3);
+  cursor:pointer;
+}
+
+/* Crisp CSS specular wordmark for Lite mode App Downloads hero (0 WebGL) */
+.app-download-lite-wordmark{
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  min-height:112px;
+  margin:4px auto 8px;
+  user-select:none;
+}
+.app-download-lite-wordmark>span{
+  font-family:var(--m3-font-hero,var(--m3-font-display));
+  font-size:clamp(54px,11vw,108px);
+  font-weight:800;
+  letter-spacing:-.045em;
+  line-height:1;
+  background:linear-gradient(180deg,#ffffff 0%,color-mix(in srgb,var(--m3-primary) 58%,#ffffff) 58%,color-mix(in srgb,var(--m3-primary) 88%,#444) 100%);
+  -webkit-background-clip:text;
+  background-clip:text;
+  color:transparent;
+  filter:drop-shadow(0 12px 26px color-mix(in srgb,var(--m3-primary) 26%,transparent));
+}
 
 /* Segmented Liquid Glass Control */
 .liquid-seg-glass{box-shadow:0 8px 22px rgba(0,0,0,.18);flex:0 0 auto}
-.liquid-seg-row{display:flex;align-items:center;width:100%;height:100%;padding:3px;gap:2px}
+.liquid-seg-row{position:relative;z-index:2;display:flex;align-items:center;width:100%;height:100%;padding:3px;gap:2px}
 .liquid-seg-row>button{
   flex:1 1 0;
   min-width:0;
@@ -961,7 +1080,7 @@ html.fs-open .floating-nav-dock .floating-nav-glass{pointer-events:none}
   border-radius:999px;
   background:transparent!important;
   color:inherit;
-  opacity:.72;
+  opacity:.74;
   font-family:var(--m3-font-display);
   font-size:12px;
   font-weight:600;
@@ -970,109 +1089,382 @@ html.fs-open .floating-nav-dock .floating-nav-glass{pointer-events:none}
   cursor:pointer;
   transition:opacity .18s ease;
 }
-.liquid-seg-row>button:hover{opacity:.95}
+.liquid-seg-glass.is-four .liquid-seg-row>button{font-size:11.5px;padding:0 6px}
+.liquid-seg-row>button:hover{opacity:.96}
 .liquid-seg-row>button.active{opacity:1;font-weight:700}
 
-/* Frosted Liquid Glass + M3 Expressive Cards */
+/* Ensure tab text always sits above sliding CSS lens */
+.floating-nav-glass.lg-css-surface{display:flex;align-items:center;border-radius:30px;backdrop-filter:blur(12px) saturate(135%);-webkit-backdrop-filter:blur(12px) saturate(135%)}
+.floating-nav-glass.lg-css-surface .floating-nav-list{position:relative;z-index:2;height:100%}
+.app[data-glass-tier="lite"] .floating-nav-glass.lg-css-surface{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+.filter-tabs.is-glass,.settings-subtabs.is-glass{position:relative;z-index:2}
+.discover-search-glass.lg-css-surface .discover-search-bar.is-glass{position:relative;z-index:2;height:100%}
+.discover-search-glass.lg-css-surface{height:56px;border-radius:36px}
+.liquid-tabs-glass.lg-css-surface{position:relative;overflow:hidden}
+.liquid-tabs-glass.lg-css-surface .filter-tabs.is-glass,
+.liquid-tabs-glass.lg-css-surface .settings-subtabs.is-glass{display:flex;align-items:center;width:100%;height:100%;padding:4px}
+.liquid-tabs-glass.lg-css-surface .filter-tabs.is-glass>button,
+.liquid-tabs-glass.lg-css-surface .settings-subtabs.is-glass>button{flex:1 1 0;min-width:0;height:100%;background:transparent!important;border:0}
+
+/* Zero-blur Specular Liquid Glass Cards (eliminates 15+ heavy GPU blur layers!) */
 .download-card,
 .settings-rail,
 .settings-detail,
 .settings-search,
 .playlist-composer,
-.discover-dropdown,
+.playlist-create,
 .discover-genre-tile,
 .discover-artist-card,
 .genre,
+.empty,
+.discover-empty,
 .empty-state-card{
   background:linear-gradient(
     155deg,
-    color-mix(in srgb,var(--m3-surface-container-high) 56%,transparent) 0%,
-    color-mix(in srgb,var(--m3-surface-container-low) 44%,transparent) 100%
+    color-mix(in srgb,var(--m3-surface-container-high) 86%,rgba(255,255,255,.08)) 0%,
+    color-mix(in srgb,var(--m3-surface-container-low) 92%,transparent) 100%
   );
-  border:1px solid color-mix(in srgb,#ffffff 16%,var(--m3-outline-variant));
-  backdrop-filter:blur(22px) saturate(150%);
-  -webkit-backdrop-filter:blur(22px) saturate(150%);
-  box-shadow:inset 0 1px 0 color-mix(in srgb,#ffffff 16%,transparent),0 10px 30px rgba(0,0,0,.18);
+  border:1px solid color-mix(in srgb,#ffffff 18%,var(--m3-outline-variant));
+  backdrop-filter:none;
+  -webkit-backdrop-filter:none;
+  box-shadow:inset 0 1px 0 color-mix(in srgb,#ffffff 20%,transparent),0 8px 24px rgba(0,0,0,.18);
+}
+.playlist-create input{
+  background:rgba(0,0,0,.22);
+  border-color:rgba(255,255,255,.16);
 }
 .download-card.is-recommended{
   background:linear-gradient(
     145deg,
-    color-mix(in srgb,var(--m3-primary-container) 48%,transparent) 0%,
-    color-mix(in srgb,var(--m3-surface-container) 52%,transparent) 100%
+    color-mix(in srgb,var(--m3-primary-container) 62%,transparent) 0%,
+    color-mix(in srgb,var(--m3-surface-container) 86%,transparent) 100%
   );
-  border-color:color-mix(in srgb,var(--m3-primary) 58%,color-mix(in srgb,#ffffff 26%,transparent));
-  box-shadow:inset 0 1px 0 color-mix(in srgb,#ffffff 24%,transparent),0 14px 36px color-mix(in srgb,var(--m3-primary) 18%,rgba(0,0,0,.22));
+  border-color:color-mix(in srgb,var(--m3-primary) 60%,rgba(255,255,255,.28));
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.26),0 12px 30px color-mix(in srgb,var(--m3-primary) 18%,rgba(0,0,0,.22));
 }
 .download-card:hover,
 .genre:hover,
 .discover-genre-tile:hover,
 .discover-artist-card:hover{
-  border-color:color-mix(in srgb,var(--m3-primary) 42%,color-mix(in srgb,#ffffff 24%,transparent));
+  border-color:color-mix(in srgb,var(--m3-primary) 44%,rgba(255,255,255,.28));
 }
 
-/* Mini Bottom Player — Frosted Liquid Glass Bar */
+/* Light-blur floating chrome overlays ONLY */
+.discover-dropdown,
+.playlist-picker{
+  background:linear-gradient(
+    160deg,
+    color-mix(in srgb,var(--m3-surface-container-high) 84%,rgba(255,255,255,.08)) 0%,
+    color-mix(in srgb,var(--m3-surface-container-low) 90%,transparent) 100%
+  );
+  border:1px solid color-mix(in srgb,#ffffff 20%,var(--m3-outline-variant));
+  backdrop-filter:blur(12px) saturate(135%);
+  -webkit-backdrop-filter:blur(12px) saturate(135%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 14px 36px rgba(0,0,0,.26);
+}
+
+/* Mini Bottom Player — Lightweight Liquid Glass Bar */
 .player{
   background:linear-gradient(
     180deg,
-    color-mix(in srgb,var(--m3-surface-container-high) 58%,transparent) 0%,
-    color-mix(in srgb,var(--m3-surface-container-low) 72%,transparent) 100%
+    color-mix(in srgb,var(--m3-surface-container-high) 76%,rgba(255,255,255,.06)) 0%,
+    color-mix(in srgb,var(--m3-surface-container-low) 88%,transparent) 100%
   );
-  border-top:1px solid color-mix(in srgb,#ffffff 20%,var(--m3-outline-variant));
-  backdrop-filter:blur(26px) saturate(160%);
-  -webkit-backdrop-filter:blur(26px) saturate(160%);
-  box-shadow:inset 0 1px 0 color-mix(in srgb,#ffffff 18%,transparent),0 -10px 32px rgba(0,0,0,.24);
+  border-top:1px solid color-mix(in srgb,#ffffff 22%,var(--m3-outline-variant));
+  backdrop-filter:blur(12px) saturate(135%);
+  -webkit-backdrop-filter:blur(12px) saturate(135%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 -8px 26px rgba(0,0,0,.22);
 }
 
-/* Liquid Glass Tactile Toggle Switch */
+/* Full-tier enhances floating bar blur slightly */
+.app[data-glass-tier="full"] .player,
+.app[data-glass-tier="full"] .discover-dropdown,
+.app[data-glass-tier="full"] .lg-css-popup{
+  backdrop-filter:blur(20px) saturate(150%);
+  -webkit-backdrop-filter:blur(20px) saturate(150%);
+}
+
+/* Lite-tier kills ALL backdrop-filter for maximum FPS on low-end GPUs */
+.app[data-glass-tier="lite"] .player,
+.app[data-glass-tier="lite"] .toast,
+.app[data-glass-tier="lite"] .discover-dropdown,
+.app[data-glass-tier="lite"] .playlist-picker,
+.app[data-glass-tier="lite"] .lg-css-popup{
+  backdrop-filter:none!important;
+  -webkit-backdrop-filter:none!important;
+}
+
+/* Universal Zero-Blur Liquid Glass Finish for ALL Buttons, Selects, Chips & Controls */
+.btn,
+.settings-select,
+.settings-stepper button,
+.settings-preset-btn,
+.settings-mobile-back,
+.discover-removable-chip,
+.recent-terms button,
+.chip-row button,
+.lyrics-retry,
+.onboard-back,
+.native-app-popup-link,
+.playlist-picker-list>button,
+.icon-btn.player-control{
+  background:linear-gradient(
+    180deg,
+    rgba(255,255,255,.15) 0%,
+    rgba(255,255,255,.06) 100%
+  );
+  border:1px solid rgba(255,255,255,.2);
+  color:var(--m3-on-surface);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.26),0 4px 12px rgba(0,0,0,.16);
+  transition:transform .16s cubic-bezier(.22,1,.36,1),background-color .16s ease,border-color .16s ease,box-shadow .16s ease;
+}
+.btn:hover:not(:disabled),
+.settings-select:hover,
+.settings-stepper button:hover,
+.settings-preset-btn:hover,
+.settings-mobile-back:hover,
+.recent-terms button:hover,
+.chip-row button:hover,
+.lyrics-retry:hover,
+.onboard-back:hover,
+.native-app-popup-link:hover,
+.playlist-picker-list>button:not(:disabled):hover,
+.icon-btn.player-control:hover{
+  background:linear-gradient(180deg,rgba(255,255,255,.22) 0%,rgba(255,255,255,.1) 100%);
+  border-color:color-mix(in srgb,var(--m3-primary) 42%,rgba(255,255,255,.32));
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.34),0 6px 16px rgba(0,0,0,.22);
+}
+.btn:active:not(:disabled),
+.settings-stepper button:active,
+.settings-preset-btn:active,
+.settings-mobile-back:active,
+.icon-btn.player-control:active,
+.discover-search-submit:active:not(:disabled),
+.discover-tonal-btn:active:not(:disabled),
+.download-action.is-primary:active,
+.native-app-popup-cta:active,
+.play-btn:active{
+  transform:scale(.95);
+}
+
+/* Accent Liquid Glass Primary CTAs */
+.btn.sync-primary,
+.discover-search-submit,
+.download-action.is-primary,
+.native-app-popup-cta,
+.onboard-next,
+.play-btn,
+.m3-btn--filled{
+  background:linear-gradient(
+    180deg,
+    color-mix(in srgb,var(--m3-primary) 92%,#ffffff 18%) 0%,
+    color-mix(in srgb,var(--m3-primary) 96%,#000000 10%) 100%
+  );
+  border:1px solid color-mix(in srgb,#ffffff 34%,var(--m3-primary));
+  color:var(--m3-on-primary);
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,.46),
+    0 8px 20px color-mix(in srgb,var(--m3-primary) 30%,rgba(0,0,0,.22));
+}
+.btn.sync-primary:hover:not(:disabled),
+.discover-search-submit:hover:not(:disabled),
+.download-action.is-primary:hover,
+.native-app-popup-cta:hover,
+.onboard-next:hover:not(:disabled),
+.play-btn:hover,
+.m3-btn--filled:hover{
+  filter:brightness(1.06);
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,.55),
+    0 10px 24px color-mix(in srgb,var(--m3-primary) 38%,rgba(0,0,0,.24));
+}
+
+/* Tonal & Active Liquid Glass Pills */
+.discover-tonal-btn,
+.settings-preset-btn.active,
+.settings-rail>button.active{
+  background:linear-gradient(
+    180deg,
+    color-mix(in srgb,var(--m3-primary-container) 78%,rgba(255,255,255,.16)) 0%,
+    color-mix(in srgb,var(--m3-secondary-container) 82%,transparent) 100%
+  );
+  border:1px solid color-mix(in srgb,var(--m3-primary) 42%,rgba(255,255,255,.26));
+  color:var(--m3-on-secondary-container);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.32),0 4px 14px rgba(0,0,0,.16);
+}
+.settings-rail>button:hover:not(.active){
+  background:rgba(255,255,255,.08);
+}
+
+/* Danger Liquid Glass Button */
+.btn.danger-btn{
+  background:linear-gradient(180deg,rgba(244,63,94,.26) 0%,rgba(244,63,94,.14) 100%);
+  border:1px solid rgba(244,63,94,.42);
+  color:#fda4af;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 4px 12px rgba(244,63,94,.16);
+}
+.btn.danger-btn:hover:not(:disabled){
+  background:linear-gradient(180deg,rgba(244,63,94,.36) 0%,rgba(244,63,94,.22) 100%);
+  border-color:rgba(244,63,94,.62);
+}
+
+/* Subtle glass pill hover for inline text actions & chip remove */
+.discover-text-action{
+  border:1px solid transparent;
+  transition:background-color .16s ease,border-color .16s ease;
+}
+.discover-text-action:hover{
+  background:color-mix(in srgb,var(--m3-primary) 16%,rgba(255,255,255,.06));
+  border-color:color-mix(in srgb,var(--m3-primary) 28%,rgba(255,255,255,.16));
+}
+.discover-chip-remove:hover{
+  background:rgba(255,255,255,.14);
+}
+
+/* Ensure native select dropdown options stay readable in dark mode */
+.settings-select{
+  border-radius:var(--m3-shape-full);
+  padding:8px 14px;
+  cursor:pointer;
+}
+.settings-select option{
+  background:var(--m3-surface-container-high);
+  color:var(--m3-on-surface);
+}
+.settings-stepper button{
+  border-radius:12px;
+}
+
+/* Liquid Glass Tactile Toggle Switch (zero blur) */
 .toggle{
-  background:color-mix(in srgb,var(--m3-surface-container-highest) 52%,transparent);
-  border:1px solid color-mix(in srgb,#ffffff 18%,var(--m3-outline));
-  backdrop-filter:blur(12px) saturate(140%);
-  -webkit-backdrop-filter:blur(12px) saturate(140%);
+  background:linear-gradient(180deg,rgba(255,255,255,.12) 0%,rgba(255,255,255,.05) 100%);
+  border:1px solid rgba(255,255,255,.22);
+  backdrop-filter:none;
+  -webkit-backdrop-filter:none;
   box-shadow:inset 0 1px 2px rgba(0,0,0,.22);
 }
 .toggle>i{
-  box-shadow:0 2px 6px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.55);
+  box-shadow:0 2px 6px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.65);
 }
 .toggle.on{
-  background:color-mix(in srgb,var(--m3-primary) 82%,transparent);
-  border-color:color-mix(in srgb,#ffffff 28%,var(--m3-primary));
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.3),0 0 14px color-mix(in srgb,var(--m3-primary) 32%,transparent);
+  background:linear-gradient(180deg,color-mix(in srgb,var(--m3-primary) 92%,#ffffff 16%) 0%,var(--m3-primary) 100%);
+  border-color:color-mix(in srgb,#ffffff 34%,var(--m3-primary));
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.36),0 0 12px color-mix(in srgb,var(--m3-primary) 28%,transparent);
 }
 
 /* Floating Glass Toast */
 .toast{
-  background:color-mix(in srgb,var(--m3-inverse-surface) 82%,transparent);
-  backdrop-filter:blur(20px) saturate(150%);
-  -webkit-backdrop-filter:blur(20px) saturate(150%);
-  border:1px solid color-mix(in srgb,#ffffff 18%,transparent);
+  background:color-mix(in srgb,var(--m3-inverse-surface) 88%,transparent);
+  backdrop-filter:blur(12px) saturate(135%);
+  -webkit-backdrop-filter:blur(12px) saturate(135%);
+  border:1px solid rgba(255,255,255,.2);
   border-radius:var(--m3-shape-full);
-  box-shadow:0 12px 32px rgba(0,0,0,.28);
+  box-shadow:0 12px 30px rgba(0,0,0,.28);
 }
 
 /* Light theme specular tuning */
+:root[data-theme="light"] .lg-css-surface{
+  background:linear-gradient(160deg,rgba(255,255,255,.82) 0%,rgba(255,255,255,.58) 100%);
+  border-color:rgba(255,255,255,.92);
+  box-shadow:inset 0 1px 0 #fff,0 6px 18px rgba(0,0,0,.08);
+}
+:root[data-theme="light"] .lg-css-lens{
+  background:linear-gradient(180deg,rgba(255,255,255,.96) 0%,color-mix(in srgb,var(--m3-primary) 18%,rgba(255,255,255,.84)) 100%);
+  border-color:rgba(255,255,255,.95);
+  box-shadow:inset 0 1px 0 #fff,0 2px 8px rgba(0,0,0,.1);
+}
+:root[data-theme="light"] .lg-css-popup{
+  background:linear-gradient(155deg,rgba(255,255,255,.9) 0%,rgba(255,255,255,.78) 100%);
+  border-color:rgba(255,255,255,.94);
+  box-shadow:inset 0 1px 0 #fff,0 16px 40px rgba(0,0,0,.12);
+}
+:root[data-theme="light"] .lg-css-range{
+  background:linear-gradient(
+    90deg,
+    var(--m3-primary) 0%,
+    var(--m3-primary) var(--pct,50%),
+    rgba(0,0,0,.12) var(--pct,50%),
+    rgba(0,0,0,.12) 100%
+  );
+}
 :root[data-theme="light"] .download-card,
 :root[data-theme="light"] .settings-rail,
 :root[data-theme="light"] .settings-detail,
 :root[data-theme="light"] .settings-search,
 :root[data-theme="light"] .playlist-composer,
+:root[data-theme="light"] .playlist-create,
 :root[data-theme="light"] .discover-dropdown,
 :root[data-theme="light"] .discover-genre-tile,
 :root[data-theme="light"] .discover-artist-card,
 :root[data-theme="light"] .genre,
+:root[data-theme="light"] .empty,
+:root[data-theme="light"] .discover-empty,
 :root[data-theme="light"] .empty-state-card{
-  background:linear-gradient(155deg,rgba(255,255,255,.68) 0%,rgba(255,255,255,.46) 100%);
-  border-color:rgba(255,255,255,.78);
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 10px 28px rgba(0,0,0,.07);
+  background:linear-gradient(155deg,rgba(255,255,255,.86) 0%,rgba(255,255,255,.7) 100%);
+  border-color:rgba(255,255,255,.92);
+  box-shadow:inset 0 1px 0 #fff,0 8px 22px rgba(0,0,0,.07);
+}
+:root[data-theme="light"] .playlist-create input{
+  background:rgba(255,255,255,.82);
+  border-color:rgba(0,0,0,.12);
+}
+:root[data-theme="light"] .floating-nav-dock .floating-nav-btn{
+  color:#1c1b1f;
+  opacity:.72;
+}
+:root[data-theme="light"] .floating-nav-dock .floating-nav-btn.is-active{
+  color:#1c1b1f;
+  opacity:1;
+}
+:root[data-theme="light"] .btn,
+:root[data-theme="light"] .settings-select,
+:root[data-theme="light"] .settings-stepper button,
+:root[data-theme="light"] .settings-preset-btn,
+:root[data-theme="light"] .settings-mobile-back,
+:root[data-theme="light"] .discover-removable-chip,
+:root[data-theme="light"] .recent-terms button,
+:root[data-theme="light"] .chip-row button,
+:root[data-theme="light"] .lyrics-retry,
+:root[data-theme="light"] .onboard-back,
+:root[data-theme="light"] .native-app-popup-link,
+:root[data-theme="light"] .playlist-picker-list>button,
+:root[data-theme="light"] .icon-btn.player-control{
+  background:linear-gradient(180deg,rgba(255,255,255,.92) 0%,rgba(244,244,248,.76) 100%);
+  border-color:rgba(0,0,0,.1);
+  color:var(--m3-on-surface);
+  box-shadow:inset 0 1px 0 #fff,0 3px 10px rgba(0,0,0,.06);
+}
+:root[data-theme="light"] .btn.danger-btn{
+  background:linear-gradient(180deg,rgba(244,63,94,.16) 0%,rgba(244,63,94,.08) 100%);
+  border-color:rgba(225,29,72,.3);
+  color:#be123c;
+}
+:root[data-theme="light"] .toggle{
+  background:rgba(0,0,0,.1);
+  border-color:rgba(0,0,0,.12);
 }
 :root[data-theme="light"] .player{
-  background:linear-gradient(180deg,rgba(255,255,255,.72) 0%,rgba(255,255,255,.58) 100%);
-  border-top-color:rgba(255,255,255,.85);
+  background:linear-gradient(180deg,rgba(255,255,255,.86) 0%,rgba(255,255,255,.74) 100%);
+  border-top-color:rgba(255,255,255,.92);
+}
+:root[data-theme="light"] .app-download-lite-wordmark>span{
+  background:linear-gradient(180deg,color-mix(in srgb,var(--m3-primary) 92%,#111) 0%,color-mix(in srgb,var(--m3-primary) 64%,#333) 100%);
+  -webkit-background-clip:text;
+  background-clip:text;
+  color:transparent;
 }
 
 @media(max-width:640px){
   .liquid-seg-glass{max-width:100%}
-  .panel:has(.liquid-seg-glass){flex-wrap:wrap}
+  .panel:has(.liquid-seg-glass){
+    flex-direction:column;
+    align-items:stretch;
+    gap:10px;
+  }
+  .panel:has(.liquid-seg-glass)>.liquid-seg-glass{
+    width:100%!important;
+  }
 }
+
 
 

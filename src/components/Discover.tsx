@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import ArtworkLoader from './ArtworkLoader';
-import GlassSurface, { GlassLens } from './GlassSurface';
+import { SmartGlassLens, SmartGlassSurface } from './SmartGlass';
 import LikeButton from './LikeButton';
 import Magnet from './Magnet';
 import { PauseIcon, PlayIcon } from './PlayerIcons';
@@ -8,6 +8,7 @@ import PosterImage from './PosterImage';
 import { api, hiRes, type ViewProps } from '../shared';
 import { useLocal } from '../store';
 import { fmt, type Artist, type Song } from '../types';
+import { useWebGLChrome, type ResolvedGlassTier } from '../utils/glassPerf';
 import {
   DISCOVER_GENRES,
   addRecentSearchTerm,
@@ -25,6 +26,7 @@ interface DiscoverProps extends ViewProps {
   initialQuery: string;
   onConsumed: () => void;
   saveSearchHistory: boolean;
+  glassTier?: ResolvedGlassTier;
 }
 
 function SearchGlyph() {
@@ -93,6 +95,7 @@ function ArtistPortrait({ artist }: { artist: Artist }) {
 }
 
 export default function Discover(v: DiscoverProps) {
+  const webglChrome = useWebGLChrome(v.glassTier ?? 'balanced');
   const [query, setQuery] = useState('');
   const [committedQuery, setCommittedQuery] = useState('');
   const [suggestions, setSuggestions] = useState<string[]>([]);
@@ -301,7 +304,8 @@ export default function Discover(v: DiscoverProps) {
     <section className="discover-page" aria-label="Discover music">
       {/* Compact M3 Search Shell + Anchored Autocomplete/Recents Overlay */}
       <div className="discover-search-shell" ref={searchShellRef}>
-        <GlassSurface
+        <SmartGlassSurface
+          webgl={webglChrome}
           width="100%"
           height={56}
           borderRadius={36}
@@ -360,7 +364,7 @@ export default function Discover(v: DiscoverProps) {
               {busy ? 'Searching…' : 'Search'}
             </button>
           </form>
-        </GlassSurface>
+        </SmartGlassSurface>
 
         {isDropdownVisible && (
           <div id="discover-search-overlay" className="discover-dropdown" role="region" aria-label="Search suggestions">
@@ -564,7 +568,8 @@ export default function Discover(v: DiscoverProps) {
               )}
             </div>
             <div className="discover-results-actions">
-              <GlassSurface
+              <SmartGlassSurface
+                webgl={webglChrome}
                 width="min(264px, calc(100vw - 84px))"
                 height={44}
                 borderRadius={34}
@@ -600,12 +605,14 @@ export default function Discover(v: DiscoverProps) {
                     </button>
                   ))}
                 </div>
-                <GlassLens
+                <SmartGlassLens
+                  webgl={webglChrome}
                   control="tabs"
+                  count={3}
                   value={filter === 'all' ? 0 : filter === 'songs' ? 1 : 2}
                   onChange={i => setFilter(i === 0 ? 'all' : i === 1 ? 'songs' : 'artists')}
                 />
-              </GlassSurface>
+              </SmartGlassSurface>
               <button type="button" className="discover-text-action" onClick={clearToIdle}>
                 Explore
               </button>

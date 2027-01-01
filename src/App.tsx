@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { Capacitor } from '@capacitor/core';
 import ElasticSlider from './components/ElasticSlider';
 import FloatingNavDock from './components/FloatingNavDock';
-import GlassSurface, { GlassGroup, GlassLens } from './components/GlassSurface';
+import { SmartGlassLens, SmartGlassSurface } from './components/SmartGlass';
 import LikeButton from './components/LikeButton';
 import Magnet from './components/Magnet';
 import PosterImage from './components/PosterImage';
@@ -26,6 +26,7 @@ import {
   extractImmersiveConfig,
 } from './utils/immersiveLyricsConfig';
 import { clearLyricsCache } from './utils/lyricsCache';
+import { resolveGlassTier, useWebGLChrome, useWebGLDock, type ResolvedGlassTier } from './utils/glassPerf';
 import { fmt, type Settings, type Song } from './types';
 
 const ACCENTS = ['#a3a3a3', '#8b5cf6', '#ec4899', '#22d3ee', '#34d399', '#f59e0b', '#f43f5e'];
@@ -48,7 +49,7 @@ export default function App() {
     scheme.addEventListener?.('change', onScheme);
     return () => scheme.removeEventListener?.('change', onScheme);
   }, []);
-  const [settings, setSettings] = useLocal<Settings>('vt:settings', { accent: ACCENTS[0], volume: 70, autoplay: true, theme: 'dark', compactPlayer: false, playerControls: 'liquid', reduceMotion: false, ambientBackground: true, showHomeShelves: true, showGenres: true, showNavLabels: true, lyricsProvider: 'auto', sleepTimer: 'off', skipUnavailable: true, keyboardShortcuts: true, lyricsAutoScroll: true, lyricsSyncOffset: 0, saveListeningHistory: true, keepScreenAwake: false, showRecentlyPlayed: true, lyricsFontSize: 'medium', lyricsAlignment: 'left', amoledBlack: false, highContrast: false, saveSearchHistory: true, resumeQueue: true, ...IMMERSIVE_LYRICS_DEFAULTS_FLAT });
+  const [settings, setSettings] = useLocal<Settings>('vt:settings', { accent: ACCENTS[0], volume: 70, autoplay: true, theme: 'dark', compactPlayer: false, playerControls: 'liquid', glassQuality: 'auto', reduceMotion: false, ambientBackground: true, showHomeShelves: true, showGenres: true, showNavLabels: true, lyricsProvider: 'auto', sleepTimer: 'off', skipUnavailable: true, keyboardShortcuts: true, lyricsAutoScroll: true, lyricsSyncOffset: 0, saveListeningHistory: true, keepScreenAwake: false, showRecentlyPlayed: true, lyricsFontSize: 'medium', lyricsAlignment: 'left', amoledBlack: false, highContrast: false, saveSearchHistory: true, resumeQueue: true, ...IMMERSIVE_LYRICS_DEFAULTS_FLAT });
   const [liked, setLiked] = useLocal<Song[]>('vt:liked', []);
   const [recent, setRecent] = useLocal<Song[]>('vt:recent', []);
   const [playlists, setPlaylists] = useLocal<Playlist[]>('vt:playlists', []);
@@ -160,6 +161,7 @@ export default function App() {
     [player.current?.videoId, theme]
   );
   const immersiveConfig = useMemo(() => extractImmersiveConfig(settings), [settings]);
+  const glassTier = useMemo(() => resolveGlassTier(settings.glassQuality), [settings.glassQuality]);
   useEffect(() => {
     const isAmoled = settings.amoledBlack && theme === 'dark';
     const root = document.documentElement;
@@ -269,31 +271,12 @@ export default function App() {
   const song = player.current;
   const openFs = () => setFullscreenPlayer(true);
 
-  return <div className="app" data-player-layout={settings.compactPlayer ? 'compact' : 'default'} data-reduce-motion={settings.reduceMotion ? 'true' : 'false'} data-ambient={settings.ambientBackground ? 'true' : 'false'}>
+  return <div className="app" data-player-layout={settings.compactPlayer ? 'compact' : 'default'} data-reduce-motion={settings.reduceMotion ? 'true' : 'false'} data-ambient={settings.ambientBackground ? 'true' : 'false'} data-glass-tier={glassTier}>
     {!onboardingDone && <div className="onboarding-overlay"><Onboarding accent={settings.accent} setAccent={value => setPreference('accent', value)} onComplete={() => { localStorage.setItem('vt:onboarding-complete', 'true'); setOnboardingDone(true); }} /></div>}
     <header className="top">
-      <GlassSurface
-        width="auto"
-        height={44}
-        borderRadius={22}
-        tint="auto"
-        tintOpacity={0.28}
-        frost={12}
-        refraction={1}
-        depth={18}
-        dispersion={0.2}
-        shine={1}
-        shadow={0.45}
-        saturation={1.25}
-        brightness={1.06}
-        elasticity={0.9}
-        interactive
-        adaptive
-        intro={false}
-        className="brand-glass"
-      >
+      <div className="brand-glass lg-css-surface" data-glass-css="true">
         <button className="brand is-glass" onClick={() => { setArtistStack([]); if (tab === 0) setHomeRefresh(n => n + 1); else setTab(0); }} aria-label="ValoTune home"><span className="logo"><img className="logo-bloub" src="/valotune-icon.svg" alt="" aria-hidden="true" /></span><span>valo<span className="brand-light">tune</span></span></button>
-      </GlassSurface>
+      </div>
     </header>
     <main className="content" key={activeArtist ? `artist:${activeArtist.artistId || activeArtist.name}` : tab}>
       {activeArtist ? (
@@ -301,10 +284,10 @@ export default function App() {
       ) : (
         <>
           {tab === 0 && <Home {...view} refreshToken={homeRefresh} likedList={liked} recent={recent} reduceMotion={settings.reduceMotion} showHomeShelves={settings.showHomeShelves} showGenres={settings.showGenres} showRecentlyPlayed={settings.showRecentlyPlayed} onExplore={term => { setArtistStack([]); setPendingSearch(term); setTab(2); }} />}
-          {tab === 1 && <Library {...view} likedList={liked} recent={recent} playlists={playlists} setPlaylists={setPlaylists} notify={notify} />}
-          {tab === 2 && <Discover {...view} notify={notify} initialQuery={pendingSearch} onConsumed={() => setPendingSearch('')} saveSearchHistory={settings.saveSearchHistory} />}
-          {tab === 3 && <SettingsView settings={settings} setPreference={setPreference} clear={() => { setLiked([]); setRecent([]); notify('Library cleared.'); }} notifySettingsCleared={() => notify('Search history cleared.')} notify={notify} />}
-          {tab === 4 && showAppMenu && <AppDownloads />}
+          {tab === 1 && <Library {...view} likedList={liked} recent={recent} playlists={playlists} setPlaylists={setPlaylists} notify={notify} glassTier={glassTier} />}
+          {tab === 2 && <Discover {...view} notify={notify} initialQuery={pendingSearch} onConsumed={() => setPendingSearch('')} saveSearchHistory={settings.saveSearchHistory} glassTier={glassTier} />}
+          {tab === 3 && <SettingsView settings={settings} glassTier={glassTier} setPreference={setPreference} clear={() => { setLiked([]); setRecent([]); notify('Library cleared.'); }} notifySettingsCleared={() => notify('Search history cleared.')} notify={notify} />}
+          {tab === 4 && showAppMenu && <AppDownloads glassTier={glassTier} />}
         </>
       )}
     </main>
@@ -343,11 +326,12 @@ export default function App() {
       </div>
       <div className="volume"><VolumeIcon size={20} aria-hidden="true" /><ElasticSlider value={settings.volume} onChange={changeVolume} ariaLabel="Playback volume" /></div>
     </footer>}
-    {fullscreenPlayer && song && <FullscreenPlayer player={player} song={song} liked={likedIds.has(song.videoId)} onLike={() => toggleLike(song)} playlists={playlists} onAddToPlaylist={(playlistId) => { setPlaylists(items => items.map(item => item.id === playlistId && !item.songs.some(track => track.videoId === song.videoId) ? { ...item, songs: [...item.songs, song], updatedAt: new Date().toISOString() } : item)); notify('Added to playlist.'); }} onCreatePlaylist={(name) => { const clean = name.trim().slice(0, 48); if (!clean) return; const created = { id: crypto.randomUUID(), name: clean, songs: [song], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }; setPlaylists(items => [...items, created]); notify(`Created “${clean}” and added the song.`); }} volume={settings.volume} onVolume={changeVolume} provider={settings.lyricsProvider} lyricsAutoScroll={settings.lyricsAutoScroll} lyricsSyncOffset={settings.lyricsSyncOffset} lyricsFontSize={settings.lyricsFontSize} lyricsAlignment={settings.lyricsAlignment} accentColor={activePalette.primary} themeMode={theme} amoled={settings.amoledBlack && theme === 'dark'} playerControls={settings.playerControls} immersiveConfig={immersiveConfig} onOpenArtist={openArtist} onClose={() => setFullscreenPlayer(false)} />}
+    {fullscreenPlayer && song && <FullscreenPlayer player={player} song={song} liked={likedIds.has(song.videoId)} onLike={() => toggleLike(song)} playlists={playlists} onAddToPlaylist={(playlistId) => { setPlaylists(items => items.map(item => item.id === playlistId && !item.songs.some(track => track.videoId === song.videoId) ? { ...item, songs: [...item.songs, song], updatedAt: new Date().toISOString() } : item)); notify('Added to playlist.'); }} onCreatePlaylist={(name) => { const clean = name.trim().slice(0, 48); if (!clean) return; const created = { id: crypto.randomUUID(), name: clean, songs: [song], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }; setPlaylists(items => [...items, created]); notify(`Created “${clean}” and added the song.`); }} volume={settings.volume} onVolume={changeVolume} provider={settings.lyricsProvider} lyricsAutoScroll={settings.lyricsAutoScroll} lyricsSyncOffset={settings.lyricsSyncOffset} lyricsFontSize={settings.lyricsFontSize} lyricsAlignment={settings.lyricsAlignment} accentColor={activePalette.primary} themeMode={theme} amoled={settings.amoledBlack && theme === 'dark'} playerControls={settings.playerControls} glassTier={glassTier} immersiveConfig={immersiveConfig} onOpenArtist={openArtist} onClose={() => setFullscreenPlayer(false)} />}
     <FloatingNavDock
       items={navItems}
       activeIndex={tab}
       showLabels={settings.showNavLabels}
+      useWebGL={useWebGLDock(glassTier)}
       onChange={index => {
         setArtistStack([]);
         if (index === 0 && tab === 0) setHomeRefresh(n => n + 1);
@@ -418,7 +402,8 @@ function Onboarding({ accent, setAccent, onComplete }: { accent: string; setAcce
   </main>;
 }
 
-function Library({ play, toggle, liked, toggleLike, currentId, playing, onOpenArtist, likedList, recent, playlists, setPlaylists, notify }: ViewProps & { likedList: Song[]; recent: Song[]; playlists: Playlist[]; setPlaylists: Dispatch<SetStateAction<Playlist[]>>; notify: (message: string) => void }) {
+function Library({ play, toggle, liked, toggleLike, currentId, playing, onOpenArtist, likedList, recent, playlists, setPlaylists, notify, glassTier }: ViewProps & { likedList: Song[]; recent: Song[]; playlists: Playlist[]; setPlaylists: Dispatch<SetStateAction<Playlist[]>>; notify: (message: string) => void; glassTier: ResolvedGlassTier }) {
+  const webglChrome = useWebGLChrome(glassTier);
   const [mode, setMode] = useState<'playlists' | 'liked' | 'recent'>('playlists');
   const [activePlaylist, setActivePlaylist] = useState<string | null>(null);
   const [newName, setNewName] = useState('');
@@ -456,8 +441,9 @@ function Library({ play, toggle, liked, toggleLike, currentId, playing, onOpenAr
   };
   return <section className="library-page">
     <div className="library-heading"><div><small className="eyebrow">YOUR COLLECTION</small><h1>Library</h1><p>Playlists, liked songs and listening history.</p></div></div>
-    <GlassGroup merge={16} className="library-glass-group">
-      <GlassSurface
+    <div className="library-glass-group">
+      <SmartGlassSurface
+        webgl={webglChrome}
         width="min(420px, calc(100vw - 32px))"
         height={48}
         borderRadius={36}
@@ -484,16 +470,18 @@ function Library({ play, toggle, liked, toggleLike, currentId, playing, onOpenAr
           <button type="button" className={mode === 'liked' ? 'active' : ''} onClick={() => { setMode('liked'); setActivePlaylist(null); }}>Liked songs <span>{likedList.length}</span></button>
           <button type="button" className={mode === 'recent' ? 'active' : ''} onClick={() => { setMode('recent'); setActivePlaylist(null); }}>Recently played <span>{recent.length}</span></button>
         </div>
-        <GlassLens
+        <SmartGlassLens
+          webgl={webglChrome}
           control="tabs"
+          count={3}
           value={mode === 'playlists' ? 0 : mode === 'liked' ? 1 : 2}
           onChange={i => {
             setMode(i === 0 ? 'playlists' : i === 1 ? 'liked' : 'recent');
             setActivePlaylist(null);
           }}
         />
-      </GlassSurface>
-    </GlassGroup>
+      </SmartGlassSurface>
+    </div>
     {mode === 'playlists' && !selected && <>
       <form className="playlist-create" onSubmit={event => { event.preventDefault(); createPlaylist(); }}>
         <input value={newName} onChange={event => setNewName(event.target.value)} maxLength={48} placeholder="Name your new playlist" aria-label="New playlist name" />
@@ -512,7 +500,8 @@ function Library({ play, toggle, liked, toggleLike, currentId, playing, onOpenAr
   </section>;
 }
 
-function SettingsView({ settings, setPreference, clear, notifySettingsCleared, notify }: { settings: Settings; setPreference: <K extends keyof Settings>(field: K, value: Settings[K]) => void; clear: () => void; notifySettingsCleared: () => void; notify: (message: string) => void }) {
+function SettingsView({ settings, glassTier, setPreference, clear, notifySettingsCleared, notify }: { settings: Settings; glassTier: ResolvedGlassTier; setPreference: <K extends keyof Settings>(field: K, value: Settings[K]) => void; clear: () => void; notifySettingsCleared: () => void; notify: (message: string) => void }) {
+  const webglChrome = useWebGLChrome(glassTier);
   const categories = [
     { id: 'appearance', label: 'Appearance', hint: 'Theme, colour and ambience', icon: '◐' },
     { id: 'player', label: 'Player', hint: 'Player layout and controls', icon: '♫' },
@@ -554,7 +543,7 @@ function SettingsView({ settings, setPreference, clear, notifySettingsCleared, n
   const resetPreferences = () => {
     if (!window.confirm('Reset appearance and playback preferences to their defaults?')) return;
     setPreference('accent', ACCENTS[0]); setPreference('volume', 70); setPreference('autoplay', true);
-    setPreference('theme', 'dark'); setPreference('compactPlayer', false); setPreference('playerControls', 'liquid'); setPreference('reduceMotion', false);
+    setPreference('theme', 'dark'); setPreference('compactPlayer', false); setPreference('playerControls', 'liquid'); setPreference('glassQuality', 'auto'); setPreference('reduceMotion', false);
     setPreference('ambientBackground', true); setPreference('showHomeShelves', true); setPreference('showGenres', true);
     setPreference('showNavLabels', true); setPreference('lyricsProvider', 'auto');
     setPreference('sleepTimer', 'off'); setPreference('skipUnavailable', true); setPreference('keyboardShortcuts', true);
@@ -591,26 +580,12 @@ function SettingsView({ settings, setPreference, clear, notifySettingsCleared, n
   const immersiveCfg = extractImmersiveConfig(settings);
   const activePresetId = detectActivePresetId(immersiveCfg);
   const row = (title: string, description: string, control: ReactNode) => <div className="panel" key={title}><div><b>{title}</b><span>{description}</span></div>{control}</div>;
+  const glassQualityOptions = ['auto', 'full', 'balanced', 'lite'] as const;
+  const glassTierLabel = glassTier === 'full' ? 'Full' : glassTier === 'balanced' ? 'Balanced' : 'Lite';
   const groups: Record<CategoryId, ReactNode> = {
     appearance: <>
       {row('Theme', 'Choose dark, light, or follow your device.', (
-        <GlassSurface
-          width={240}
-          height={42}
-          borderRadius={21}
-          tint="auto"
-          tintOpacity={0.32}
-          frost={12}
-          refraction={1}
-          depth={16}
-          dispersion={0.14}
-          shine={0.95}
-          shadow={0.4}
-          saturation={1.2}
-          adaptive
-          intro={false}
-          className="liquid-seg-glass"
-        >
+        <div className="liquid-seg-glass lg-css-surface" data-glass-css="true" style={{ width: 'min(240px, 100%)', height: 42, borderRadius: 21 }}>
           <div className="liquid-seg-row" role="radiogroup" aria-label="Theme">
             {(['dark', 'light', 'system'] as const).map((mode) => (
               <button
@@ -625,35 +600,58 @@ function SettingsView({ settings, setPreference, clear, notifySettingsCleared, n
               </button>
             ))}
           </div>
-          <GlassLens
-            control="segments"
-            value={settings.theme === 'dark' ? 0 : settings.theme === 'light' ? 1 : 2}
-            onChange={(i) => setPreference('theme', i === 0 ? 'dark' : i === 1 ? 'light' : 'system')}
+          <span
+            className="lg-css-lens"
+            aria-hidden="true"
+            style={{
+              width: 'calc((100% - 8px) / 3)',
+              transform: `translate3d(${(settings.theme === 'dark' ? 0 : settings.theme === 'light' ? 1 : 2) * 100}%, 0, 0)`,
+            }}
           />
-        </GlassSurface>
+        </div>
       ))}
+      {row(
+        'Liquid glass quality',
+        settings.glassQuality === 'auto'
+          ? `Auto (${glassTierLabel}) — adapts GPU effects for smoother FPS on your device.`
+          : settings.glassQuality === 'lite'
+            ? 'Zero WebGL & blur — fastest FPS with specular CSS glass everywhere.'
+            : settings.glassQuality === 'balanced'
+              ? 'Smooth 60fps default — live refraction on dock & hero, fast CSS glass on controls.'
+              : 'Full WebGL refraction on dock, search, tabs, and player controls.',
+        (
+          <div className="liquid-seg-glass lg-css-surface is-four" data-glass-css="true" style={{ width: 'min(308px, 100%)', height: 42, borderRadius: 21 }}>
+            <div className="liquid-seg-row" role="radiogroup" aria-label="Liquid glass quality">
+              {glassQualityOptions.map((mode) => (
+                <button
+                  key={mode}
+                  type="button"
+                  role="radio"
+                  aria-checked={settings.glassQuality === mode}
+                  className={settings.glassQuality === mode ? 'active' : ''}
+                  onClick={() => setPreference('glassQuality', mode)}
+                >
+                  {mode === 'auto' ? 'Auto' : mode === 'full' ? 'Full' : mode === 'balanced' ? 'Balanced' : 'Lite'}
+                </button>
+              ))}
+            </div>
+            <span
+              className="lg-css-lens"
+              aria-hidden="true"
+              style={{
+                width: 'calc((100% - 8px) / 4)',
+                transform: `translate3d(${Math.max(0, glassQualityOptions.indexOf(settings.glassQuality)) * 100}%, 0, 0)`,
+              }}
+            />
+          </div>
+        )
+      )}
       {row('Accent colour', 'Used across navigation, highlights, buttons, and playback controls.', <div className="swatches">{ACCENTS.map(color => <button key={color} className={settings.accent === color ? 'on' : ''} style={{ background: color }} onClick={() => setPreference('accent', color)} aria-label={'Accent ' + color} aria-pressed={settings.accent === color} />)}</div>)}
       {toggle('Ambient background', 'Keep the subtle colour wash behind the page.', 'ambientBackground')}{toggle('AMOLED black', 'Use true black surfaces on dark theme to reduce screen power on OLED displays.', 'amoledBlack')}
     </>,
     player: <>
       {row('Fullscreen player controls', 'Switch between translucent Liquid glass controls or solid Material 3 buttons.', (
-        <GlassSurface
-          width={236}
-          height={42}
-          borderRadius={21}
-          tint="auto"
-          tintOpacity={0.32}
-          frost={12}
-          refraction={1}
-          depth={16}
-          dispersion={0.18}
-          shine={0.95}
-          shadow={0.4}
-          saturation={1.25}
-          adaptive
-          intro={false}
-          className="liquid-seg-glass"
-        >
+        <div className="liquid-seg-glass lg-css-surface" data-glass-css="true" style={{ width: 'min(236px, 100%)', height: 42, borderRadius: 21 }}>
           <div className="liquid-seg-row" role="radiogroup" aria-label="Fullscreen player controls">
             <button
               type="button"
@@ -674,12 +672,15 @@ function SettingsView({ settings, setPreference, clear, notifySettingsCleared, n
               Material
             </button>
           </div>
-          <GlassLens
-            control="segments"
-            value={settings.playerControls === 'liquid' ? 0 : 1}
-            onChange={(i) => setPreference('playerControls', i === 0 ? 'liquid' : 'material')}
+          <span
+            className="lg-css-lens"
+            aria-hidden="true"
+            style={{
+              width: 'calc((100% - 8px) / 2)',
+              transform: `translate3d(${(settings.playerControls === 'liquid' ? 0 : 1) * 100}%, 0, 0)`,
+            }}
           />
-        </GlassSurface>
+        </div>
       ))}
       {toggle('Compact player', 'Use a shorter bottom player on larger screens.', 'compactPlayer')}
       {toggle('Keep screen awake', 'Prevent the display from sleeping while music is playing when your browser supports it.', 'keepScreenAwake')}
@@ -691,7 +692,8 @@ function SettingsView({ settings, setPreference, clear, notifySettingsCleared, n
       {toggle('Skip unavailable tracks', 'Automatically move past tracks that YouTube cannot play.', 'skipUnavailable')}
     </>,
     lyrics: <>
-      <GlassSurface
+      <SmartGlassSurface
+        webgl={webglChrome}
         width="min(320px, calc(100vw - 32px))"
         height={48}
         borderRadius={34}
@@ -733,12 +735,14 @@ function SettingsView({ settings, setPreference, clear, notifySettingsCleared, n
             Immersive lyrics
           </button>
         </div>
-        <GlassLens
+        <SmartGlassLens
+          webgl={webglChrome}
           control="tabs"
+          count={2}
           value={lyricsTab === 'normal' ? 0 : 1}
           onChange={i => setLyricsTab(i === 0 ? 'normal' : 'immersive')}
         />
-      </GlassSurface>
+      </SmartGlassSurface>
 
       {lyricsTab === 'normal' ? (
         <div className="settings-subgroup" role="tabpanel" aria-label="Normal lyrics settings">
@@ -809,7 +813,7 @@ function SettingsView({ settings, setPreference, clear, notifySettingsCleared, n
     about: <div className="settings-about"><b>ValoTune</b><p>Ad-free online music player.</p><p>ValoTune uses YouTube Music search and the YouTube player. Playback availability depends on YouTube, regional restrictions, and the track.</p><p>Settings are saved locally in this browser.</p><p>Built by Snappy / Girish.</p></div>,
   };
   const keywords: Record<CategoryId, string> = {
-    appearance: 'theme accent colour ambient background amoled black oled', player: 'compact player fullscreen controls liquid glass material layout keep screen awake display wake lock',
+    appearance: 'theme accent colour ambient background amoled black oled glass quality performance fps lite balanced full auto gpu speed', player: 'compact player fullscreen controls liquid glass material layout keep screen awake display wake lock',
     playback: 'volume autoplay next song sleep timer skip unavailable remember queue position resume', lyrics: 'lyrics source auto lrcmux lrcred binimum betterlyrics unison simpmusic kugou lyricsdb lrclib youtube music zarz liriqo cache ttml word sync offset auto scroll font size alignment normal immersive 3d space zoom perspective depth spacing spread tilt camera speed glide float easing effects glow glitch neon stroke blur monochrome aurora oled vignette cinema presets',
     home: 'music shelves explore mood genres discover recently played', accessibility: 'reduce animations motion high contrast keyboard shortcuts',
     privacy: 'clear library data reset preferences search history privacy', backup: 'backup sync export import',

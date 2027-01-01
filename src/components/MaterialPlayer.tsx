@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import GlassSurface, { GlassLens } from './GlassSurface';
+import { SmartGlassSurface } from './SmartGlass';
 import Magnet from './Magnet';
 import { formatMaterialTime, type MaterialArtType, type MaterialPalette } from './materialPalette';
+import { useWebGLChrome, type ResolvedGlassTier } from '../utils/glassPerf';
 import {
   buildPosterCandidates,
   markPosterFailed,
@@ -738,12 +740,14 @@ function LiquidGlassVolumeSlider({
   onChange,
   onToggleMute,
   colors,
+  webgl,
 }: {
   volume: number;
   isMuted: boolean;
   onChange: (value: number) => void;
   onToggleMute: () => void;
   colors: MaterialPalette;
+  webgl: boolean;
 }) {
   const effectiveVolume = isMuted ? 0 : Math.max(0, Math.min(100, Math.round(volume)));
   const ratio = effectiveVolume / 100;
@@ -765,38 +769,53 @@ function LiquidGlassVolumeSlider({
         )}
       </M3RippleButton>
 
-      <div className="m3p-glass-vol-wrap">
-        <GlassSurface
-          bare
-          width="100%"
-          height={38}
-          borderRadius={19}
-          interactive
-          intro={false}
-          className="m3p-glass-vol-surface"
-        >
-          <div className="m3p-glass-vol-track" aria-hidden="true">
-            <span className="m3p-glass-vol-fill" style={{ width: `${effectiveVolume}%` }} />
-          </div>
-          <GlassLens
-            control="slider"
-            value={ratio}
-            width={34}
-            height={22}
-            inset={3}
-            onChange={(next) => onChange(Math.max(0, Math.min(100, Math.round(next * 100))))}
+      {webgl ? (
+        <div className="m3p-glass-vol-wrap">
+          <GlassSurface
+            bare
+            width="100%"
+            height={38}
+            borderRadius={19}
+            interactive
+            intro={false}
+            className="m3p-glass-vol-surface"
+          >
+            <div className="m3p-glass-vol-track" aria-hidden="true">
+              <span className="m3p-glass-vol-fill" style={{ width: `${effectiveVolume}%` }} />
+            </div>
+            <GlassLens
+              control="slider"
+              value={ratio}
+              width={34}
+              height={22}
+              inset={3}
+              onChange={(next) => onChange(Math.max(0, Math.min(100, Math.round(next * 100))))}
+            />
+          </GlassSurface>
+          <input
+            type="range"
+            min={0}
+            max={100}
+            value={effectiveVolume}
+            onChange={(e) => onChange(Number(e.target.value))}
+            aria-label="Volume"
+            className="m3p-glass-vol-sr"
           />
-        </GlassSurface>
-        <input
-          type="range"
-          min={0}
-          max={100}
-          value={effectiveVolume}
-          onChange={(e) => onChange(Number(e.target.value))}
-          aria-label="Volume"
-          className="m3p-glass-vol-sr"
-        />
-      </div>
+        </div>
+      ) : (
+        <div className="m3p-css-vol-wrap lg-css-surface" data-glass-css="true">
+          <input
+            type="range"
+            min={0}
+            max={100}
+            value={effectiveVolume}
+            onChange={(e) => onChange(Number(e.target.value))}
+            aria-label="Volume"
+            className="lg-css-range"
+            style={{ '--pct': `${effectiveVolume}%` } as React.CSSProperties}
+          />
+        </div>
+      )}
 
       <span className="m3p-vol-pct">{effectiveVolume}%</span>
     </div>
@@ -828,6 +847,7 @@ export interface MaterialPlayerProps {
   onToggleShuffle: () => void;
   onOpenArtist?: () => void;
   controlMode?: 'liquid' | 'material';
+  glassTier?: ResolvedGlassTier;
 }
 
 export default function MaterialPlayer({
@@ -854,7 +874,9 @@ export default function MaterialPlayer({
   onToggleShuffle,
   onOpenArtist,
   controlMode = 'liquid',
+  glassTier = 'balanced',
 }: MaterialPlayerProps) {
+  const webglChrome = useWebGLChrome(glassTier);
   const [playPressed, setPlayPressed] = useState(false);
   const [prevNudge, setPrevNudge] = useState(false);
   const [nextNudge, setNextNudge] = useState(false);
@@ -1033,7 +1055,8 @@ export default function MaterialPlayer({
 
         {/* 3. Primary Controls: Liquid Glass or Material Expressive */}
         {isLiquid ? (
-          <GlassSurface
+          <SmartGlassSurface
+            webgl={webglChrome}
             width="100%"
             height={92}
             borderRadius={46}
@@ -1100,7 +1123,7 @@ export default function MaterialPlayer({
                 <SkipForwardIcon />
               </M3RippleButton>
             </div>
-          </GlassSurface>
+          </SmartGlassSurface>
         ) : (
           <div className="m3p-transport" data-player-controls="material">
             <M3RippleButton
@@ -1150,31 +1173,9 @@ export default function MaterialPlayer({
 
         {/* 4. Secondary Action Controls Row */}
         {isLiquid ? (
-          <GlassSurface
-            width="100%"
-            height={56}
-            borderRadius={28}
-            tint="auto"
-            tintOpacity={0.18}
-            frost={12}
-            refraction={1}
-            depth={18}
-            zoom={1}
-            dispersion={0.14}
-            shine={0.95}
-            lightAngle={0}
-            shadow={0.45}
-            saturation={1.25}
-            brightness={1.06}
-            elasticity={0.85}
-            interactive
-            adaptive
-            followPointer={false}
-            intro={false}
-            className="m3p-actions-glass"
-          >
+          <div className="m3p-actions-glass lg-css-surface" data-glass-css="true">
             <div className="m3p-actions is-liquid">{actionButtons}</div>
-          </GlassSurface>
+          </div>
         ) : (
           <div className="m3p-actions">{actionButtons}</div>
         )}
@@ -1187,6 +1188,7 @@ export default function MaterialPlayer({
             onChange={onVolumeChange}
             onToggleMute={handleToggleMute}
             colors={palette}
+            webgl={webglChrome}
           />
         ) : (
           <ExpressiveVolumeSlider

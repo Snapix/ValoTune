@@ -35,6 +35,7 @@ export interface Settings {
   theme: 'dark' | 'light' | 'system';
   compactPlayer: boolean;
   playerControls: 'liquid' | 'material';
+  glassQuality: 'auto' | 'full' | 'balanced' | 'lite';
   reduceMotion: boolean;
   ambientBackground: boolean;
   showHomeShelves: boolean;

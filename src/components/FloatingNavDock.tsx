@@ -1,4 +1,4 @@
-import GlassSurface, { GlassLens } from './GlassSurface';
+import { SmartGlassLens, SmartGlassSurface } from './SmartGlass';
 
 export interface FloatingNavItem {
   label: string;
@@ -9,6 +9,7 @@ interface FloatingNavDockProps {
   activeIndex: number;
   onChange: (index: number) => void;
   showLabels?: boolean;
+  useWebGL?: boolean;
 }
 
 function DockIcon({ label }: { label: string }) {
@@ -61,6 +62,7 @@ export default function FloatingNavDock({
   activeIndex,
   onChange,
   showLabels = true,
+  useWebGL = true,
 }: FloatingNavDockProps) {
   const dockWidth = showLabels
     ? `min(${Math.max(320, items.length * 90 + 16)}px, calc(100vw - 24px))`
@@ -68,7 +70,8 @@ export default function FloatingNavDock({
 
   return (
     <div className="floating-nav-dock">
-      <GlassSurface
+      <SmartGlassSurface
+        webgl={useWebGL}
         className="floating-nav-glass"
         width={dockWidth}
         height={60}
@@ -109,8 +112,14 @@ export default function FloatingNavDock({
             );
           })}
         </nav>
-        <GlassLens control="tabs" value={activeIndex} onChange={onChange} />
-      </GlassSurface>
+        <SmartGlassLens
+          webgl={useWebGL}
+          control="tabs"
+          value={activeIndex}
+          count={items.length}
+          onChange={onChange}
+        />
+      </SmartGlassSurface>
     </div>
   );
 }

@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from 'react';
-import GlassSurface from './GlassSurface';
 import {
   NATIVE_APP_PROMPT_STORAGE_KEY,
   NATIVE_RELEASES_URL,
@@ -54,28 +53,7 @@ export default function NativeAppPopup({ enabled, hasPlayerBar, onOpenApps }: Na
       aria-live="polite"
       aria-label="ValoTune native app available"
     >
-      <GlassSurface
-        width="100%"
-        height={138}
-        borderRadius={24}
-        tint="auto"
-        tintOpacity={0}
-        frost={14}
-        refraction={1}
-        depth={11}
-        zoom={1}
-        dispersion={0}
-        shine={0.6}
-        lightAngle={0}
-        shadow={0.5}
-        saturation={1}
-        brightness={1}
-        elasticity={1}
-        followPointer={false}
-        intro={false}
-        adaptive
-        className="native-app-popup-glass"
-      >
+      <div className="native-app-popup-glass lg-css-popup">
         <div className="native-app-popup-inner">
           <button
             type="button"
@@ -124,7 +102,7 @@ export default function NativeAppPopup({ enabled, hasPlayerBar, onOpenApps }: Na
             </button>
           </div>
         </div>
-      </GlassSurface>
+      </div>
     </aside>
   );
 }

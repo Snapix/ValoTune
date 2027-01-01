@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import FluidGlass, { type FluidGlassShape } from './FluidGlass';
+import { useWebGLHero, type ResolvedGlassTier } from '../utils/glassPerf';
 import {
   NATIVE_RELEASES_URL,
   detectClientPlatform,
@@ -117,28 +118,39 @@ const PLATFORMS: readonly PlatformShowcaseItem[] = [
   },
 ] as const;
 
-export default function AppDownloads() {
+export default function AppDownloads({ glassTier = 'balanced' }: { glassTier?: ResolvedGlassTier }) {
   const detectedPlatform = useMemo(() => detectClientPlatform(), []);
   const [glassShape, setGlassShape] = useState<FluidGlassShape>('lens');
+  const showFluidGlass = useWebGLHero(glassTier);
 
   return (
     <section className="app-downloads" aria-labelledby="app-downloads-heading">
       <div className="app-download-hero">
-        <div className="app-download-fluid-stage" aria-hidden="true">
-          <FluidGlass
-            text="ValoTune"
-            shape={glassShape}
-            onShapeChange={setGlassShape}
-            size={210}
-            refraction={1}
-            dispersion={0.35}
-            interaction="follow"
-            morphOnClick
-            fontWeight={800}
-            background="transparent"
-          />
-        </div>
-        <small className="eyebrow">NATIVE APPS · CLICK THE GLASS TO MORPH ({glassShape.toUpperCase()})</small>
+        {showFluidGlass ? (
+          <div className="app-download-fluid-stage" aria-hidden="true">
+            <FluidGlass
+              text="ValoTune"
+              shape={glassShape}
+              onShapeChange={setGlassShape}
+              size={210}
+              refraction={1}
+              dispersion={0.35}
+              interaction="follow"
+              morphOnClick
+              fontWeight={800}
+              background="transparent"
+            />
+          </div>
+        ) : (
+          <div className="app-download-lite-wordmark" aria-hidden="true">
+            <span>ValoTune</span>
+          </div>
+        )}
+        <small className="eyebrow">
+          {showFluidGlass
+            ? `NATIVE APPS · CLICK THE GLASS TO MORPH (${glassShape.toUpperCase()})`
+            : 'NATIVE APPS'}
+        </small>
         <h1 id="app-downloads-heading" className="page-heading">
           Enjoy ValoTune <em>natively.</em>
         </h1>

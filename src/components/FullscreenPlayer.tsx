@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import GlassSurface, { GlassGroup, GlassLens } from './GlassSurface';
 import MaterialPlayer from './MaterialPlayer';
 import { paletteToCssVars, pickMaterialPalette } from './materialPalette';
 import LyricsPanel, { useLyricsState } from './Lyrics';
@@ -42,7 +43,7 @@ export default function FullscreenPlayer({
   accentColor,
   themeMode = 'dark',
   amoled = false,
-  playerControls = 'sling',
+  playerControls = 'liquid',
   immersiveConfig,
   requestedView,
   requestedViewSeq,
@@ -155,6 +156,7 @@ export default function FullscreenPlayer({
     <section
       className="m3p-shell"
       data-view={view}
+      data-control-mode={playerControls}
       style={paletteVars}
       role="dialog"
       aria-modal="true"
@@ -163,21 +165,66 @@ export default function FullscreenPlayer({
       <div className="m3p-ambient" aria-hidden="true" />
 
       <header className="m3p-top">
-        <button ref={closeBtn} className="m3p-close" onClick={close} aria-label="Minimize player">
-          <CloseIcon size={20} />
-          <span>Minimize</span>
-        </button>
-        <div className="m3p-tabs" role="tablist" aria-label="Player view">
-          <button role="tab" aria-selected={view === 'player'} className={view === 'player' ? 'active' : ''} onClick={() => setView('player')}>
-            Player
-          </button>
-          <button role="tab" aria-selected={view === 'lyrics'} className={view === 'lyrics' ? 'active' : ''} onClick={() => setView('lyrics')}>
-            Lyrics
-          </button>
-          <button role="tab" aria-selected={false} onClick={() => setView('kinetic')}>
-            3D Lyrics
-          </button>
-        </div>
+        <GlassGroup
+          merge={16}
+          frost={12}
+          refraction={1}
+          depth={18}
+          dispersion={0.22}
+          saturation={1.25}
+          brightness={1.06}
+          shine={1}
+          shadow={0.5}
+          className="m3p-top-glass-group"
+        >
+          <GlassSurface
+            width="auto"
+            height={42}
+            borderRadius={21}
+            tint="auto"
+            tintOpacity={0.24}
+            elasticity={0.9}
+            interactive
+            adaptive
+            intro={false}
+            className="m3p-close-glass"
+          >
+            <button ref={closeBtn} className="m3p-close is-glass" onClick={close} aria-label="Minimize player">
+              <CloseIcon size={18} />
+              <span>Minimize</span>
+            </button>
+          </GlassSurface>
+
+          <GlassSurface
+            width="auto"
+            height={42}
+            borderRadius={21}
+            tint="auto"
+            tintOpacity={0.28}
+            elasticity={0.9}
+            interactive
+            adaptive
+            intro={false}
+            className="m3p-tabs-glass"
+          >
+            <div className="m3p-tabs is-glass" role="tablist" aria-label="Player view">
+              <button role="tab" aria-selected={view === 'player'} className={view === 'player' ? 'active' : ''} onClick={() => setView('player')}>
+                Player
+              </button>
+              <button role="tab" aria-selected={view === 'lyrics'} className={view === 'lyrics' ? 'active' : ''} onClick={() => setView('lyrics')}>
+                Lyrics
+              </button>
+              <button role="tab" aria-selected={false} onClick={() => setView('kinetic')}>
+                3D Lyrics
+              </button>
+            </div>
+            <GlassLens
+              control="tabs"
+              value={view === 'player' ? 0 : view === 'lyrics' ? 1 : 2}
+              onChange={(i) => setView(i === 0 ? 'player' : i === 1 ? 'lyrics' : 'kinetic')}
+            />
+          </GlassSurface>
+        </GlassGroup>
       </header>
 
       <div className="m3p-stage">

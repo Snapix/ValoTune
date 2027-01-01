@@ -1,18 +1,6 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { HugeiconsIcon } from '@hugeicons/react';
-import {
-  ArrowDown02Icon,
-  ArrowLeft02Icon,
-  ArrowRight02Icon,
-  ArrowUp02Icon,
-  NextIcon,
-  PreviousIcon,
-  VolumeMinusIcon,
-  VolumeUpIcon,
-} from '@hugeicons/core-free-icons';
+import GlassSurface, { GlassLens } from './GlassSurface';
 import Magnet from './Magnet';
-import SlingButton, { type SlingAimState, type SlingDirection, type SlingSendPayload } from './SlingButton';
-import { stepSlingVolume } from './slingMath';
 import { formatMaterialTime, type MaterialArtType, type MaterialPalette } from './materialPalette';
 import {
   buildPosterCandidates,
@@ -743,7 +731,79 @@ function ExpressiveVolumeSlider({
   );
 }
 
-/* ── Main Exported Material 3 Expressive Player Card ── */
+/* ── Liquid Glass Volume Slider (GlassSurface + GlassLens control="slider") ── */
+function LiquidGlassVolumeSlider({
+  volume,
+  isMuted,
+  onChange,
+  onToggleMute,
+  colors,
+}: {
+  volume: number;
+  isMuted: boolean;
+  onChange: (value: number) => void;
+  onToggleMute: () => void;
+  colors: MaterialPalette;
+}) {
+  const effectiveVolume = isMuted ? 0 : Math.max(0, Math.min(100, Math.round(volume)));
+  const ratio = effectiveVolume / 100;
+
+  return (
+    <div className="m3p-vol-bar is-liquid">
+      <M3RippleButton
+        onClick={onToggleMute}
+        ariaLabel={effectiveVolume === 0 ? 'Unmute' : 'Mute'}
+        className="m3p-vol-btn m3p-spring"
+        style={{ color: effectiveVolume === 0 ? colors.onSurfaceVariant : colors.primary }}
+      >
+        {effectiveVolume === 0 ? (
+          <VolumeXIcon />
+        ) : effectiveVolume < 50 ? (
+          <Volume1Icon />
+        ) : (
+          <Volume2Icon />
+        )}
+      </M3RippleButton>
+
+      <div className="m3p-glass-vol-wrap">
+        <GlassSurface
+          bare
+          width="100%"
+          height={38}
+          borderRadius={19}
+          interactive
+          intro={false}
+          className="m3p-glass-vol-surface"
+        >
+          <div className="m3p-glass-vol-track" aria-hidden="true">
+            <span className="m3p-glass-vol-fill" style={{ width: `${effectiveVolume}%` }} />
+          </div>
+          <GlassLens
+            control="slider"
+            value={ratio}
+            width={34}
+            height={22}
+            inset={3}
+            onChange={(next) => onChange(Math.max(0, Math.min(100, Math.round(next * 100))))}
+          />
+        </GlassSurface>
+        <input
+          type="range"
+          min={0}
+          max={100}
+          value={effectiveVolume}
+          onChange={(e) => onChange(Number(e.target.value))}
+          aria-label="Volume"
+          className="m3p-glass-vol-sr"
+        />
+      </div>
+
+      <span className="m3p-vol-pct">{effectiveVolume}%</span>
+    </div>
+  );
+}
+
+/* ── Main Exported Material 3 Expressive + Liquid Glass Player Card ── */
 export interface MaterialPlayerProps {
   videoId: string;
   title: string;
@@ -767,7 +827,7 @@ export interface MaterialPlayerProps {
   onOpenPlaylist: () => void;
   onToggleShuffle: () => void;
   onOpenArtist?: () => void;
-  controlMode?: 'sling' | 'material';
+  controlMode?: 'liquid' | 'material';
 }
 
 export default function MaterialPlayer({
@@ -793,17 +853,14 @@ export default function MaterialPlayer({
   onOpenPlaylist,
   onToggleShuffle,
   onOpenArtist,
-  controlMode = 'sling',
+  controlMode = 'liquid',
 }: MaterialPlayerProps) {
   const [playPressed, setPlayPressed] = useState(false);
   const [prevNudge, setPrevNudge] = useState(false);
   const [nextNudge, setNextNudge] = useState(false);
   const [heartBurst, setHeartBurst] = useState(false);
-  const [cuePop, setCuePop] = useState<{ dir: SlingDirection; seq: number } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
-  const [slingAim, setSlingAim] = useState<SlingAimState | null>(null);
   const toastTimerRef = useRef<number | undefined>(undefined);
-  const cuePopTimerRef = useRef<number | undefined>(undefined);
   const lastAudibleRef = useRef(volume > 0 ? volume : 70);
 
   useEffect(() => {
@@ -813,7 +870,6 @@ export default function MaterialPlayer({
   useEffect(() => {
     return () => {
       window.clearTimeout(toastTimerRef.current);
-      window.clearTimeout(cuePopTimerRef.current);
     };
   }, []);
 
@@ -821,13 +877,6 @@ export default function MaterialPlayer({
     window.clearTimeout(toastTimerRef.current);
     setToast(message);
     toastTimerRef.current = window.setTimeout(() => setToast(null), 2200);
-  }, []);
-
-  const triggerCuePop = useCallback((dir: SlingDirection) => {
-    if (dir === 'none') return;
-    window.clearTimeout(cuePopTimerRef.current);
-    setCuePop({ dir, seq: Date.now() + Math.random() });
-    cuePopTimerRef.current = window.setTimeout(() => setCuePop(null), 480);
   }, []);
 
   const handlePrev = () => {
@@ -878,43 +927,6 @@ export default function MaterialPlayer({
     }
   };
 
-  const handleSlingSend = useCallback(
-    (payload: SlingSendPayload) => {
-      if (payload.kind === 'tap') {
-        onTogglePlay();
-        return;
-      }
-      triggerCuePop(payload.direction);
-      if (payload.direction === 'left') {
-        onPrev();
-        showToast('Previous track');
-      } else if (payload.direction === 'right') {
-        onNext();
-        showToast('Next track');
-      } else if (payload.direction === 'up') {
-        const nextVol = stepSlingVolume(volume, 'up');
-        onVolumeChange(nextVol);
-        showToast(`Volume ${nextVol}%`);
-      } else if (payload.direction === 'down') {
-        const nextVol = stepSlingVolume(volume, 'down');
-        onVolumeChange(nextVol);
-        showToast(`Volume ${nextVol}%`);
-      }
-    },
-    [onNext, onPrev, onTogglePlay, onVolumeChange, showToast, triggerCuePop, volume]
-  );
-
-  const slingAimDir = slingAim && slingAim.direction !== 'none' ? slingAim.direction : null;
-  const slingArmed = Boolean(slingAim?.armed);
-
-  const slingPadIcon = (() => {
-    if (slingAimDir === 'left') return <HugeiconsIcon icon={ArrowLeft02Icon} size={30} strokeWidth={2.3} />;
-    if (slingAimDir === 'right') return <HugeiconsIcon icon={ArrowRight02Icon} size={30} strokeWidth={2.3} />;
-    if (slingAimDir === 'up') return <HugeiconsIcon icon={ArrowUp02Icon} size={30} strokeWidth={2.3} />;
-    if (slingAimDir === 'down') return <HugeiconsIcon icon={ArrowDown02Icon} size={30} strokeWidth={2.3} />;
-    return isPlaying ? <PauseIcon /> : <PlayIcon />;
-  })();
-
   const playButtonRadius = playPressed
     ? isPlaying
       ? '20px'
@@ -923,14 +935,68 @@ export default function MaterialPlayer({
       ? '26px'
       : '9999px';
   const playButtonWidth = isPlaying ? '92px' : '78px';
+  const isLiquid = controlMode === 'liquid';
+
+  const actionButtons = (
+    <>
+      <div className="m3p-action-wrap">
+        <M3RippleButton
+          onClick={handleShuffle}
+          ariaLabel="Toggle shuffle"
+          ariaPressed={isShuffled}
+          title="Shuffle"
+          className={`m3p-action-btn m3p-spring${isShuffled ? ' is-active' : ''}`}
+        >
+          <ShuffleIcon />
+        </M3RippleButton>
+      </div>
+
+      <div className="m3p-action-wrap m3p-like-wrap">
+        {heartBurst && <span className="m3p-burst-ring" aria-hidden="true" />}
+        <M3RippleButton
+          onClick={handleLike}
+          ariaLabel={isLiked ? 'Unlike track' : 'Like track'}
+          ariaPressed={isLiked}
+          title={isLiked ? 'Liked' : 'Like'}
+          className={`m3p-action-btn m3p-spring${isLiked ? ' is-liked' : ''}`}
+        >
+          <span className={heartBurst ? 'm3p-heart-pop' : undefined} style={{ display: 'inline-flex' }}>
+            <HeartIcon filled={isLiked} />
+          </span>
+        </M3RippleButton>
+      </div>
+
+      <div className="m3p-action-wrap">
+        <M3RippleButton
+          onClick={handlePlaylist}
+          ariaLabel={isInPlaylist ? 'Add or manage playlists' : 'Add to playlist'}
+          title={isInPlaylist ? 'In playlist' : 'Add to playlist'}
+          className={`m3p-action-btn m3p-spring${isInPlaylist ? ' is-saved' : ''}`}
+        >
+          {isInPlaylist ? <ListCheckIcon /> : <ListPlusIcon />}
+        </M3RippleButton>
+      </div>
+
+      <div className="m3p-action-wrap">
+        <M3RippleButton
+          onClick={handleShare}
+          ariaLabel="Share track"
+          title="Share"
+          className="m3p-action-btn m3p-spring"
+        >
+          <ShareIcon />
+        </M3RippleButton>
+      </div>
+    </>
+  );
 
   return (
     <>
       <div
-        className="m3p-card"
+        className={`m3p-card${isLiquid ? ' is-liquid' : ' is-material'}`}
         data-material-player="true"
         data-palette={palette.id}
-        data-has-sling={controlMode === 'sling' ? 'true' : undefined}
+        data-player-controls={controlMode}
       >
         {/* 1. Album Artwork + Title & Artist */}
         <div className="m3p-hero">
@@ -965,65 +1031,76 @@ export default function MaterialPlayer({
           colors={palette}
         />
 
-        {/* 3. Primary Controls: Slingshot (default) or Material transport buttons */}
-        {controlMode === 'sling' ? (
-          <div className="m3p-sling-section" data-player-controls="sling" data-aiming={slingAimDir ? 'true' : undefined}>
-            <div className="m3p-sling-deck" role="group" aria-label="Slingshot playback controls">
-              <span
-                className={`m3p-sling-cue m3p-sling-cue-up${slingAimDir === 'up' ? ' is-aim' : ''}${slingAimDir === 'up' && slingArmed ? ' is-armed' : ''}${cuePop?.dir === 'up' ? ' is-fired' : ''}`}
-                aria-hidden="true"
+        {/* 3. Primary Controls: Liquid Glass or Material Expressive */}
+        {isLiquid ? (
+          <GlassSurface
+            width="100%"
+            height={92}
+            borderRadius={46}
+            tint="auto"
+            tintOpacity={0.2}
+            frost={14}
+            refraction={1}
+            depth={22}
+            zoom={1}
+            dispersion={0.22}
+            shine={1}
+            lightAngle={0}
+            shadow={0.55}
+            saturation={1.3}
+            brightness={1.08}
+            elasticity={0.95}
+            interactive
+            adaptive
+            followPointer={false}
+            intro={false}
+            className="m3p-transport-glass"
+          >
+            <div className="m3p-transport is-liquid" data-player-controls="liquid">
+              <M3RippleButton
+                onClick={handlePrev}
+                ariaLabel="Previous track"
+                className="m3p-skip-btn is-liquid m3p-spring"
+                style={{
+                  borderRadius: prevNudge ? '18px' : '9999px',
+                  transform: prevNudge ? 'translateX(-5px) scale(0.94)' : 'translateX(0) scale(1)',
+                }}
               >
-                <HugeiconsIcon icon={VolumeUpIcon} size={15} strokeWidth={2.2} />
-              </span>
+                <SkipBackIcon />
+              </M3RippleButton>
 
-              <div className="m3p-sling-mid">
-                <span
-                  className={`m3p-sling-cue m3p-sling-cue-left${slingAimDir === 'left' ? ' is-aim' : ''}${slingAimDir === 'left' && slingArmed ? ' is-armed' : ''}${cuePop?.dir === 'left' ? ' is-fired' : ''}`}
-                  aria-hidden="true"
+              <Magnet padding={48} magnetStrength={5} maxOffset={6}>
+                <M3RippleButton
+                  onClick={onTogglePlay}
+                  onPointerDown={() => setPlayPressed(true)}
+                  onPointerUp={() => setPlayPressed(false)}
+                  onPointerLeave={() => setPlayPressed(false)}
+                  ariaLabel={isPlaying ? 'Pause' : 'Play'}
+                  rippleColor="currentColor"
+                  className="m3p-play-btn is-liquid m3p-spring"
+                  style={{
+                    width: playButtonWidth,
+                    borderRadius: playButtonRadius,
+                    transform: playPressed ? 'scale(0.91)' : 'scale(1)',
+                  }}
                 >
-                  <HugeiconsIcon icon={PreviousIcon} size={15} strokeWidth={2.2} />
-                </span>
+                  {isPlaying ? <PauseIcon /> : <PlayIcon />}
+                </M3RippleButton>
+              </Magnet>
 
-                <SlingButton
-                  onSend={handleSlingSend}
-                  onAimChange={setSlingAim}
-                  padColor="var(--m3-primary)"
-                  iconColor="var(--m3-on-primary)"
-                  accentColor="var(--m3-primary)"
-                  wellColor="var(--m3-surface-container-high)"
-                  bandColor="var(--m3-outline)"
-                  size={66}
-                  strokeWidth={3}
-                  armAt={32}
-                  maxPull={64}
-                  launchSpeed={2200}
-                  recoil={0.22}
-                  flight={72}
-                  particles={4}
-                  spread={50}
-                  axis="any"
-                  tapSends
-                  ariaLabel={`${isPlaying ? 'Pause' : 'Play'} — pull left for previous, right for next, up for volume up, down for volume down`}
-                >
-                  {slingPadIcon}
-                </SlingButton>
-
-                <span
-                  className={`m3p-sling-cue m3p-sling-cue-right${slingAimDir === 'right' ? ' is-aim' : ''}${slingAimDir === 'right' && slingArmed ? ' is-armed' : ''}${cuePop?.dir === 'right' ? ' is-fired' : ''}`}
-                  aria-hidden="true"
-                >
-                  <HugeiconsIcon icon={NextIcon} size={15} strokeWidth={2.2} />
-                </span>
-              </div>
-
-              <span
-                className={`m3p-sling-cue m3p-sling-cue-down${slingAimDir === 'down' ? ' is-aim' : ''}${slingAimDir === 'down' && slingArmed ? ' is-armed' : ''}${cuePop?.dir === 'down' ? ' is-fired' : ''}`}
-                aria-hidden="true"
+              <M3RippleButton
+                onClick={handleNext}
+                ariaLabel="Next track"
+                className="m3p-skip-btn is-liquid m3p-spring"
+                style={{
+                  borderRadius: nextNudge ? '18px' : '9999px',
+                  transform: nextNudge ? 'translateX(5px) scale(0.94)' : 'translateX(0) scale(1)',
+                }}
               >
-                <HugeiconsIcon icon={VolumeMinusIcon} size={15} strokeWidth={2.2} />
-              </span>
+                <SkipForwardIcon />
+              </M3RippleButton>
             </div>
-          </div>
+          </GlassSurface>
         ) : (
           <div className="m3p-transport" data-player-controls="material">
             <M3RippleButton
@@ -1072,59 +1149,46 @@ export default function MaterialPlayer({
         )}
 
         {/* 4. Secondary Action Controls Row */}
-        <div className="m3p-actions">
-          <div className="m3p-action-wrap">
-            <M3RippleButton
-              onClick={handleShuffle}
-              ariaLabel="Toggle shuffle"
-              ariaPressed={isShuffled}
-              title="Shuffle"
-              className={`m3p-action-btn m3p-spring${isShuffled ? ' is-active' : ''}`}
-            >
-              <ShuffleIcon />
-            </M3RippleButton>
-          </div>
+        {isLiquid ? (
+          <GlassSurface
+            width="100%"
+            height={56}
+            borderRadius={28}
+            tint="auto"
+            tintOpacity={0.18}
+            frost={12}
+            refraction={1}
+            depth={18}
+            zoom={1}
+            dispersion={0.14}
+            shine={0.95}
+            lightAngle={0}
+            shadow={0.45}
+            saturation={1.25}
+            brightness={1.06}
+            elasticity={0.85}
+            interactive
+            adaptive
+            followPointer={false}
+            intro={false}
+            className="m3p-actions-glass"
+          >
+            <div className="m3p-actions is-liquid">{actionButtons}</div>
+          </GlassSurface>
+        ) : (
+          <div className="m3p-actions">{actionButtons}</div>
+        )}
 
-          <div className="m3p-action-wrap m3p-like-wrap">
-            {heartBurst && <span className="m3p-burst-ring" aria-hidden="true" />}
-            <M3RippleButton
-              onClick={handleLike}
-              ariaLabel={isLiked ? 'Unlike track' : 'Like track'}
-              ariaPressed={isLiked}
-              title={isLiked ? 'Liked' : 'Like'}
-              className={`m3p-action-btn m3p-spring${isLiked ? ' is-liked' : ''}`}
-            >
-              <span className={heartBurst ? 'm3p-heart-pop' : undefined} style={{ display: 'inline-flex' }}>
-                <HeartIcon filled={isLiked} />
-              </span>
-            </M3RippleButton>
-          </div>
-
-          <div className="m3p-action-wrap">
-            <M3RippleButton
-              onClick={handlePlaylist}
-              ariaLabel={isInPlaylist ? 'Add or manage playlists' : 'Add to playlist'}
-              title={isInPlaylist ? 'In playlist' : 'Add to playlist'}
-              className={`m3p-action-btn m3p-spring${isInPlaylist ? ' is-saved' : ''}`}
-            >
-              {isInPlaylist ? <ListCheckIcon /> : <ListPlusIcon />}
-            </M3RippleButton>
-          </div>
-
-          <div className="m3p-action-wrap">
-            <M3RippleButton
-              onClick={handleShare}
-              ariaLabel="Share track"
-              title="Share"
-              className="m3p-action-btn m3p-spring"
-            >
-              <ShareIcon />
-            </M3RippleButton>
-          </div>
-        </div>
-
-        {/* 5. Expressive Volume Slider Row (Material mode only) */}
-        {controlMode === 'material' && (
+        {/* 5. Volume Slider Row */}
+        {isLiquid ? (
+          <LiquidGlassVolumeSlider
+            volume={volume}
+            isMuted={volume === 0}
+            onChange={onVolumeChange}
+            onToggleMute={handleToggleMute}
+            colors={palette}
+          />
+        ) : (
           <ExpressiveVolumeSlider
             volume={volume}
             isMuted={volume === 0}

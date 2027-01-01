@@ -11,7 +11,6 @@ const RIPPLE_SELECTOR = [
   '.m3p-close',
   '.m3p-tabs button',
   '.onboard-actions button',
-  '.onboard-buddy-actions button',
   '.download-action',
   '.settings-mobile-back',
   '.settings-stepper button',
@@ -25,11 +24,6 @@ const RIPPLE_SELECTOR = [
   '.discover-dropdown-row',
   '.discover-genre-tile',
   '.discover-artist-card',
-  '.valo-mini-btn',
-  '.valo-confirm-btn',
-  '.assistant-prompt-btn',
-  '.assistant-category-tabs button',
-  '.assistant-catalog-item',
 ].join(',');
 
 /**

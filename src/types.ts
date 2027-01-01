@@ -34,7 +34,7 @@ export interface Settings {
   autoplay: boolean;
   theme: 'dark' | 'light' | 'system';
   compactPlayer: boolean;
-  playerControls: 'sling' | 'material';
+  playerControls: 'liquid' | 'material';
   reduceMotion: boolean;
   ambientBackground: boolean;
   showHomeShelves: boolean;
@@ -68,14 +68,6 @@ export interface Settings {
   highContrast: boolean;
   saveSearchHistory: boolean;
   resumeQueue: boolean;
-  buddyEnabled: boolean;
-  valoOrbVisible: boolean;
-  valoWakeMode: 'both' | 'val' | 'valo';
-  valoWakeChime: boolean;
-  valoVoiceReply: boolean;
-  valoListenTimeout: 6 | 10 | 15;
-  valoLanguage: string;
-  valoConfirmUnclear: boolean;
   // Immersive 3D space lyrics settings
   kl3dZoom: number;
   kl3dPerspective: number;

@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
+import GlassSurface from './GlassSurface';
 import {
   NATIVE_APP_PROMPT_STORAGE_KEY,
+  NATIVE_RELEASES_URL,
   detectClientPlatform,
   getRecommendedDownload,
 } from '../utils/platformDetect';
@@ -52,68 +54,77 @@ export default function NativeAppPopup({ enabled, hasPlayerBar, onOpenApps }: Na
       aria-live="polite"
       aria-label="ValoTune native app available"
     >
-      <button
-        type="button"
-        className="native-app-popup-close"
-        onClick={dismiss}
-        aria-label="Dismiss native app notice"
+      <GlassSurface
+        width="100%"
+        height={138}
+        borderRadius={24}
+        tint="auto"
+        tintOpacity={0}
+        frost={14}
+        refraction={1}
+        depth={11}
+        zoom={1}
+        dispersion={0}
+        shine={0.6}
+        lightAngle={0}
+        shadow={0.5}
+        saturation={1}
+        brightness={1}
+        elasticity={1}
+        followPointer={false}
+        intro={false}
+        adaptive
+        className="native-app-popup-glass"
       >
-        ×
-      </button>
+        <div className="native-app-popup-inner">
+          <button
+            type="button"
+            className="native-app-popup-close"
+            onClick={dismiss}
+            aria-label="Dismiss native app notice"
+          >
+            ×
+          </button>
 
-      <div className="native-app-popup-body">
-        <div className="native-app-popup-icon">
-          <PlatformIcon id={recommended ? recommended.id : 'other'} size={20} />
+          <div className="native-app-popup-body">
+            <div className="native-app-popup-icon">
+              <PlatformIcon id={recommended ? recommended.id : 'other'} size={20} />
+            </div>
+          <div className="native-app-popup-copy">
+            <strong>
+              {recommended
+                ? `ValoTune for ${recommended.shortName} is live`
+                : 'ValoTune native apps are live'}
+            </strong>
+            <p>
+              Available for Android, Android TV, Android Auto, Windows, and Linux.
+            </p>
+          </div>
         </div>
-        <div className="native-app-popup-copy">
-          <strong>
-            {recommended
-              ? `ValoTune for ${recommended.shortName} is live`
-              : 'ValoTune native apps are live'}
-          </strong>
-          <p>
-            {recommended
-              ? `Install the native app for a smoother experience on your device.`
-              : 'Available for Android, Android TV, Windows, and Linux.'}
-          </p>
-        </div>
-      </div>
 
-      <div className="native-app-popup-actions">
-        {recommended ? (
+        <div className="native-app-popup-actions">
           <a
             className="native-app-popup-cta"
-            href={recommended.url}
+            href={NATIVE_RELEASES_URL}
             target="_blank"
             rel="noreferrer"
             onClick={dismiss}
           >
-            <span>{recommended.actionLabel}</span>
-            <span aria-hidden="true">↓</span>
+            <span>GitHub Releases</span>
+            <span aria-hidden="true">↗</span>
           </a>
-        ) : (
-          <button
-            type="button"
-            className="native-app-popup-cta"
-            onClick={() => {
-              dismiss();
-              onOpenApps();
-            }}
-          >
-            <span>Choose platform</span>
-            <span aria-hidden="true">→</span>
-          </button>
-        )}
-        <button
-          type="button"
-          className="native-app-popup-link"
-          onClick={() => {
-            onOpenApps();
-          }}
-        >
-          All apps
-        </button>
-      </div>
+            <button
+              type="button"
+              className="native-app-popup-link"
+              onClick={() => {
+                onOpenApps();
+              }}
+            >
+              All apps
+            </button>
+          </div>
+        </div>
+      </GlassSurface>
     </aside>
   );
 }

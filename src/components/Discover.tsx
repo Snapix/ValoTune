@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import ArtworkLoader from './ArtworkLoader';
+import GlassSurface, { GlassLens } from './GlassSurface';
 import LikeButton from './LikeButton';
 import Magnet from './Magnet';
 import { PauseIcon, PlayIcon } from './PlayerIcons';
@@ -300,43 +301,66 @@ export default function Discover(v: DiscoverProps) {
     <section className="discover-page" aria-label="Discover music">
       {/* Compact M3 Search Shell + Anchored Autocomplete/Recents Overlay */}
       <div className="discover-search-shell" ref={searchShellRef}>
-        <form
-          className="discover-search-bar"
-          role="search"
-          onSubmit={e => {
-            e.preventDefault();
-            void run(query);
-          }}
+        <GlassSurface
+          width="100%"
+          height={56}
+          borderRadius={36}
+          tint="#ffffff"
+          tintOpacity={0.04}
+          frost={16}
+          refraction={1}
+          depth={20}
+          zoom={1}
+          dispersion={0}
+          shine={1}
+          lightAngle={0}
+          shadow={0.5}
+          saturation={1.45}
+          brightness={1.1}
+          elasticity={1}
+          followPointer={false}
+          intro={false}
+          adaptive
+          className="discover-search-glass"
         >
-          <span className="discover-search-icon"><SearchGlyph /></span>
-          <input
-            ref={inputRef}
-            value={query}
-            onFocus={() => setDropdownOpen(true)}
-            onChange={e => {
-              setQuery(e.target.value);
-              setDropdownOpen(true);
+          <form
+            className="discover-search-bar is-glass"
+            role="search"
+            onSubmit={e => {
+              e.preventDefault();
+              void run(query);
             }}
-            placeholder="Search songs, artists, albums, or moods…"
-            aria-label="Search music"
-            aria-expanded={isDropdownVisible}
-            aria-controls={isDropdownVisible ? 'discover-search-overlay' : undefined}
-          />
-          {(query.length > 0 || result) && (
-            <button
-              type="button"
-              className="discover-clear-input"
-              onClick={clearToIdle}
-              aria-label="Clear search"
-              title="Clear search"
-            >
-              <ClearGlyph />
+          >
+            <span className="discover-search-icon"><SearchGlyph /></span>
+            <input
+              ref={inputRef}
+              value={query}
+              onFocus={() => setDropdownOpen(true)}
+              onChange={e => {
+                setQuery(e.target.value);
+                setDropdownOpen(true);
+              }}
+              placeholder="Search songs, artists, albums, or moods…"
+              aria-label="Search music"
+              aria-expanded={isDropdownVisible}
+              aria-controls={isDropdownVisible ? 'discover-search-overlay' : undefined}
+            />
+            {(query.length > 0 || result) && (
+              <button
+                type="button"
+                className="discover-clear-input"
+                onClick={clearToIdle}
+                aria-label="Clear search"
+                title="Clear search"
+              >
+                <ClearGlyph />
+              </button>
+            )}
+            <button type="submit" className="discover-search-submit" disabled={busy || !query.trim()}>
+              {busy ? 'Searching…' : 'Search'}
             </button>
-          )}
-          <button type="submit" className="discover-search-submit" disabled={busy || !query.trim()}>
-            {busy ? 'Searching…' : 'Search'}
-          </button>
-        </form>
+          </form>
+        </GlassSurface>
 
         {isDropdownVisible && (
           <div id="discover-search-overlay" className="discover-dropdown" role="region" aria-label="Search suggestions">
@@ -540,35 +564,48 @@ export default function Discover(v: DiscoverProps) {
               )}
             </div>
             <div className="discover-results-actions">
-              <div className="filter-tabs" role="tablist" aria-label="Filter results">
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={filter === 'all'}
-                  className={filter === 'all' ? 'active' : ''}
-                  onClick={() => setFilter('all')}
-                >
-                  All
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={filter === 'songs'}
-                  className={filter === 'songs' ? 'active' : ''}
-                  onClick={() => setFilter('songs')}
-                >
-                  Songs
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={filter === 'artists'}
-                  className={filter === 'artists' ? 'active' : ''}
-                  onClick={() => setFilter('artists')}
-                >
-                  Artists
-                </button>
-              </div>
+              <GlassSurface
+                width="min(264px, calc(100vw - 84px))"
+                height={44}
+                borderRadius={34}
+                tint="auto"
+                tintOpacity={0.7}
+                frost={10}
+                refraction={1}
+                depth={20}
+                zoom={1}
+                dispersion={0}
+                shine={1}
+                lightAngle={0}
+                shadow={0.5}
+                saturation={1}
+                brightness={1}
+                elasticity={1}
+                followPointer={false}
+                intro={false}
+                adaptive
+                className="liquid-tabs-glass"
+              >
+                <div className="filter-tabs is-glass" role="tablist" aria-label="Filter results">
+                  {(['all', 'songs', 'artists'] as const).map(item => (
+                    <button
+                      key={item}
+                      type="button"
+                      role="tab"
+                      aria-selected={filter === item}
+                      className={filter === item ? 'active' : ''}
+                      onClick={() => setFilter(item)}
+                    >
+                      {item === 'all' ? 'All' : item === 'songs' ? 'Songs' : 'Artists'}
+                    </button>
+                  ))}
+                </div>
+                <GlassLens
+                  control="tabs"
+                  value={filter === 'all' ? 0 : filter === 'songs' ? 1 : 2}
+                  onChange={i => setFilter(i === 0 ? 'all' : i === 1 ? 'songs' : 'artists')}
+                />
+              </GlassSurface>
               <button type="button" className="discover-text-action" onClick={clearToIdle}>
                 Explore
               </button>

@@ -21,7 +21,10 @@ export function useLocal<T>(key: string, initial: T) {
           const fallback = base[field], candidate = stored[field];
           if (candidate === undefined || typeof candidate !== typeof fallback || (candidate !== null && typeof candidate === 'object')) continue;
           if (field === 'theme' && !['dark', 'light', 'system'].includes(String(candidate))) continue;
-          if (field === 'playerControls' && !['sling', 'material'].includes(String(candidate))) continue;
+          if (field === 'playerControls') {
+            merged[field] = candidate === 'material' ? 'material' : 'liquid';
+            continue;
+          }
           if (field === 'lyricsProvider' && !['auto', 'lrcmux', 'lrcred', 'binimum', 'betterlyrics', 'unison', 'simpmusic', 'kugou', 'lyricsdb', 'zarz', 'liriqo', 'lrclib', 'ytmusic'].includes(String(candidate))) continue;
           if (field === 'sleepTimer' && !['off', '15', '30', '60', 'end'].includes(String(candidate))) continue;
           if (field === 'lyricsFontSize' && !['small', 'medium', 'large'].includes(String(candidate))) continue;
@@ -30,9 +33,6 @@ export function useLocal<T>(key: string, initial: T) {
           if (field === 'kl3dEffectPack' && !['all', 'clean', 'glow', 'glitch', 'neon', 'kinetic'].includes(String(candidate))) continue;
           if (field === 'kl3dColorMode' && !['dynamic', 'palette', 'monochrome'].includes(String(candidate))) continue;
           if (field === 'kl3dBgStyle' && !['studio', 'oled', 'aurora', 'vignette'].includes(String(candidate))) continue;
-          if (field === 'valoWakeMode' && !['both', 'val', 'valo'].includes(String(candidate))) continue;
-          if (field === 'valoListenTimeout' && ![6, 10, 15].includes(Number(candidate))) continue;
-          if (field === 'valoLanguage' && !/^[a-z]{2,3}(?:-[A-Z]{2})?$/.test(String(candidate))) continue;
           if (field === 'accent' && !/^#[0-9a-f]{6}$/i.test(String(candidate))) continue;
           if (field === 'volume') merged[field] = Math.max(0, Math.min(100, Number(candidate)));
           else if (field === 'lyricsSyncOffset') merged[field] = Math.max(-5000, Math.min(5000, Number(candidate)));

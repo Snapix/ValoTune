@@ -1,10 +1,8 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
+import FluidGlass, { type FluidGlassShape } from './FluidGlass';
 import {
-  ANDROID_AUTO_INFO,
   NATIVE_RELEASES_URL,
   detectClientPlatform,
-  getOrderedDownloads,
-  getRecommendedDownload,
   type DetectedPlatformId,
 } from '../utils/platformDetect';
 
@@ -73,139 +71,119 @@ export function PlatformIcon({ id, size = 22 }: { id: DetectedPlatformId | 'andr
   }
 }
 
+interface PlatformShowcaseItem {
+  id: 'android' | 'android-tv' | 'android-auto' | 'windows' | 'linux';
+  tag: string;
+  name: string;
+  description: string;
+  note: string;
+}
+
+const PLATFORMS: readonly PlatformShowcaseItem[] = [
+  {
+    id: 'android',
+    tag: 'ANDROID',
+    name: 'Android',
+    description: 'Smooth native playback, background audio, and full synced lyrics on phones and tablets.',
+    note: 'APK build · Includes Android Auto',
+  },
+  {
+    id: 'android-tv',
+    tag: 'ANDROID TV',
+    name: 'Android TV',
+    description: 'Built for the big screen with remote-friendly navigation and couch-ready 3D lyrics.',
+    note: 'Android TV & Google TV',
+  },
+  {
+    id: 'android-auto',
+    tag: 'ANDROID AUTO',
+    name: 'Android Auto',
+    description: 'Preinstalled inside the Android app — no separate download required.',
+    note: 'Enable Unknown apps in Android Auto settings',
+  },
+  {
+    id: 'windows',
+    tag: 'WINDOWS',
+    name: 'Windows',
+    description: 'Dedicated desktop performance with snappy controls, media keys, and crisp lyrics.',
+    note: 'Windows x64 package',
+  },
+  {
+    id: 'linux',
+    tag: 'LINUX',
+    name: 'Linux',
+    description: 'Portable native desktop app that runs seamlessly across modern Linux distributions.',
+    note: 'AppImage · x86_64',
+  },
+] as const;
+
 export default function AppDownloads() {
   const detectedPlatform = useMemo(() => detectClientPlatform(), []);
-  const recommended = useMemo(() => getRecommendedDownload(detectedPlatform), [detectedPlatform]);
-  const orderedDownloads = useMemo(() => getOrderedDownloads(detectedPlatform), [detectedPlatform]);
+  const [glassShape, setGlassShape] = useState<FluidGlassShape>('lens');
 
   return (
     <section className="app-downloads" aria-labelledby="app-downloads-heading">
       <div className="app-download-hero">
-        <small className="eyebrow">NATIVE APPS NOW LIVE</small>
+        <div className="app-download-fluid-stage" aria-hidden="true">
+          <FluidGlass
+            text="ValoTune"
+            shape={glassShape}
+            onShapeChange={setGlassShape}
+            size={210}
+            refraction={1}
+            dispersion={0.35}
+            interaction="follow"
+            morphOnClick
+            fontWeight={800}
+            background="transparent"
+          />
+        </div>
+        <small className="eyebrow">NATIVE APPS · CLICK THE GLASS TO MORPH ({glassShape.toUpperCase()})</small>
         <h1 id="app-downloads-heading" className="page-heading">
           Enjoy ValoTune <em>natively.</em>
         </h1>
         <p className="sub">
-          Faster playback, smoother 3D lyrics, and a dedicated listening experience on Android, Android TV, Windows, and Linux.
+          Available for Android, Android TV, Android Auto, Windows, and Linux.
         </p>
+        <div className="app-download-single-cta">
+          <a
+            className="download-action is-primary download-github-cta"
+            href={NATIVE_RELEASES_URL}
+            target="_blank"
+            rel="noreferrer"
+          >
+            <PlatformIcon id="github" size={18} />
+            <span>Download on GitHub Releases</span>
+            <span aria-hidden="true">↗</span>
+          </a>
+        </div>
       </div>
 
-      {recommended && (
-        <div className="download-recommended" role="region" aria-label={`Recommended download for ${recommended.shortName}`}>
-          <div className="download-recommended-main">
-            <div className="download-icon is-featured">
-              <PlatformIcon id={recommended.id} size={26} />
-            </div>
-            <div className="download-recommended-copy">
-              <span className="download-badge">RECOMMENDED FOR YOUR DEVICE</span>
-              <h2>{recommended.title}</h2>
-              <p>{recommended.description}</p>
-              <small className="download-meta">
-                {recommended.formatLabel} · {recommended.fileName}
-              </small>
-            </div>
-          </div>
-          <div className="download-recommended-actions">
-            <a
-              className="download-action is-primary"
-              href={recommended.url}
-              target="_blank"
-              rel="noreferrer"
-            >
-              <span>{recommended.actionLabel}</span>
-              <span aria-hidden="true">↓</span>
-            </a>
-            <a
-              className="download-secondary-link"
-              href={NATIVE_RELEASES_URL}
-              target="_blank"
-              rel="noreferrer"
-            >
-              View all releases ↗
-            </a>
-          </div>
-        </div>
-      )}
-
-      <div className="download-grid">
-        {orderedDownloads.map((item) => {
-          const isRecommended = recommended?.id === item.id;
+      <div className="download-grid is-five" aria-label="Supported platforms">
+        {PLATFORMS.map((item) => {
+          const isDetected = detectedPlatform === item.id;
           return (
             <article
               key={item.id}
-              className={`download-card download-ready${isRecommended ? ' is-recommended' : ''}`}
+              className={`download-card is-info${isDetected ? ' is-recommended' : ''}`}
             >
               <div className="download-card-top">
-                <div className="download-icon">
+                <div className={`download-icon${item.id === 'android-auto' ? ' is-auto' : ''}`}>
                   <PlatformIcon id={item.id} size={22} />
                 </div>
-                {isRecommended && <span className="download-card-tag">Detected</span>}
+                {isDetected && <span className="download-card-tag">Your device</span>}
               </div>
-              <span className="download-platform">{item.platformTag}</span>
-              <h2>{item.title}</h2>
+              <span className="download-platform">{item.tag}</span>
+              <h2>{item.name}</h2>
               <p>{item.description}</p>
-              <a
-                className={`download-action${isRecommended ? ' is-primary' : ''}`}
-                href={item.url}
-                target="_blank"
-                rel="noreferrer"
-              >
-                <span>{item.actionLabel}</span>
-                <span aria-hidden="true">↓</span>
-              </a>
-              <small className="download-note">
-                <strong>{item.formatLabel}</strong> — {item.note}
-              </small>
+              <small className="download-note">{item.note}</small>
             </article>
           );
         })}
       </div>
 
-      <aside className="download-auto-card" aria-label="Android Auto setup">
-        <div className="download-auto-head">
-          <div className="download-icon is-auto">
-            <PlatformIcon id="android-auto" size={22} />
-          </div>
-          <div>
-            <span className="download-platform">{ANDROID_AUTO_INFO.platformTag}</span>
-            <h2>{ANDROID_AUTO_INFO.title}</h2>
-            <p>{ANDROID_AUTO_INFO.description}</p>
-            <p className="download-auto-tip">
-              <strong>Setup tip:</strong> {ANDROID_AUTO_INFO.setupStep}
-            </p>
-          </div>
-        </div>
-        <a
-          className="download-action is-outline"
-          href={ANDROID_AUTO_INFO.url}
-          target="_blank"
-          rel="noreferrer"
-        >
-          <span>{ANDROID_AUTO_INFO.actionLabel}</span>
-          <span aria-hidden="true">↗</span>
-        </a>
-      </aside>
-
-      <div className="download-releases-bar">
-        <div className="download-releases-copy">
-          <PlatformIcon id="github" size={20} />
-          <div>
-            <strong>All versions & release notes on GitHub</strong>
-            <span>Check the official releases page for updates, checksums, and older builds.</span>
-          </div>
-        </div>
-        <a
-          className="download-releases-btn"
-          href={NATIVE_RELEASES_URL}
-          target="_blank"
-          rel="noreferrer"
-        >
-          GitHub Releases <span aria-hidden="true">↗</span>
-        </a>
-      </div>
-
       <p className="download-footnote">
-        Already installed ValoTune? This download page stays on the website and is hidden inside the native app.
+        All builds and release notes are hosted on GitHub Releases. This page stays on the website and is hidden inside the native app.
       </p>
     </section>
   );

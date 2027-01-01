@@ -155,8 +155,75 @@
   transition: background-color 520ms var(--m3-ease-effects), border-color 420ms var(--m3-ease-effects);
 }
 
-.m3p-card[data-has-sling='true'] {
-  overflow: visible;
+.m3p-top-glass-group {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.m3p-close.is-glass {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  height: 100%;
+  min-height: 0;
+  padding: 0 16px;
+}
+
+.m3p-close.is-glass:hover {
+  background: transparent;
+  filter: brightness(1.08);
+}
+
+.m3p-tabs.is-glass {
+  border: 0;
+  background: transparent;
+  padding: 4px;
+  gap: 2px;
+  height: 100%;
+}
+
+.m3p-tabs.is-glass button {
+  color: inherit;
+  opacity: 0.72;
+  background: transparent !important;
+  min-height: 34px;
+  height: 100%;
+  padding: 0 16px;
+}
+
+.m3p-tabs.is-glass button:hover {
+  opacity: 0.96;
+}
+
+.m3p-tabs.is-glass button.active {
+  opacity: 1;
+  color: inherit;
+  font-weight: 700;
+  background: transparent !important;
+}
+
+.m3p-card.is-liquid {
+  background: linear-gradient(
+    155deg,
+    color-mix(in srgb, var(--m3-surface-container-high) 52%, transparent) 0%,
+    color-mix(in srgb, var(--m3-surface-container-low) 46%, transparent) 100%
+  );
+  border: 1px solid color-mix(in srgb, #ffffff 18%, var(--m3-outline-variant));
+  backdrop-filter: blur(28px) saturate(155%);
+  -webkit-backdrop-filter: blur(28px) saturate(155%);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, #ffffff 22%, transparent),
+    0 24px 56px rgba(0, 0, 0, 0.28);
+}
+
+.m3p-ambient {
+  background:
+    radial-gradient(ellipse 64% 56% at 24% 32%, color-mix(in srgb, var(--m3-primary) 26%, transparent), transparent 72%),
+    radial-gradient(ellipse 52% 48% at 78% 72%, color-mix(in srgb, var(--m3-tertiary) 18%, transparent), transparent 74%),
+    radial-gradient(ellipse 44% 38% at 62% 18%, color-mix(in srgb, var(--m3-secondary, var(--m3-primary)) 12%, transparent), transparent 72%);
 }
 
 .m3p-card::-webkit-scrollbar {
@@ -433,79 +500,103 @@
   filter: brightness(1.06);
 }
 
-/* 3b. Slingshot Control Deck (compact mini-icon cues, zero text) */
-.m3p-sling-section {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 0;
-  position: relative;
-  overflow: visible;
+/* 3b. Liquid Glass Transport & Action Bars */
+.m3p-transport-glass,
+.m3p-actions-glass {
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.22);
 }
 
-.m3p-sling-deck {
+.m3p-transport.is-liquid {
   width: 100%;
+  height: 100%;
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 2px;
-  padding: 0;
-  position: relative;
-  overflow: visible;
+  gap: 18px;
+  padding: 0 14px;
 }
 
-.m3p-sling-mid {
-  display: inline-grid;
-  grid-template-columns: auto auto auto;
-  align-items: center;
-  justify-items: center;
+.m3p-skip-btn.is-liquid {
+  background: color-mix(in srgb, #ffffff 10%, transparent);
+  color: inherit;
+  border: 1px solid color-mix(in srgb, #ffffff 16%, transparent);
+}
+
+.m3p-play-btn.is-liquid {
+  height: clamp(60px, 7.2dvh, 70px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.35),
+    0 10px 24px color-mix(in srgb, var(--m3-primary) 34%, transparent);
+}
+
+.m3p-actions.is-liquid {
+  width: 100%;
+  height: 100%;
+  padding: 4px;
   gap: 4px;
-  overflow: visible;
 }
 
-.m3p-sling-cue {
+.m3p-actions.is-liquid .m3p-action-btn {
+  height: 100%;
+  background: transparent;
+  color: inherit;
+  opacity: 0.8;
+}
+
+.m3p-actions.is-liquid .m3p-action-btn:hover {
+  opacity: 1;
+  background: color-mix(in srgb, #ffffff 10%, transparent);
+}
+
+.m3p-actions.is-liquid .m3p-action-btn.is-active,
+.m3p-actions.is-liquid .m3p-action-btn.is-liked,
+.m3p-actions.is-liquid .m3p-action-btn.is-saved {
+  opacity: 1;
+  background: color-mix(in srgb, var(--m3-primary) 26%, transparent);
+  color: var(--m3-primary);
+}
+
+/* Liquid Glass Volume Slider */
+.m3p-vol-bar.is-liquid {
+  gap: 10px;
+}
+
+.m3p-glass-vol-wrap {
   position: relative;
-  z-index: 6;
-  width: 28px;
-  height: 28px;
-  border-radius: 9999px;
-  display: inline-flex;
+  flex: 1;
+  min-width: 0;
+  height: 38px;
+  display: flex;
   align-items: center;
-  justify-content: center;
-  background: color-mix(in srgb, var(--m3-surface-container-high) 70%, transparent);
-  color: var(--m3-on-surface-variant);
-  opacity: 0.7;
-  transition:
-    color 180ms ease,
-    opacity 180ms ease,
-    transform 220ms var(--m3-spring-fast),
-    background-color 180ms ease,
-    box-shadow 200ms ease;
+}
+
+.m3p-glass-vol-surface {
+  width: 100%;
+}
+
+.m3p-glass-vol-track {
+  position: relative;
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--m3-on-surface) 16%, transparent);
+  overflow: hidden;
   pointer-events: none;
-  user-select: none;
 }
 
-.m3p-sling-section[data-aiming='true'] .m3p-sling-cue:not(.is-aim) {
-  opacity: 0.24;
-  transform: scale(0.88);
+.m3p-glass-vol-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 999px;
+  background: var(--m3-primary);
 }
 
-.m3p-sling-cue.is-aim {
-  color: var(--m3-on-surface);
-  opacity: 1;
-  transform: scale(1.08);
-}
-
-.m3p-sling-cue.is-armed {
-  color: var(--m3-on-primary-container);
-  background: var(--m3-primary-container);
-  opacity: 1;
-  transform: scale(1.18);
-}
-
-.m3p-sling-cue.is-fired {
-  animation: m3p-cue-pop 360ms var(--m3-spring-fast);
+.m3p-glass-vol-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
 }
 
 /* Action wrapper */
@@ -781,11 +872,15 @@
   .m3p-close span {
     display: none;
   }
-  .m3p-close {
+  .m3p-close,
+  .m3p-close.is-glass {
     width: 42px;
     min-height: 42px;
     padding: 0;
     justify-content: center;
+  }
+  .m3p-close svg {
+    flex: 0 0 18px;
   }
   .m3p-tabs button {
     min-height: 36px;
@@ -860,19 +955,11 @@
   .m3p-action-btn {
     height: 42px;
   }
-  .m3p-sling-deck {
-    gap: 4px;
-    padding: 0;
-  }
-  .m3p-sling-section {
-    gap: 2px;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .m3p-shell,
   .m3p-art-outer,
-  .m3p-sling-cue.is-fired,
   .m3p-heart-pop,
   .m3p-burst-ring,
   .m3p-toast {
